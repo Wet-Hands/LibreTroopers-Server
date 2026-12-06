@@ -1,0 +1,9 @@
+# Generates REST types and the net/http server interface from api/openapi.yaml.
+package: api
+output: api.gen.go
+generate:
+  models: true
+  std-http-server: true
+output-options:
+  # Keep shared schemas (like Error) even before an endpoint uses them.
+  skip-prune: true

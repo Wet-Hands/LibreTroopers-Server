@@ -1,0 +1,13 @@
+version: "2"
+sql:
+  # SQLite is the only engine for now. Supporting another database means
+  # adding a second entry here with its own queries and output package.
+  - engine: sqlite
+    schema: internal/store/migrations
+    queries: internal/store/queries
+    gen:
+      go:
+        package: db
+        out: internal/store/db
+        emit_json_tags: true
+        emit_empty_slices: true
