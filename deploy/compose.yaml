@@ -4,8 +4,8 @@
 #   docker compose up -d
 #
 # See README.md in this folder for admin commands, backups and upgrades.
-
-name: libretroopers
+# The project name (and so the volume names) comes from
+# COMPOSE_PROJECT_NAME in .env.
 
 services:
   server:

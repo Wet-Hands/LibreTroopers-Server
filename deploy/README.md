@@ -8,6 +8,11 @@ You need:
 - A DNS name pointing at that machine.
 - Ports 80 and 443 open to the internet. Caddy needs port 80 for the certificate challenge.
 
+The commands below use Compose v2 (`docker compose`). The old Python `docker-compose` 1.29 also works on amd64 machines:
+- Write `docker-compose` wherever this page says `docker compose`.
+- v1 has no `cp` command. Use `docker cp libretroopers_server_1:<path> <dest>` instead.
+- v1 is no longer maintained, so move to v2 when you can.
+
 TURN (coturn) is not part of this setup yet, because the server doesn't hand out TURN credentials yet.
 
 ## First start
