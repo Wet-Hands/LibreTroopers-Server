@@ -1,0 +1,31 @@
+# LibreTroopers war server config. Copy to config.toml and edit.
+# Any key can be overridden with LIBRETROOPERS_<SECTION>_<KEY>,
+# for example LIBRETROOPERS_DATABASE_DSN=/srv/galaxy.db.
+
+[galaxy]
+name = "The Orion Front"
+public_url = "https://orion.example.net"
+# open, invite, approval or oidc
+registration = "approval"
+
+[server]
+listen = ":8080"
+# Holds the server key (back it up!) and, by default, the database.
+data_dir = "data"
+
+[war]
+tick_minutes = 5
+war_speed = 1.0
+min_players = 20
+
+[database]
+driver = "sqlite"   # the only driver for now
+dsn = "data/galaxy.db"
+
+[turn]
+urls = ["turn:turn.orion.example.net:3478"]
+# The coturn shared secret is read from this environment variable.
+shared_secret_env = "TURN_SECRET"
+
+[ruleset]
+path = "rulesets/default"

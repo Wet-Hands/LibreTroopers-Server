@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Build web UI
+        run: make web
+
+      - name: Web type check
+        run: cd web && npm run check
+
+      - name: Generated code is up to date
+        run: |
+          go generate ./...
+          git diff --exit-code -- internal/store/db internal/api/api.gen.go
+
+      - name: Vet and test
+        run: |
+          go vet ./...
+          go test -race ./...
+
+      - uses: golangci/golangci-lint-action@v8
+        with:
+          version: latest
+
+      - name: Build
+        run: make build

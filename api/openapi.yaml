@@ -1,0 +1,61 @@
+openapi: 3.0.3
+info:
+  title: LibreTroopers War Server API
+  version: "1"
+  description: |
+    The REST API between the LibreTroopers client, the web UI and a war
+    server. This file is the source of truth for request and response
+    shapes: Go types and handler interfaces are generated from it with
+    `make generate`.
+
+    It lives here until a shared protocol repository exists, at which
+    point it moves there and this server imports it.
+
+    Live updates (war deltas, lobbies, signaling) go over the WebSocket
+    at /api/v1/ws and are not described here.
+paths:
+  /.well-known/libretroopers.json:
+    get:
+      operationId: getManifest
+      summary: Galaxy manifest
+      description: What a client needs to show and join this galaxy.
+      responses:
+        "200":
+          description: The manifest.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Manifest"
+components:
+  schemas:
+    Manifest:
+      type: object
+      required: [name, public_url, server_version, api_versions, server_key, registration]
+      properties:
+        name:
+          type: string
+          example: The Orion Front
+        public_url:
+          type: string
+          example: https://orion.example.net
+        server_version:
+          type: string
+          example: 0.1.0
+        api_versions:
+          type: array
+          items:
+            type: string
+          example: [v1]
+        server_key:
+          type: string
+          description: The server's public key. Clients pin it on first join.
+          example: "ed25519:Zm9v..."
+        registration:
+          type: string
+          enum: [open, invite, approval, oidc]
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string

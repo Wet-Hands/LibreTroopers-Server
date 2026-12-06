@@ -1,0 +1,22 @@
+# Build output
+/bin/
+
+# Local galaxy state (never commit a server key or database)
+/data/
+/backups/
+/config.toml
+*.db
+*.db-shm
+*.db-wal
+server_key.pem
+
+# Web UI
+/web/node_modules/
+/web/.svelte-kit/
+/web/build/*
+!/web/build/.gitkeep
+
+# Editors and OS
+.idea/
+.vscode/
+.DS_Store
