@@ -2,7 +2,7 @@ VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 BIN     := bin/libretroopers-server
 LDFLAGS := -s -w -X main.version=$(VERSION)
 
-.PHONY: all build web generate test lint check run clean help
+.PHONY: all build web generate test lint check run docker clean help
 
 all: web build
 
@@ -39,6 +39,10 @@ check: generate lint test
 ## run: build and serve with config.toml (or defaults)
 run: all
 	./$(BIN) serve
+
+## docker: build the container image (libretroopers-server:latest)
+docker:
+	docker build --build-arg VERSION=$(VERSION) -t libretroopers-server .
 
 clean:
 	rm -rf bin web/.svelte-kit

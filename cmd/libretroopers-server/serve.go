@@ -161,12 +161,13 @@ func cmdRulesetCheck(args []string) error {
 func cmdBackup(args []string) error {
 	c := newCommon("backup")
 	var out string
-	c.fset.StringVar(&out, "o", "", "output folder (default backups/<timestamp>)")
+	c.fset.StringVar(&out, "o", "", "output folder (default <data_dir>/backups/<timestamp>)")
 	if err := c.parse(args); err != nil {
 		return err
 	}
 	if out == "" {
-		out = filepath.Join("backups", time.Now().UTC().Format("20060102T150405Z"))
+		// Inside the data folder, so in a container it lands on the volume.
+		out = filepath.Join(c.cfg.Server.DataDir, "backups", time.Now().UTC().Format("20060102T150405Z"))
 	}
 	if err := os.MkdirAll(out, 0o700); err != nil {
 		return err

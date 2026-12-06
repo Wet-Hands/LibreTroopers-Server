@@ -1,0 +1,56 @@
+# LibreTroopers war server behind Caddy, which gets and renews the TLS
+# certificate for GALAXY_DOMAIN. Copy .env.example to .env, edit it, then:
+#
+#   docker compose up -d
+#
+# See README.md in this folder for admin commands, backups and upgrades.
+
+name: libretroopers
+
+services:
+  server:
+    image: ${LIBRETROOPERS_IMAGE:-ghcr.io/wet-hands/libretroopers-server:latest}
+    restart: unless-stopped
+    environment:
+      LIBRETROOPERS_GALAXY_NAME: ${GALAXY_NAME:?set GALAXY_NAME in .env}
+      LIBRETROOPERS_GALAXY_PUBLIC_URL: https://${GALAXY_DOMAIN:?set GALAXY_DOMAIN in .env}
+      LIBRETROOPERS_GALAXY_REGISTRATION: ${GALAXY_REGISTRATION:-approval}
+      # Caddy is the only thing in front of the server, so the last
+      # X-Forwarded-For entry is the real client address.
+      LIBRETROOPERS_SERVER_TRUST_PROXY: "true"
+      LIBRETROOPERS_RULESET_PATH: ${RULESET_PATH:-rulesets/example}
+      # Any other setting: LIBRETROOPERS_<SECTION>_<KEY>, for example
+      # LIBRETROOPERS_WAR_TICK_MINUTES: "5"
+    volumes:
+      # Database, server key and backups. Losing the server key means
+      # every launcher sees a new server.
+      - data:/var/lib/libretroopers/data
+      # A ruleset of your own (then set RULESET_PATH=rulesets/custom):
+      # - ./ruleset:/var/lib/libretroopers/rulesets/custom:ro
+      # Or a whole config file instead of the variables above:
+      # - ./config.toml:/var/lib/libretroopers/config.toml:ro
+    ports:
+      # Only for admin access from this machine; players come in via Caddy.
+      - "127.0.0.1:${SERVER_PORT:-8080}:8080"
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    environment:
+      GALAXY_DOMAIN: ${GALAXY_DOMAIN}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      server:
+        condition: service_healthy
+
+volumes:
+  data:
+  caddy_data:
+  caddy_config:

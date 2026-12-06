@@ -1,0 +1,5 @@
+# Caddy gets a certificate for this domain on its own (ports 80 and 443
+# must reach this machine and DNS must point here).
+{$GALAXY_DOMAIN} {
+	reverse_proxy server:8080
+}

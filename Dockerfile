@@ -1,5 +1,11 @@
-# Web UI
-FROM node:22-alpine AS web
+# syntax=docker/dockerfile:1
+#
+# Multi-arch: the web and build stages run on the build machine's own
+# platform and Go cross-compiles for the target, so `docker buildx build
+# --platform linux/amd64,linux/arm64` needs no emulation.
+
+# Web UI (platform independent output)
+FROM --platform=$BUILDPLATFORM node:22-alpine AS web
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci
@@ -7,19 +13,24 @@ COPY web/ ./
 RUN npm run build
 
 # Server
-FROM golang:1.26 AS build
+FROM --platform=$BUILDPLATFORM golang:1.26 AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
 COPY --from=web /src/web/build ./web/build
 ARG VERSION=dev
-RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" \
+ARG TARGETOS
+ARG TARGETARCH
+RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
+      go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" \
       -o /out/libretroopers-server ./cmd/libretroopers-server \
  && mkdir -p /out/data
 
-# Runtime: mount config.toml at /var/lib/libretroopers/config.toml and
-# keep /var/lib/libretroopers/data on a volume (it holds the server key).
+# Runtime. Configure with LIBRETROOPERS_* environment variables, or mount a
+# config.toml at /var/lib/libretroopers/config.toml. Keep
+# /var/lib/libretroopers/data on a volume: it holds the database, the server
+# key and backups. The image runs as uid/gid 65532 (nonroot).
 FROM gcr.io/distroless/static-debian12:nonroot
 WORKDIR /var/lib/libretroopers
 COPY --from=build /out/libretroopers-server /usr/local/bin/libretroopers-server
@@ -29,5 +40,8 @@ COPY --from=build --chown=nonroot:nonroot /out/data /var/lib/libretroopers/data
 COPY rulesets /var/lib/libretroopers/rulesets
 VOLUME /var/lib/libretroopers/data
 EXPOSE 8080
+# Distroless has no shell or curl, so the binary checks itself.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+  CMD ["/usr/local/bin/libretroopers-server", "healthcheck"]
 ENTRYPOINT ["/usr/local/bin/libretroopers-server"]
 CMD ["serve"]

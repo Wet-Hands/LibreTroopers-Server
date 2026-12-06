@@ -46,3 +46,33 @@ jobs:
 
       - name: Build
         run: make build
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          tags: libretroopers-server:ci
+          build-args: VERSION=ci-${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Smoke test
+        run: |
+          docker run -d --name lt -p 8080:8080 libretroopers-server:ci
+          for i in $(seq 1 30); do
+            status=$(docker inspect -f '{{.State.Health.Status}}' lt)
+            [ "$status" = healthy ] && break
+            sleep 2
+          done
+          docker logs lt
+          [ "$status" = healthy ] || { echo "container is $status"; exit 1; }
+          curl -fsS http://127.0.0.1:8080/.well-known/libretroopers.json
+          docker exec lt libretroopers-server version

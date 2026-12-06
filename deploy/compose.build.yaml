@@ -1,0 +1,11 @@
+# Build the server image from this checkout instead of pulling it:
+#
+#   docker compose -f compose.yaml -f compose.build.yaml up -d --build
+
+services:
+  server:
+    image: libretroopers-server:local
+    build:
+      context: ..
+      args:
+        VERSION: ${VERSION:-dev}
