@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:libretroopers:ruleset:v1:ruleset",
+  "title": "ruleset.json: identifies the ruleset",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "id", "name", "version"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "format": {
+      "description": "The ruleset format version. Readers refuse formats they don't know.",
+      "const": "libretroopers-ruleset/1"
+    },
+    "id": { "$ref": "urn:libretroopers:ruleset:v1:common#/$defs/id" },
+    "name": { "$ref": "urn:libretroopers:ruleset:v1:common#/$defs/name" },
+    "version": {
+      "description": "The ruleset's version. Used in the download URL, so only letters, digits, dots, hyphens and underscores.",
+      "type": "string",
+      "pattern": "^[0-9A-Za-z][0-9A-Za-z._-]*$",
+      "maxLength": 64
+    },
+    "description": { "$ref": "urn:libretroopers:ruleset:v1:common#/$defs/description" },
+    "authors": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1, "maxLength": 200 }
+    },
+    "license": {
+      "description": "SPDX license expression for the ruleset's content, e.g. CC-BY-SA-4.0.",
+      "type": "string",
+      "maxLength": 100
+    },
+    "squad_size": {
+      "description": "Most players in one mission.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 8,
+      "default": 4
+    }
+  }
+}

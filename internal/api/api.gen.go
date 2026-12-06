@@ -6,9 +6,49 @@
 package api
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
+	"time"
+
+	"github.com/oapi-codegen/runtime"
 )
+
+// Defines values for AuthInfoKeyTypes.
+const (
+	Ed25519 AuthInfoKeyTypes = "ed25519"
+	Rsa     AuthInfoKeyTypes = "rsa"
+)
+
+// Valid indicates whether the value is a known member of the AuthInfoKeyTypes enum.
+func (e AuthInfoKeyTypes) Valid() bool {
+	switch e {
+	case Ed25519:
+		return true
+	case Rsa:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for FactionKind.
+const (
+	FactionKindEnemy  FactionKind = "enemy"
+	FactionKindPlayer FactionKind = "player"
+)
+
+// Valid indicates whether the value is a known member of the FactionKind enum.
+func (e FactionKind) Valid() bool {
+	switch e {
+	case FactionKindEnemy:
+		return true
+	case FactionKindPlayer:
+		return true
+	default:
+		return false
+	}
+}
 
 // Defines values for ManifestRegistration.
 const (
@@ -34,15 +74,132 @@ func (e ManifestRegistration) Valid() bool {
 	}
 }
 
+// Defines values for PendingApprovalStatus.
+const (
+	PendingApprovalStatusPendingApproval PendingApprovalStatus = "pending_approval"
+)
+
+// Valid indicates whether the value is a known member of the PendingApprovalStatus enum.
+func (e PendingApprovalStatus) Valid() bool {
+	switch e {
+	case PendingApprovalStatusPendingApproval:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ProfileRole.
+const (
+	ProfileRoleGm     ProfileRole = "gm"
+	ProfileRolePlayer ProfileRole = "player"
+)
+
+// Valid indicates whether the value is a known member of the ProfileRole enum.
+func (e ProfileRole) Valid() bool {
+	switch e {
+	case ProfileRoleGm:
+		return true
+	case ProfileRolePlayer:
+		return true
+	default:
+		return false
+	}
+}
+
+// AuthInfo defines model for AuthInfo.
+type AuthInfo struct {
+	// KeyTypes Accepted player key types.
+	KeyTypes []AuthInfoKeyTypes `json:"key_types"`
+
+	// LoginMessage The first line of the login message, which names its version.
+	//
+	// Example: LibreTroopers login v1
+	LoginMessage string `json:"login_message"`
+
+	// MinRsaBits Example: 2048
+	MinRsaBits int `json:"min_rsa_bits"`
+}
+
+// AuthInfoKeyTypes defines model for AuthInfo.KeyTypes.
+type AuthInfoKeyTypes string
+
+// Challenge defines model for Challenge.
+type Challenge struct {
+	ExpiresAt time.Time `json:"expires_at"`
+
+	// Fingerprint The player's ID, the lowercase hex SHA-256 of the key's DER encoding.
+	Fingerprint string `json:"fingerprint"`
+	Nonce       string `json:"nonce"`
+}
+
+// ChallengeRequest defines model for ChallengeRequest.
+type ChallengeRequest struct {
+	// PublicKey PEM "PUBLIC KEY" block (SubjectPublicKeyInfo): RSA of at
+	// least 2048 bits, or Ed25519. Godot's
+	// `CryptoKey.save_to_string(true)` produces this.
+	PublicKey string `json:"public_key"`
+}
+
+// DefenseEvent defines model for DefenseEvent.
+type DefenseEvent struct {
+	// Attacker Faction ID.
+	Attacker       string    `json:"attacker"`
+	Deadline       time.Time `json:"deadline"`
+	Id             int64     `json:"id"`
+	Planet         string    `json:"planet"`
+	Progress       float64   `json:"progress"`
+	TargetProgress float64   `json:"target_progress"`
+}
+
 // Error defines model for Error.
 type Error struct {
+	// Details Extra information for some codes.
+	Details *map[string]any `json:"details,omitempty"`
+
+	// Error Stable error code.
+	//
+	// Example: invalid_signature
 	Error string `json:"error"`
+
+	// Message Human-readable explanation.
+	Message string `json:"message"`
+}
+
+// Faction defines model for Faction.
+type Faction struct {
+	// Color #rrggbb, if the ruleset sets one.
+	Color *string     `json:"color,omitempty"`
+	Id    string      `json:"id"`
+	Kind  FactionKind `json:"kind"`
+	Name  string      `json:"name"`
+}
+
+// FactionKind defines model for Faction.Kind.
+type FactionKind string
+
+// HistoryPoint defines model for HistoryPoint.
+type HistoryPoint struct {
+	Liberation float64   `json:"liberation"`
+	Owner      string    `json:"owner"`
+	RecordedAt time.Time `json:"recorded_at"`
+	Tick       int64     `json:"tick"`
+}
+
+// MajorOrder defines model for MajorOrder.
+type MajorOrder struct {
+	Deadline time.Time      `json:"deadline"`
+	Id       int64          `json:"id"`
+	Kind     string         `json:"kind"`
+	Params   map[string]any `json:"params"`
+	Reward   int64          `json:"reward"`
 }
 
 // Manifest defines model for Manifest.
 type Manifest struct {
 	// ApiVersions Example: ["v1"]
 	ApiVersions []string `json:"api_versions"`
+	Auth        AuthInfo `json:"auth"`
 
 	// Name Example: The Orion Front
 	Name string `json:"name"`
@@ -51,7 +208,11 @@ type Manifest struct {
 	PublicUrl    string               `json:"public_url"`
 	Registration ManifestRegistration `json:"registration"`
 
-	// ServerKey The server's public key. Clients pin it on first join.
+	// RequiredMods Mods a player must install to join. Always empty until mods exist.
+	RequiredMods []ModRef    `json:"required_mods"`
+	Ruleset      RulesetInfo `json:"ruleset"`
+
+	// ServerKey The server's public key. Pin it on first join; it is part of every signed login.
 	//
 	// Example: ed25519:Zm9v...
 	ServerKey string `json:"server_key"`
@@ -63,11 +224,216 @@ type Manifest struct {
 // ManifestRegistration defines model for Manifest.Registration.
 type ManifestRegistration string
 
+// ModRef defines model for ModRef.
+type ModRef struct {
+	Id      string `json:"id"`
+	Sha256  string `json:"sha256"`
+	Version string `json:"version"`
+}
+
+// PendingApproval defines model for PendingApproval.
+type PendingApproval struct {
+	Fingerprint string                `json:"fingerprint"`
+	Status      PendingApprovalStatus `json:"status"`
+}
+
+// PendingApprovalStatus defines model for PendingApproval.Status.
+type PendingApprovalStatus string
+
+// Planet defines model for Planet.
+type Planet struct {
+	Biome string `json:"biome"`
+	Id    string `json:"id"`
+
+	// Liberation 0 to 100.
+	Liberation   float64  `json:"liberation"`
+	MissionTypes []string `json:"mission_types"`
+	Name         string   `json:"name"`
+
+	// Owner Faction ID.
+	Owner    string   `json:"owner"`
+	Position Position `json:"position"`
+	Sector   string   `json:"sector"`
+}
+
+// PlanetHistory defines model for PlanetHistory.
+type PlanetHistory struct {
+	Planet string         `json:"planet"`
+	Points []HistoryPoint `json:"points"`
+}
+
+// Position defines model for Position.
+type Position struct {
+	X float64 `json:"x"`
+	Y float64 `json:"y"`
+}
+
+// Profile defines model for Profile.
+type Profile struct {
+	CreatedAt         time.Time `json:"created_at"`
+	Fingerprint       string    `json:"fingerprint"`
+	MissionsCompleted int       `json:"missions_completed"`
+	Name              string    `json:"name"`
+
+	// Probation On probation, a player can't host missions and contributes at a reduced rate.
+	Probation  bool        `json:"probation"`
+	Progress   Progress    `json:"progress"`
+	Role       ProfileRole `json:"role"`
+	TrustLevel int         `json:"trust_level"`
+}
+
+// ProfileRole defines model for Profile.Role.
+type ProfileRole string
+
+// Progress defines model for Progress.
+type Progress struct {
+	Currency int64    `json:"currency"`
+	Level    int64    `json:"level"`
+	Unlocks  []string `json:"unlocks"`
+	Xp       int64    `json:"xp"`
+}
+
+// RegisterRequest defines model for RegisterRequest.
+type RegisterRequest struct {
+	// InviteCode Required when registration is "invite".
+	InviteCode *string `json:"invite_code,omitempty"`
+
+	// Name 2 to 32 characters.
+	Name  string `json:"name"`
+	Nonce string `json:"nonce"`
+
+	// Signature Standard base64.
+	Signature string `json:"signature"`
+
+	// Timestamp Unix time in seconds. Must be within 5 minutes of the server's clock.
+	Timestamp int64 `json:"timestamp"`
+}
+
+// RulesetInfo defines model for RulesetInfo.
+type RulesetInfo struct {
+	// Id Example: example
+	Id string `json:"id"`
+
+	// Name Example: Example Galaxy
+	Name string `json:"name"`
+
+	// Sha256 Lowercase hex SHA-256 of the archive at `url`.
+	Sha256 string `json:"sha256"`
+
+	// Size Archive size in bytes.
+	Size int64 `json:"size"`
+
+	// Url Download path, relative to the galaxy's URL.
+	//
+	// Example: /ruleset/0.1.0.zip
+	Url string `json:"url"`
+
+	// Version Example: 0.1.0
+	Version string `json:"version"`
+}
+
+// Sector defines model for Sector.
+type Sector struct {
+	Id   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// Session defines model for Session.
+type Session struct {
+	ExpiresAt time.Time `json:"expires_at"`
+	Player    Profile   `json:"player"`
+
+	// Token Send as `Authorization: Bearer <token>`.
+	Token string `json:"token"`
+}
+
+// SignedRequest A signature over the login message: these four lines joined with
+// "\n" (no trailing newline), as UTF-8:
+//
+//	LibreTroopers login v1
+//	server_key: <server_key from the manifest>
+//	nonce: <nonce>
+//	timestamp: <timestamp>
+//
+// RSA keys sign with PKCS #1 v1.5 over the message's SHA-256
+// (Godot: `Crypto.sign(HashingContext.HASH_SHA256, sha256, key)`).
+// Ed25519 keys sign the message itself.
+type SignedRequest struct {
+	Nonce string `json:"nonce"`
+
+	// Signature Standard base64.
+	Signature string `json:"signature"`
+
+	// Timestamp Unix time in seconds. Must be within 5 minutes of the server's clock.
+	Timestamp int64 `json:"timestamp"`
+}
+
+// WarState defines model for WarState.
+type WarState struct {
+	DefenseEvents  []DefenseEvent `json:"defense_events"`
+	Factions       []Faction      `json:"factions"`
+	LastTickAt     *time.Time     `json:"last_tick_at"`
+	MajorOrders    []MajorOrder   `json:"major_orders"`
+	Paused         bool           `json:"paused"`
+	Planets        []Planet       `json:"planets"`
+	RulesetVersion string         `json:"ruleset_version"`
+	Sectors        []Sector       `json:"sectors"`
+
+	// SupplyLines Two-way links between planet IDs.
+	SupplyLines [][]string `json:"supply_lines"`
+	Tick        int64      `json:"tick"`
+	TickMinutes int        `json:"tick_minutes"`
+}
+
+// GetWarHistoryParams defines parameters for GetWarHistory.
+type GetWarHistoryParams struct {
+	Planet string `form:"planet" json:"planet"`
+
+	// From Start time. Defaults to 7 days before `to`.
+	From *time.Time `form:"from,omitempty" json:"from,omitempty"`
+
+	// To End time. Defaults to now.
+	To *time.Time `form:"to,omitempty" json:"to,omitempty"`
+}
+
+// CreateChallengeJSONRequestBody defines body for CreateChallenge for application/json ContentType.
+type CreateChallengeJSONRequestBody = ChallengeRequest
+
+// RegisterJSONRequestBody defines body for Register for application/json ContentType.
+type RegisterJSONRequestBody = RegisterRequest
+
+// VerifyLoginJSONRequestBody defines body for VerifyLogin for application/json ContentType.
+type VerifyLoginJSONRequestBody = SignedRequest
+
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
 	// GetManifest Galaxy manifest
 	// (GET /.well-known/libretroopers.json)
 	GetManifest(w http.ResponseWriter, r *http.Request)
+	// CreateChallenge Start a login
+	// (POST /api/v1/auth/challenge)
+	CreateChallenge(w http.ResponseWriter, r *http.Request)
+	// Logout End the session
+	// (POST /api/v1/auth/logout)
+	Logout(w http.ResponseWriter, r *http.Request)
+	// Register Create an account
+	// (POST /api/v1/auth/register)
+	Register(w http.ResponseWriter, r *http.Request)
+	// VerifyLogin Finish a login
+	// (POST /api/v1/auth/verify)
+	VerifyLogin(w http.ResponseWriter, r *http.Request)
+	// GetMe The logged-in player's profile and progress
+	// (GET /api/v1/me)
+	GetMe(w http.ResponseWriter, r *http.Request)
+	// GetWar Full current war state
+	// (GET /api/v1/war)
+	GetWar(w http.ResponseWriter, r *http.Request)
+	// GetWarHistory A planet's liberation over time
+	// (GET /api/v1/war/history)
+	GetWarHistory(w http.ResponseWriter, r *http.Request, params GetWarHistoryParams)
+	// GetRuleset Ruleset download
+	// (GET /ruleset/{file})
+	GetRuleset(w http.ResponseWriter, r *http.Request, file string)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -84,6 +450,175 @@ func (siw *ServerInterfaceWrapper) GetManifest(w http.ResponseWriter, r *http.Re
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetManifest(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateChallenge operation middleware
+func (siw *ServerInterfaceWrapper) CreateChallenge(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateChallenge(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// Logout operation middleware
+func (siw *ServerInterfaceWrapper) Logout(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.Logout(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// Register operation middleware
+func (siw *ServerInterfaceWrapper) Register(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.Register(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// VerifyLogin operation middleware
+func (siw *ServerInterfaceWrapper) VerifyLogin(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.VerifyLogin(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetMe operation middleware
+func (siw *ServerInterfaceWrapper) GetMe(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMe(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetWar operation middleware
+func (siw *ServerInterfaceWrapper) GetWar(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetWar(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetWarHistory operation middleware
+func (siw *ServerInterfaceWrapper) GetWarHistory(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetWarHistoryParams
+
+	// ------------- Required query parameter "planet" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "planet", r.URL.Query(), &params.Planet, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "planet"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "planet", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "from" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "from", r.URL.Query(), &params.From, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "from"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "from", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "to" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "to", r.URL.Query(), &params.To, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "to"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "to", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetWarHistory(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetRuleset operation middleware
+func (siw *ServerInterfaceWrapper) GetRuleset(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "file" -------------
+	var file string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "file", r.PathValue("file"), &file, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "file", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetRuleset(w, r, file)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -214,6 +749,14 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	}
 
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/.well-known/libretroopers.json", wrapper.GetManifest)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/ruleset/{file}", wrapper.GetRuleset)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/auth/challenge", wrapper.CreateChallenge)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/auth/verify", wrapper.VerifyLogin)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/auth/register", wrapper.Register)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/auth/logout", wrapper.Logout)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/me", wrapper.GetMe)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/war", wrapper.GetWar)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/war/history", wrapper.GetWarHistory)
 
 	return m
 }

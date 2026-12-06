@@ -35,7 +35,7 @@ type BanListSubscription struct {
 
 type DefenseEvent struct {
 	ID             int64     `json:"id"`
-	PlanetID       int64     `json:"planet_id"`
+	PlanetID       string    `json:"planet_id"`
 	Attacker       string    `json:"attacker"`
 	Progress       float64   `json:"progress"`
 	TargetProgress float64   `json:"target_progress"`
@@ -71,7 +71,7 @@ type MissionReport struct {
 
 type MissionTicket struct {
 	ID            string         `json:"id"`
-	PlanetID      int64          `json:"planet_id"`
+	PlanetID      string         `json:"planet_id"`
 	Seed          int64          `json:"seed"`
 	MissionType   string         `json:"mission_type"`
 	Difficulty    int64          `json:"difficulty"`
@@ -85,8 +85,8 @@ type MissionTicket struct {
 }
 
 type Planet struct {
-	ID           int64   `json:"id"`
-	SectorID     int64   `json:"sector_id"`
+	ID           string  `json:"id"`
+	SectorID     string  `json:"sector_id"`
 	Name         string  `json:"name"`
 	Biome        string  `json:"biome"`
 	OwnerFaction string  `json:"owner_faction"`
@@ -94,6 +94,7 @@ type Planet struct {
 	Resistance   float64 `json:"resistance"`
 	PosX         float64 `json:"pos_x"`
 	PosY         float64 `json:"pos_y"`
+	Retired      bool    `json:"retired"`
 }
 
 type Player struct {
@@ -117,7 +118,7 @@ type PlayerProgress struct {
 }
 
 type Sector struct {
-	ID   int64  `json:"id"`
+	ID   string `json:"id"`
 	Name string `json:"name"`
 }
 
@@ -129,21 +130,24 @@ type Session struct {
 }
 
 type SupplyLine struct {
-	FromPlanet int64 `json:"from_planet"`
-	ToPlanet   int64 `json:"to_planet"`
+	PlanetA string `json:"planet_a"`
+	PlanetB string `json:"planet_b"`
 }
 
 type WarHistory struct {
 	Tick         int64     `json:"tick"`
-	PlanetID     int64     `json:"planet_id"`
+	PlanetID     string    `json:"planet_id"`
 	Liberation   float64   `json:"liberation"`
 	OwnerFaction string    `json:"owner_faction"`
 	RecordedAt   time.Time `json:"recorded_at"`
 }
 
 type WarState struct {
-	ID         int64        `json:"id"`
-	Tick       int64        `json:"tick"`
-	Paused     bool         `json:"paused"`
-	LastTickAt sql.NullTime `json:"last_tick_at"`
+	ID             int64          `json:"id"`
+	Tick           int64          `json:"tick"`
+	Paused         bool           `json:"paused"`
+	LastTickAt     sql.NullTime   `json:"last_tick_at"`
+	RulesetID      sql.NullString `json:"ruleset_id"`
+	RulesetVersion sql.NullString `json:"ruleset_version"`
+	RulesetSha256  sql.NullString `json:"ruleset_sha256"`
 }

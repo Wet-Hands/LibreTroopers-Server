@@ -1,0 +1,10 @@
+{
+  "format": "libretroopers-ruleset/1",
+  "id": "example",
+  "name": "Example Galaxy",
+  "version": "0.1.0",
+  "description": "A small galaxy for development and testing: three sectors, ten planets, two enemy factions.",
+  "authors": ["LibreTroopers contributors"],
+  "license": "CC0-1.0",
+  "squad_size": 4
+}

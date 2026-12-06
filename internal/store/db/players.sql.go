@@ -7,7 +7,28 @@ package db
 
 import (
 	"context"
+	"time"
 )
+
+const claimPlayer = `-- name: ClaimPlayer :exec
+UPDATE players
+SET public_key = ?1,
+    name = CASE WHEN name = '' THEN ?2 ELSE name END
+WHERE fingerprint = ?3 AND public_key IS NULL
+`
+
+type ClaimPlayerParams struct {
+	PublicKey   []byte `json:"public_key"`
+	Name        string `json:"name"`
+	Fingerprint string `json:"fingerprint"`
+}
+
+// ClaimPlayer completes a row created before the player's first login
+// (by `gm add`): it records their key and, if they have none, a name.
+func (q *Queries) ClaimPlayer(ctx context.Context, arg ClaimPlayerParams) error {
+	_, err := q.db.ExecContext(ctx, claimPlayer, arg.PublicKey, arg.Name, arg.Fingerprint)
+	return err
+}
 
 const countPlayers = `-- name: CountPlayers :one
 SELECT count(*) FROM players
@@ -18,6 +39,41 @@ func (q *Queries) CountPlayers(ctx context.Context) (int64, error) {
 	var count int64
 	err := row.Scan(&count)
 	return count, err
+}
+
+const createPlayer = `-- name: CreatePlayer :exec
+INSERT INTO players (fingerprint, public_key, name, status, created_at)
+VALUES (?, ?, ?, ?, ?)
+`
+
+type CreatePlayerParams struct {
+	Fingerprint string    `json:"fingerprint"`
+	PublicKey   []byte    `json:"public_key"`
+	Name        string    `json:"name"`
+	Status      string    `json:"status"`
+	CreatedAt   time.Time `json:"created_at"`
+}
+
+func (q *Queries) CreatePlayer(ctx context.Context, arg CreatePlayerParams) error {
+	_, err := q.db.ExecContext(ctx, createPlayer,
+		arg.Fingerprint,
+		arg.PublicKey,
+		arg.Name,
+		arg.Status,
+		arg.CreatedAt,
+	)
+	return err
+}
+
+const createProgress = `-- name: CreateProgress :exec
+INSERT INTO player_progress (fingerprint)
+VALUES (?)
+ON CONFLICT (fingerprint) DO NOTHING
+`
+
+func (q *Queries) CreateProgress(ctx context.Context, fingerprint string) error {
+	_, err := q.db.ExecContext(ctx, createProgress, fingerprint)
+	return err
 }
 
 const getPlayer = `-- name: GetPlayer :one
@@ -40,6 +96,81 @@ func (q *Queries) GetPlayer(ctx context.Context, fingerprint string) (Player, er
 		&i.CreatedAt,
 	)
 	return i, err
+}
+
+const getProgress = `-- name: GetProgress :one
+SELECT fingerprint, xp, level, currency, unlocks FROM player_progress
+WHERE fingerprint = ?
+`
+
+func (q *Queries) GetProgress(ctx context.Context, fingerprint string) (PlayerProgress, error) {
+	row := q.db.QueryRowContext(ctx, getProgress, fingerprint)
+	var i PlayerProgress
+	err := row.Scan(
+		&i.Fingerprint,
+		&i.Xp,
+		&i.Level,
+		&i.Currency,
+		&i.Unlocks,
+	)
+	return i, err
+}
+
+const listPlayers = `-- name: ListPlayers :many
+SELECT fingerprint, public_key, name, role, status, trust_level, missions_completed, oidc_subject, created_at FROM players
+ORDER BY created_at, fingerprint
+LIMIT 1000
+`
+
+func (q *Queries) ListPlayers(ctx context.Context) ([]Player, error) {
+	rows, err := q.db.QueryContext(ctx, listPlayers)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Player{}
+	for rows.Next() {
+		var i Player
+		if err := rows.Scan(
+			&i.Fingerprint,
+			&i.PublicKey,
+			&i.Name,
+			&i.Role,
+			&i.Status,
+			&i.TrustLevel,
+			&i.MissionsCompleted,
+			&i.OidcSubject,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const setPlayerStatus = `-- name: SetPlayerStatus :execrows
+UPDATE players SET status = ?
+WHERE fingerprint = ?
+`
+
+type SetPlayerStatusParams struct {
+	Status      string `json:"status"`
+	Fingerprint string `json:"fingerprint"`
+}
+
+func (q *Queries) SetPlayerStatus(ctx context.Context, arg SetPlayerStatusParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setPlayerStatus, arg.Status, arg.Fingerprint)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const upsertGM = `-- name: UpsertGM :exec
