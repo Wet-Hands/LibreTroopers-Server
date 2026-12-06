@@ -1,0 +1,9 @@
+{
+  "_note": "Client-only data. The server ships this file unchanged and does not read it; its format belongs to the client design.",
+  "enemies": [
+    { "id": "drone", "faction": "brood", "name": "Drone" },
+    { "id": "burrower", "faction": "brood", "name": "Burrower" },
+    { "id": "sentry", "faction": "lattice", "name": "Sentry" },
+    { "id": "harvester", "faction": "lattice", "name": "Harvester" }
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "factions": [
+    {
+      "id": "coalition",
+      "name": "Frontier Coalition",
+      "kind": "player",
+      "color": "#4da3ff",
+      "description": "The colonies' volunteer defence force."
+    },
+    {
+      "id": "brood",
+      "name": "The Brood",
+      "kind": "enemy",
+      "aggression": 0.6,
+      "color": "#e0a030",
+      "description": "Burrowing swarm organisms that strip a world bare."
+    },
+    {
+      "id": "lattice",
+      "name": "The Lattice",
+      "kind": "enemy",
+      "aggression": 0.4,
+      "color": "#d04848",
+      "description": "Self-replicating mining machines that no longer answer to anyone."
+    }
+  ]
+}

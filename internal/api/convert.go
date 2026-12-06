@@ -1,0 +1,112 @@
+package api
+
+import (
+	"encoding/json"
+	"net/http"
+
+	"github.com/wet-hands/libretroopers-server/internal/auth"
+	"github.com/wet-hands/libretroopers-server/internal/players"
+	"github.com/wet-hands/libretroopers-server/internal/war"
+)
+
+// profile builds a Profile response.
+func (s *Server) profile(r *http.Request, fingerprint string) (Profile, error) {
+	p, err := players.GetProfile(r.Context(), s.deps.Store, fingerprint)
+	if err != nil {
+		return Profile{}, err
+	}
+	return Profile{
+		Fingerprint:       p.Fingerprint,
+		Name:              p.Name,
+		Role:              ProfileRole(p.Role),
+		TrustLevel:        int(p.TrustLevel),
+		Probation:         p.OnProbation(),
+		MissionsCompleted: int(p.MissionsCompleted),
+		CreatedAt:         p.CreatedAt.UTC(),
+		Progress: Progress{
+			Xp:       p.XP,
+			Level:    p.Level,
+			Currency: p.Currency,
+			Unlocks:  p.Unlocks,
+		},
+	}, nil
+}
+
+func (s *Server) writeSession(w http.ResponseWriter, r *http.Request, status int, sess auth.Session) {
+	prof, err := s.profile(r, sess.Fingerprint)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, status, Session{Token: sess.Token, ExpiresAt: sess.ExpiresAt, Player: prof})
+}
+
+// warState converts a war snapshot to the API shape. Display data the
+// database doesn't hold (faction names and colours, mission types) comes
+// from the ruleset.
+func (s *Server) warState(snap war.Snapshot) WarState {
+	rs := s.deps.War.Ruleset()
+	ws := WarState{
+		Tick:           snap.State.Tick,
+		Paused:         snap.State.Paused,
+		TickMinutes:    s.deps.Config.War.TickMinutes,
+		RulesetVersion: rs.Info.Version,
+		Factions:       make([]Faction, len(rs.Factions)),
+		Sectors:        make([]Sector, len(snap.Sectors)),
+		Planets:        make([]Planet, len(snap.Planets)),
+		SupplyLines:    make([][]string, len(snap.SupplyLines)),
+		DefenseEvents:  make([]DefenseEvent, len(snap.DefenseEvents)),
+		MajorOrders:    make([]MajorOrder, len(snap.MajorOrders)),
+	}
+	if snap.State.LastTickAt.Valid {
+		t := snap.State.LastTickAt.Time.UTC()
+		ws.LastTickAt = &t
+	}
+	for i, f := range rs.Factions {
+		ws.Factions[i] = Faction{Id: f.ID, Name: f.Name, Kind: FactionKind(f.Kind)}
+		if f.Color != "" {
+			color := f.Color
+			ws.Factions[i].Color = &color
+		}
+	}
+	for i, sec := range snap.Sectors {
+		ws.Sectors[i] = Sector{Id: sec.ID, Name: sec.Name}
+	}
+	for i, p := range snap.Planets {
+		missionTypes := []string{}
+		if rp, ok := rs.Planet(p.ID); ok {
+			missionTypes = rp.MissionTypes
+		}
+		ws.Planets[i] = Planet{
+			Id:           p.ID,
+			Name:         p.Name,
+			Sector:       p.SectorID,
+			Biome:        p.Biome,
+			Owner:        p.OwnerFaction,
+			Liberation:   p.Liberation,
+			Position:     Position{X: p.PosX, Y: p.PosY},
+			MissionTypes: missionTypes,
+		}
+	}
+	for i, l := range snap.SupplyLines {
+		ws.SupplyLines[i] = []string{l.PlanetA, l.PlanetB}
+	}
+	for i, e := range snap.DefenseEvents {
+		ws.DefenseEvents[i] = DefenseEvent{
+			Id:             e.ID,
+			Planet:         e.PlanetID,
+			Attacker:       e.Attacker,
+			Progress:       e.Progress,
+			TargetProgress: e.TargetProgress,
+			Deadline:       e.Deadline.UTC(),
+		}
+	}
+	for i, o := range snap.MajorOrders {
+		params := map[string]any{}
+		if err := json.Unmarshal([]byte(o.Params), &params); err != nil {
+			s.log.Warn("major order has invalid params", "id", o.ID, "err", err)
+		}
+		ws.MajorOrders[i] = MajorOrder{Id: o.ID, Kind: o.Kind, Params: params, Reward: o.Reward, Deadline: o.Deadline.UTC()}
+	}
+	return ws
+}

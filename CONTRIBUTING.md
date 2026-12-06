@@ -33,6 +33,10 @@ Generated files are committed, and CI fails if they are out of date. After chang
 - Migrations run automatically on start. The server refuses to start on a database migrated by a newer version.
 - Write queries in `internal/store/queries/` and run `make generate`.
 
+## Changing the ruleset format
+
+The schemas in `schemas/ruleset/v1/` are a contract with the client and launcher. Adding an optional field is fine; renaming or removing one, or making one required, needs a new format version (`libretroopers-ruleset/2`). Checks the schemas can't express, such as references between files, live in `internal/ruleset/parse.go`. Keep `rulesets/example` valid; its tests load it.
+
 ## Rules the design depends on
 
 - Only `internal/war` changes war state, and only inside the tick or a GM action that is written to `audit_log`.

@@ -7,10 +7,12 @@ package db
 
 import (
 	"context"
+	"database/sql"
+	"time"
 )
 
 const getWarState = `-- name: GetWarState :one
-SELECT id, tick, paused, last_tick_at FROM war_state
+SELECT id, tick, paused, last_tick_at, ruleset_id, ruleset_version, ruleset_sha256 FROM war_state
 WHERE id = 1
 `
 
@@ -22,6 +24,150 @@ func (q *Queries) GetWarState(ctx context.Context) (WarState, error) {
 		&i.Tick,
 		&i.Paused,
 		&i.LastTickAt,
+		&i.RulesetID,
+		&i.RulesetVersion,
+		&i.RulesetSha256,
 	)
 	return i, err
+}
+
+const listActiveDefenseEvents = `-- name: ListActiveDefenseEvents :many
+SELECT id, planet_id, attacker, progress, target_progress, deadline, status FROM defense_events
+WHERE status = 'active'
+ORDER BY deadline
+`
+
+func (q *Queries) ListActiveDefenseEvents(ctx context.Context) ([]DefenseEvent, error) {
+	rows, err := q.db.QueryContext(ctx, listActiveDefenseEvents)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []DefenseEvent{}
+	for rows.Next() {
+		var i DefenseEvent
+		if err := rows.Scan(
+			&i.ID,
+			&i.PlanetID,
+			&i.Attacker,
+			&i.Progress,
+			&i.TargetProgress,
+			&i.Deadline,
+			&i.Status,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listActiveMajorOrders = `-- name: ListActiveMajorOrders :many
+SELECT id, kind, params, reward, deadline, status, created_at FROM major_orders
+WHERE status = 'active'
+ORDER BY deadline
+`
+
+func (q *Queries) ListActiveMajorOrders(ctx context.Context) ([]MajorOrder, error) {
+	rows, err := q.db.QueryContext(ctx, listActiveMajorOrders)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []MajorOrder{}
+	for rows.Next() {
+		var i MajorOrder
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.Params,
+			&i.Reward,
+			&i.Deadline,
+			&i.Status,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const planetHistory = `-- name: PlanetHistory :many
+SELECT tick, planet_id, liberation, owner_faction, recorded_at FROM war_history
+WHERE planet_id = ?1
+  AND recorded_at >= ?2
+  AND recorded_at <= ?3
+ORDER BY tick
+LIMIT ?4
+`
+
+type PlanetHistoryParams struct {
+	PlanetID string    `json:"planet_id"`
+	FromTime time.Time `json:"from_time"`
+	ToTime   time.Time `json:"to_time"`
+	MaxRows  int64     `json:"max_rows"`
+}
+
+func (q *Queries) PlanetHistory(ctx context.Context, arg PlanetHistoryParams) ([]WarHistory, error) {
+	rows, err := q.db.QueryContext(ctx, planetHistory,
+		arg.PlanetID,
+		arg.FromTime,
+		arg.ToTime,
+		arg.MaxRows,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []WarHistory{}
+	for rows.Next() {
+		var i WarHistory
+		if err := rows.Scan(
+			&i.Tick,
+			&i.PlanetID,
+			&i.Liberation,
+			&i.OwnerFaction,
+			&i.RecordedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const setWarRuleset = `-- name: SetWarRuleset :exec
+UPDATE war_state
+SET ruleset_id = ?, ruleset_version = ?, ruleset_sha256 = ?
+WHERE id = 1
+`
+
+type SetWarRulesetParams struct {
+	RulesetID      sql.NullString `json:"ruleset_id"`
+	RulesetVersion sql.NullString `json:"ruleset_version"`
+	RulesetSha256  sql.NullString `json:"ruleset_sha256"`
+}
+
+func (q *Queries) SetWarRuleset(ctx context.Context, arg SetWarRulesetParams) error {
+	_, err := q.db.ExecContext(ctx, setWarRuleset, arg.RulesetID, arg.RulesetVersion, arg.RulesetSha256)
+	return err
 }

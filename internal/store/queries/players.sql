@@ -11,3 +11,33 @@ SELECT count(*) FROM players;
 INSERT INTO players (fingerprint, role, trust_level)
 VALUES (?, 'gm', 1)
 ON CONFLICT (fingerprint) DO UPDATE SET role = 'gm';
+
+-- name: CreatePlayer :exec
+INSERT INTO players (fingerprint, public_key, name, status, created_at)
+VALUES (?, ?, ?, ?, ?);
+
+-- ClaimPlayer completes a row created before the player's first login
+-- (by `gm add`): it records their key and, if they have none, a name.
+-- name: ClaimPlayer :exec
+UPDATE players
+SET public_key = sqlc.arg(public_key),
+    name = CASE WHEN name = '' THEN sqlc.arg(name) ELSE name END
+WHERE fingerprint = sqlc.arg(fingerprint) AND public_key IS NULL;
+
+-- name: SetPlayerStatus :execrows
+UPDATE players SET status = ?
+WHERE fingerprint = ?;
+
+-- name: CreateProgress :exec
+INSERT INTO player_progress (fingerprint)
+VALUES (?)
+ON CONFLICT (fingerprint) DO NOTHING;
+
+-- name: GetProgress :one
+SELECT * FROM player_progress
+WHERE fingerprint = ?;
+
+-- name: ListPlayers :many
+SELECT * FROM players
+ORDER BY created_at, fingerprint
+LIMIT 1000;

@@ -40,6 +40,7 @@ type Config struct {
 	Server   Server   `toml:"server"`
 	War      War      `toml:"war"`
 	Database Database `toml:"database"`
+	Auth     Auth     `toml:"auth"`
 	TURN     TURN     `toml:"turn"`
 	Ruleset  Ruleset  `toml:"ruleset"`
 }
@@ -55,6 +56,10 @@ type Galaxy struct {
 type Server struct {
 	Listen  string `toml:"listen"`
 	DataDir string `toml:"data_dir"`
+	// TrustProxy makes the server take client IP addresses from the
+	// X-Forwarded-For header. Enable it only behind a reverse proxy
+	// (such as Caddy) that sets the header, or clients can forge it.
+	TrustProxy bool `toml:"trust_proxy"`
 }
 
 // War holds the GM's pacing settings for the war simulation.
@@ -68,6 +73,14 @@ type War struct {
 type Database struct {
 	Driver string `toml:"driver"`
 	DSN    string `toml:"dsn"`
+}
+
+// Auth configures logins and registration.
+type Auth struct {
+	// SessionHours is how long a login lasts.
+	SessionHours int `toml:"session_hours"`
+	// RegistrationsPerHour limits new accounts per IP address.
+	RegistrationsPerHour int `toml:"registrations_per_hour"`
 }
 
 // TURN configures short-lived credentials for the GM's coturn server.
@@ -104,11 +117,15 @@ func Default() Config {
 			Driver: DriverSQLite,
 			DSN:    "data/galaxy.db",
 		},
+		Auth: Auth{
+			SessionHours:         24,
+			RegistrationsPerHour: 5,
+		},
 		TURN: TURN{
 			SharedSecretEnv: "TURN_SECRET",
 		},
 		Ruleset: Ruleset{
-			Path: "rulesets/default",
+			Path: "rulesets/example",
 		},
 	}
 }
@@ -169,6 +186,15 @@ func (c Config) Validate() error {
 	}
 	if c.Database.DSN == "" {
 		errs = append(errs, errors.New("database.dsn is empty"))
+	}
+	if c.Auth.SessionHours <= 0 {
+		errs = append(errs, errors.New("auth.session_hours must be positive"))
+	}
+	if c.Auth.RegistrationsPerHour < 0 {
+		errs = append(errs, errors.New("auth.registrations_per_hour must not be negative"))
+	}
+	if c.Ruleset.Path == "" {
+		errs = append(errs, errors.New("ruleset.path is empty"))
 	}
 	return errors.Join(errs...)
 }

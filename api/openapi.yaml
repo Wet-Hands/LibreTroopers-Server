@@ -3,22 +3,42 @@ info:
   title: LibreTroopers War Server API
   version: "1"
   description: |
-    The REST API between the LibreTroopers client, the web UI and a war
-    server. This file is the source of truth for request and response
-    shapes: Go types and handler interfaces are generated from it with
-    `make generate`.
+    The REST API between the LibreTroopers launcher, client and web UI
+    and a war server. This file is the source of truth for request and
+    response shapes: Go types and handler interfaces are generated from
+    it with `make generate`.
 
     It lives here until a shared protocol repository exists, at which
     point it moves there and this server imports it.
 
-    Live updates (war deltas, lobbies, signaling) go over the WebSocket
-    at /api/v1/ws and are not described here.
+    Live updates (war deltas, lobbies, signaling) will go over the
+    WebSocket at /api/v1/ws and are not described here.
+
+    ## Joining a galaxy (launcher)
+
+    1. `GET /.well-known/libretroopers.json`. On first join, store
+       `server_key`; on later joins, warn the player if it changed.
+    2. If `ruleset.sha256` differs from the cached copy, download
+       `ruleset.url` and check the SHA-256 of the downloaded bytes.
+    3. `POST /api/v1/auth/challenge` with the player's public key.
+    4. Sign the login message (see `SignedRequest`) and
+       `POST /api/v1/auth/verify`. If the answer is `not_registered`,
+       ask for a name (and an invite code in invite mode), request a new
+       challenge and `POST /api/v1/auth/register` instead.
+    5. Send the returned token as `Authorization: Bearer <token>`.
+
+    ## Errors
+
+    Every error has the `Error` shape. `error` is a stable code to branch
+    on; `message` is for people.
+servers:
+  - url: /
 paths:
   /.well-known/libretroopers.json:
     get:
       operationId: getManifest
       summary: Galaxy manifest
-      description: What a client needs to show and join this galaxy.
+      description: What a launcher needs to show and join this galaxy.
       responses:
         "200":
           description: The manifest.
@@ -26,11 +46,240 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Manifest"
+  /ruleset/{file}:
+    get:
+      operationId: getRuleset
+      summary: Ruleset download
+      description: |
+        The ruleset as a zip archive. `file` is `<version>.zip`; only the
+        current version is served. Take the URL from the manifest rather
+        than building it. The archive's SHA-256 equals `ruleset.sha256`
+        in the manifest.
+      parameters:
+        - name: file
+          in: path
+          required: true
+          schema:
+            type: string
+          example: 0.1.0.zip
+      responses:
+        "200":
+          description: The archive.
+          content:
+            application/zip:
+              schema:
+                type: string
+                format: binary
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/v1/auth/challenge:
+    post:
+      operationId: createChallenge
+      summary: Start a login
+      description: |
+        Returns a nonce to sign. Valid for 60 seconds and usable once,
+        whether the attempt succeeds or not. Limited to 30 per minute
+        per IP address.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChallengeRequest"
+      responses:
+        "200":
+          description: The challenge.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Challenge"
+        "400":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+  /api/v1/auth/verify:
+    post:
+      operationId: verifyLogin
+      summary: Finish a login
+      description: |
+        Error codes: `challenge_expired`, `invalid_timestamp`,
+        `invalid_signature` (401); `banned`, `pending_approval` (403);
+        `not_registered` (404, `details.registration` gives the mode).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SignedRequest"
+      responses:
+        "200":
+          description: Logged in.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Session"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/v1/auth/register:
+    post:
+      operationId: register
+      summary: Create an account
+      description: |
+        Signed like a login, with a fresh challenge. What happens depends
+        on the galaxy's registration mode:
+
+        - `open`: the account is created and a session returned.
+        - `invite`: needs a valid `invite_code`.
+        - `approval`: the account waits for a GM (202).
+        - `oidc`: not available yet (501).
+
+        Error codes: those of verify, plus `invalid_name` (400),
+        `invite_required`, `invite_invalid`, `registration_closed`
+        (403), `already_registered` (409), `rate_limited` (429).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterRequest"
+      responses:
+        "200":
+          description: Account created and logged in.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Session"
+        "202":
+          description: Account created, waiting for GM approval.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PendingApproval"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "501":
+          $ref: "#/components/responses/Error"
+  /api/v1/auth/logout:
+    post:
+      operationId: logout
+      summary: End the session
+      security:
+        - bearerAuth: []
+      responses:
+        "204":
+          description: Logged out.
+        "401":
+          $ref: "#/components/responses/Error"
+  /api/v1/me:
+    get:
+      operationId: getMe
+      summary: The logged-in player's profile and progress
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The profile.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Profile"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/v1/war:
+    get:
+      operationId: getWar
+      summary: Full current war state
+      description: |
+        Public. The war changes once per tick (see `tick_minutes`), so
+        polling more often than that gains nothing.
+      responses:
+        "200":
+          description: The war state.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WarState"
+  /api/v1/war/history:
+    get:
+      operationId: getWarHistory
+      summary: A planet's liberation over time
+      description: Public. At most 10,000 points, oldest first.
+      parameters:
+        - name: planet
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: from
+          in: query
+          description: Start time. Defaults to 7 days before `to`.
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          description: End time. Defaults to now.
+          schema:
+            type: string
+            format: date-time
+      responses:
+        "200":
+          description: The history.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlanetHistory"
+        "400":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+  responses:
+    Error:
+      description: An error.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
   schemas:
+    Error:
+      type: object
+      required: [error, message]
+      properties:
+        error:
+          type: string
+          description: Stable error code.
+          example: invalid_signature
+        message:
+          type: string
+          description: Human-readable explanation.
+        details:
+          type: object
+          additionalProperties: true
+          description: Extra information for some codes.
     Manifest:
       type: object
-      required: [name, public_url, server_version, api_versions, server_key, registration]
+      required: [name, public_url, server_version, api_versions, server_key, registration, ruleset, required_mods, auth]
       properties:
         name:
           type: string
@@ -48,14 +297,355 @@ components:
           example: [v1]
         server_key:
           type: string
-          description: The server's public key. Clients pin it on first join.
+          description: The server's public key. Pin it on first join; it is part of every signed login.
           example: "ed25519:Zm9v..."
         registration:
           type: string
           enum: [open, invite, approval, oidc]
-    Error:
+        ruleset:
+          $ref: "#/components/schemas/RulesetInfo"
+        required_mods:
+          type: array
+          description: Mods a player must install to join. Always empty until mods exist.
+          items:
+            $ref: "#/components/schemas/ModRef"
+        auth:
+          $ref: "#/components/schemas/AuthInfo"
+    RulesetInfo:
       type: object
-      required: [error]
+      required: [id, name, version, sha256, size, url]
       properties:
-        error:
+        id:
           type: string
+          example: example
+        name:
+          type: string
+          example: Example Galaxy
+        version:
+          type: string
+          example: 0.1.0
+        sha256:
+          type: string
+          description: Lowercase hex SHA-256 of the archive at `url`.
+        size:
+          type: integer
+          format: int64
+          description: Archive size in bytes.
+        url:
+          type: string
+          description: Download path, relative to the galaxy's URL.
+          example: /ruleset/0.1.0.zip
+    ModRef:
+      type: object
+      required: [id, version, sha256]
+      properties:
+        id:
+          type: string
+        version:
+          type: string
+        sha256:
+          type: string
+    AuthInfo:
+      type: object
+      required: [key_types, min_rsa_bits, login_message]
+      properties:
+        key_types:
+          type: array
+          description: Accepted player key types.
+          items:
+            type: string
+            enum: [rsa, ed25519]
+        min_rsa_bits:
+          type: integer
+          example: 2048
+        login_message:
+          type: string
+          description: The first line of the login message, which names its version.
+          example: LibreTroopers login v1
+    ChallengeRequest:
+      type: object
+      required: [public_key]
+      properties:
+        public_key:
+          type: string
+          description: |
+            PEM "PUBLIC KEY" block (SubjectPublicKeyInfo): RSA of at
+            least 2048 bits, or Ed25519. Godot's
+            `CryptoKey.save_to_string(true)` produces this.
+    Challenge:
+      type: object
+      required: [nonce, expires_at, fingerprint]
+      properties:
+        nonce:
+          type: string
+        expires_at:
+          type: string
+          format: date-time
+        fingerprint:
+          type: string
+          description: The player's ID, the lowercase hex SHA-256 of the key's DER encoding.
+    SignedRequest:
+      type: object
+      required: [nonce, timestamp, signature]
+      description: |
+        A signature over the login message: these four lines joined with
+        "\n" (no trailing newline), as UTF-8:
+
+            LibreTroopers login v1
+            server_key: <server_key from the manifest>
+            nonce: <nonce>
+            timestamp: <timestamp>
+
+        RSA keys sign with PKCS #1 v1.5 over the message's SHA-256
+        (Godot: `Crypto.sign(HashingContext.HASH_SHA256, sha256, key)`).
+        Ed25519 keys sign the message itself.
+      properties:
+        nonce:
+          type: string
+        timestamp:
+          type: integer
+          format: int64
+          description: Unix time in seconds. Must be within 5 minutes of the server's clock.
+        signature:
+          type: string
+          description: Standard base64.
+    RegisterRequest:
+      allOf:
+        - $ref: "#/components/schemas/SignedRequest"
+        - type: object
+          required: [name]
+          properties:
+            name:
+              type: string
+              description: 2 to 32 characters.
+            invite_code:
+              type: string
+              description: Required when registration is "invite".
+    Session:
+      type: object
+      required: [token, expires_at, player]
+      properties:
+        token:
+          type: string
+          description: "Send as `Authorization: Bearer <token>`."
+        expires_at:
+          type: string
+          format: date-time
+        player:
+          $ref: "#/components/schemas/Profile"
+    PendingApproval:
+      type: object
+      required: [status, fingerprint]
+      properties:
+        status:
+          type: string
+          enum: [pending_approval]
+        fingerprint:
+          type: string
+    Profile:
+      type: object
+      required: [fingerprint, name, role, trust_level, probation, missions_completed, created_at, progress]
+      properties:
+        fingerprint:
+          type: string
+        name:
+          type: string
+        role:
+          type: string
+          enum: [player, gm]
+        trust_level:
+          type: integer
+        probation:
+          type: boolean
+          description: On probation, a player can't host missions and contributes at a reduced rate.
+        missions_completed:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+        progress:
+          $ref: "#/components/schemas/Progress"
+    Progress:
+      type: object
+      required: [xp, level, currency, unlocks]
+      properties:
+        xp:
+          type: integer
+          format: int64
+        level:
+          type: integer
+          format: int64
+        currency:
+          type: integer
+          format: int64
+        unlocks:
+          type: array
+          items:
+            type: string
+    WarState:
+      type: object
+      required: [tick, paused, tick_minutes, ruleset_version, factions, sectors, planets, supply_lines, defense_events, major_orders]
+      properties:
+        tick:
+          type: integer
+          format: int64
+        paused:
+          type: boolean
+        last_tick_at:
+          type: string
+          format: date-time
+          nullable: true
+        tick_minutes:
+          type: integer
+        ruleset_version:
+          type: string
+        factions:
+          type: array
+          items:
+            $ref: "#/components/schemas/Faction"
+        sectors:
+          type: array
+          items:
+            $ref: "#/components/schemas/Sector"
+        planets:
+          type: array
+          items:
+            $ref: "#/components/schemas/Planet"
+        supply_lines:
+          type: array
+          description: Two-way links between planet IDs.
+          items:
+            type: array
+            minItems: 2
+            maxItems: 2
+            items:
+              type: string
+        defense_events:
+          type: array
+          items:
+            $ref: "#/components/schemas/DefenseEvent"
+        major_orders:
+          type: array
+          items:
+            $ref: "#/components/schemas/MajorOrder"
+    Faction:
+      type: object
+      required: [id, name, kind]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        kind:
+          type: string
+          enum: [player, enemy]
+        color:
+          type: string
+          description: "#rrggbb, if the ruleset sets one."
+    Sector:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+    Planet:
+      type: object
+      required: [id, name, sector, biome, owner, liberation, position, mission_types]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        sector:
+          type: string
+        biome:
+          type: string
+        owner:
+          type: string
+          description: Faction ID.
+        liberation:
+          type: number
+          format: double
+          description: 0 to 100.
+        position:
+          $ref: "#/components/schemas/Position"
+        mission_types:
+          type: array
+          items:
+            type: string
+    Position:
+      type: object
+      required: [x, y]
+      properties:
+        x:
+          type: number
+          format: double
+        y:
+          type: number
+          format: double
+    DefenseEvent:
+      type: object
+      required: [id, planet, attacker, progress, target_progress, deadline]
+      properties:
+        id:
+          type: integer
+          format: int64
+        planet:
+          type: string
+        attacker:
+          type: string
+          description: Faction ID.
+        progress:
+          type: number
+          format: double
+        target_progress:
+          type: number
+          format: double
+        deadline:
+          type: string
+          format: date-time
+    MajorOrder:
+      type: object
+      required: [id, kind, params, reward, deadline]
+      properties:
+        id:
+          type: integer
+          format: int64
+        kind:
+          type: string
+        params:
+          type: object
+          additionalProperties: true
+        reward:
+          type: integer
+          format: int64
+        deadline:
+          type: string
+          format: date-time
+    PlanetHistory:
+      type: object
+      required: [planet, points]
+      properties:
+        planet:
+          type: string
+        points:
+          type: array
+          items:
+            $ref: "#/components/schemas/HistoryPoint"
+    HistoryPoint:
+      type: object
+      required: [tick, liberation, owner, recorded_at]
+      properties:
+        tick:
+          type: integer
+          format: int64
+        liberation:
+          type: number
+          format: double
+        owner:
+          type: string
+        recorded_at:
+          type: string
+          format: date-time

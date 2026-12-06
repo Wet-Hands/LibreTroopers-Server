@@ -12,6 +12,8 @@ registration = "approval"
 listen = ":8080"
 # Holds the server key (back it up!) and, by default, the database.
 data_dir = "data"
+# Take client IPs from X-Forwarded-For. Only behind a reverse proxy.
+trust_proxy = false
 
 [war]
 tick_minutes = 5
@@ -22,10 +24,17 @@ min_players = 20
 driver = "sqlite"   # the only driver for now
 dsn = "data/galaxy.db"
 
+[auth]
+session_hours = 24
+# New accounts per IP address per hour. 0 turns registration off.
+registrations_per_hour = 5
+
 [turn]
 urls = ["turn:turn.orion.example.net:3478"]
 # The coturn shared secret is read from this environment variable.
 shared_secret_env = "TURN_SECRET"
 
 [ruleset]
-path = "rulesets/default"
+# A folder holding ruleset.json, factions.json, galaxy.json and missions.json.
+# Check one with: libretroopers-server ruleset check <folder>
+path = "rulesets/example"

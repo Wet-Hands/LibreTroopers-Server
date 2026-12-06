@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:libretroopers:ruleset:v1:common",
+  "title": "Shared definitions for LibreTroopers ruleset files",
+  "$defs": {
+    "id": {
+      "description": "A stable identifier: lowercase letters, digits and single hyphens. Never rename one after a galaxy has started; IDs are stored in the war database.",
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+      "maxLength": 64
+    },
+    "name": {
+      "description": "A name shown to players.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "description": {
+      "description": "Longer text shown to players.",
+      "type": "string",
+      "maxLength": 2000
+    },
+    "client": {
+      "description": "Free-form data for the client (art references, flavour, tuning). The server stores and serves it but never reads it.",
+      "type": "object"
+    }
+  }
+}

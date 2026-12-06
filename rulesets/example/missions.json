@@ -1,0 +1,48 @@
+{
+  "difficulties": [
+    { "level": 1, "name": "Patrol", "contribution_multiplier": 1.0 },
+    { "level": 2, "name": "Skirmish", "contribution_multiplier": 1.25 },
+    { "level": 3, "name": "Offensive", "contribution_multiplier": 1.5 },
+    { "level": 4, "name": "Siege", "contribution_multiplier": 2.0 },
+    { "level": 5, "name": "Last Stand", "contribution_multiplier": 2.5 }
+  ],
+  "mission_types": [
+    {
+      "id": "clear-nests",
+      "name": "Clear the Nests",
+      "base_contribution": 10,
+      "min_duration_seconds": 300,
+      "objectives": [
+        { "id": "destroy-nests", "name": "Destroy the nest clusters" },
+        { "id": "extract", "name": "Extract" }
+      ],
+      "max_kills": { "brood": [150, 250, 400, 600, 900] }
+    },
+    {
+      "id": "sever-relay",
+      "name": "Sever the Relay",
+      "base_contribution": 12,
+      "min_duration_seconds": 360,
+      "objectives": [
+        { "id": "plant-charges", "name": "Plant charges on the relay" },
+        { "id": "hold", "name": "Hold until detonation" },
+        { "id": "extract", "name": "Extract" }
+      ],
+      "max_kills": { "lattice": [120, 200, 320, 480, 700] }
+    },
+    {
+      "id": "evacuate",
+      "name": "Evacuate Colonists",
+      "base_contribution": 8,
+      "min_duration_seconds": 420,
+      "objectives": [
+        { "id": "escort", "name": "Escort colonists to the shuttles" },
+        { "id": "extract", "name": "Extract" }
+      ],
+      "max_kills": {
+        "brood": [200, 320, 500, 750, 1100],
+        "lattice": [160, 260, 400, 600, 880]
+      }
+    }
+  ]
+}

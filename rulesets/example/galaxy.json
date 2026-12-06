@@ -1,0 +1,40 @@
+{
+  "biomes": [
+    { "id": "temperate", "name": "Temperate" },
+    { "id": "desert", "name": "Desert" },
+    { "id": "ice", "name": "Ice" },
+    { "id": "jungle", "name": "Jungle" },
+    { "id": "volcanic", "name": "Volcanic" }
+  ],
+  "sectors": [
+    { "id": "haven", "name": "Haven Reach" },
+    { "id": "dustway", "name": "Dustway" },
+    { "id": "cinder", "name": "Cinder Expanse" }
+  ],
+  "planets": [
+    { "id": "harbor", "name": "Harbor", "sector": "haven", "biome": "temperate", "position": { "x": 0, "y": 0 }, "owner": "coalition", "mission_types": [] },
+    { "id": "meridian", "name": "Meridian", "sector": "haven", "biome": "jungle", "position": { "x": -60, "y": 40 }, "owner": "coalition", "mission_types": ["clear-nests", "evacuate"] },
+    { "id": "tessaly", "name": "Tessaly", "sector": "haven", "biome": "ice", "position": { "x": 55, "y": 45 }, "owner": "coalition", "mission_types": ["sever-relay", "evacuate"] },
+    { "id": "ochre", "name": "Ochre", "sector": "dustway", "biome": "desert", "position": { "x": -110, "y": 110 }, "owner": "brood", "liberation": 20, "resistance": 1.5, "mission_types": ["clear-nests", "evacuate"] },
+    { "id": "saltmarch", "name": "Saltmarch", "sector": "dustway", "biome": "desert", "position": { "x": -40, "y": 140 }, "owner": "brood", "resistance": 2, "mission_types": ["clear-nests"] },
+    { "id": "verdance", "name": "Verdance", "sector": "dustway", "biome": "jungle", "position": { "x": -150, "y": 190 }, "owner": "brood", "resistance": 3, "mission_types": ["clear-nests", "evacuate"] },
+    { "id": "kiln", "name": "Kiln", "sector": "cinder", "biome": "volcanic", "position": { "x": 110, "y": 120 }, "owner": "lattice", "liberation": 35, "resistance": 1, "mission_types": ["sever-relay"] },
+    { "id": "anvil", "name": "Anvil", "sector": "cinder", "biome": "volcanic", "position": { "x": 160, "y": 60 }, "owner": "lattice", "resistance": 2, "mission_types": ["sever-relay", "evacuate"] },
+    { "id": "rime", "name": "Rime", "sector": "cinder", "biome": "ice", "position": { "x": 60, "y": 180 }, "owner": "lattice", "resistance": 2.5, "mission_types": ["sever-relay"] },
+    { "id": "forge-heart", "name": "Forge Heart", "sector": "cinder", "biome": "volcanic", "position": { "x": 170, "y": 200 }, "owner": "lattice", "resistance": 4, "mission_types": ["sever-relay"] }
+  ],
+  "supply_lines": [
+    ["harbor", "meridian"],
+    ["harbor", "tessaly"],
+    ["meridian", "ochre"],
+    ["meridian", "saltmarch"],
+    ["ochre", "verdance"],
+    ["saltmarch", "verdance"],
+    ["tessaly", "kiln"],
+    ["tessaly", "anvil"],
+    ["kiln", "rime"],
+    ["anvil", "forge-heart"],
+    ["rime", "forge-heart"],
+    ["saltmarch", "rime"]
+  ]
+}

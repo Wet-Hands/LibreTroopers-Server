@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:libretroopers:ruleset:v1:factions",
+  "title": "factions.json: the player faction and the enemy factions",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["factions"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "factions": {
+      "description": "Exactly one faction must have kind \"player\".",
+      "type": "array",
+      "minItems": 2,
+      "items": { "$ref": "#/$defs/faction" }
+    }
+  },
+  "$defs": {
+    "faction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "kind"],
+      "properties": {
+        "id": { "$ref": "urn:libretroopers:ruleset:v1:common#/$defs/id" },
+        "name": { "$ref": "urn:libretroopers:ruleset:v1:common#/$defs/name" },
+        "kind": { "enum": ["player", "enemy"] },
+        "aggression": {
+          "description": "Enemy factions only: how readily the faction launches attacks, from 0 (never) to 1.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "color": {
+          "description": "Map colour as #rrggbb.",
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "description": { "$ref": "urn:libretroopers:ruleset:v1:common#/$defs/description" },
+        "client": { "$ref": "urn:libretroopers:ruleset:v1:common#/$defs/client" }
+      }
+    }
+  }
+}

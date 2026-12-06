@@ -5,23 +5,36 @@
 package api
 
 import (
+	"bytes"
 	"encoding/json"
+	"errors"
 	"log/slog"
+	"net"
 	"net/http"
+	"strconv"
+	"strings"
+	"time"
 
+	"github.com/wet-hands/libretroopers-server/internal/auth"
 	"github.com/wet-hands/libretroopers-server/internal/config"
 	"github.com/wet-hands/libretroopers-server/internal/ops"
 	"github.com/wet-hands/libretroopers-server/internal/serverkey"
 	"github.com/wet-hands/libretroopers-server/internal/store"
+	"github.com/wet-hands/libretroopers-server/internal/war"
 )
 
 //go:generate go run github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.9.0 -config oapi-codegen.yaml ../../api/openapi.yaml
+
+// MaxBodyBytes caps every request body.
+const MaxBodyBytes = 64 << 10
 
 // Deps is what the API needs from the rest of the server.
 type Deps struct {
 	Config  config.Config
 	Key     serverkey.Key
 	Store   *store.Store
+	Auth    *auth.Service
+	War     *war.Service
 	Version string
 	Log     *slog.Logger
 	// Web serves the web UI for any path the API doesn't own.
@@ -31,31 +44,41 @@ type Deps struct {
 // Server implements ServerInterface.
 type Server struct {
 	deps Deps
+	log  *slog.Logger
 }
 
 var _ ServerInterface = (*Server)(nil)
 
 // NewHandler returns the server's whole HTTP handler.
 func NewHandler(deps Deps) http.Handler {
-	s := &Server{deps: deps}
+	log := deps.Log
+	if log == nil {
+		log = slog.Default()
+	}
+	s := &Server{deps: deps, log: log}
 	mux := http.NewServeMux()
 
 	HandlerWithOptions(s, StdHTTPServerOptions{
 		BaseRouter: mux,
 		ErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
-			writeJSON(w, http.StatusBadRequest, Error{Error: err.Error()})
+			writeError(w, http.StatusBadRequest, "invalid_request", err.Error())
 		},
 	})
 	mux.Handle("GET /healthz", ops.Healthz(deps.Store))
 	if deps.Web != nil {
 		mux.Handle("/", deps.Web)
 	}
-	return mux
+
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.Body = http.MaxBytesReader(w, r.Body, MaxBodyBytes)
+		mux.ServeHTTP(w, r)
+	})
 }
 
 // GetManifest implements ServerInterface.
 func (s *Server) GetManifest(w http.ResponseWriter, r *http.Request) {
 	cfg := s.deps.Config
+	rs := s.deps.War.Ruleset()
 	writeJSON(w, http.StatusOK, Manifest{
 		Name:          cfg.Galaxy.Name,
 		PublicUrl:     cfg.Galaxy.PublicURL,
@@ -63,7 +86,231 @@ func (s *Server) GetManifest(w http.ResponseWriter, r *http.Request) {
 		ApiVersions:   []string{"v1"},
 		ServerKey:     s.deps.Key.PublicString(),
 		Registration:  ManifestRegistration(cfg.Galaxy.Registration),
+		Ruleset: RulesetInfo{
+			Id:      rs.Info.ID,
+			Name:    rs.Info.Name,
+			Version: rs.Info.Version,
+			Sha256:  rs.SHA256,
+			Size:    int64(len(rs.Archive)),
+			Url:     "/ruleset/" + rs.FileName(),
+		},
+		RequiredMods: []ModRef{},
+		Auth: AuthInfo{
+			KeyTypes:     []AuthInfoKeyTypes{AuthInfoKeyTypes(auth.KeyRSA), AuthInfoKeyTypes(auth.KeyEd25519)},
+			MinRsaBits:   auth.MinRSABits,
+			LoginMessage: auth.LoginMessageHeader,
+		},
 	})
+}
+
+// GetRuleset implements ServerInterface.
+func (s *Server) GetRuleset(w http.ResponseWriter, r *http.Request, file string) {
+	rs := s.deps.War.Ruleset()
+	if file != rs.FileName() {
+		writeError(w, http.StatusNotFound, "not_found", "this galaxy serves ruleset "+rs.FileName())
+		return
+	}
+	w.Header().Set("Content-Type", "application/zip")
+	w.Header().Set("ETag", `"`+rs.SHA256+`"`)
+	// A GM may change a ruleset without changing its version, so clients
+	// revalidate; the ETag makes that cheap.
+	w.Header().Set("Cache-Control", "no-cache")
+	http.ServeContent(w, r, file, time.Time{}, bytes.NewReader(rs.Archive))
+}
+
+// CreateChallenge implements ServerInterface.
+func (s *Server) CreateChallenge(w http.ResponseWriter, r *http.Request) {
+	var req ChallengeRequest
+	if !s.decode(w, r, &req) {
+		return
+	}
+	if req.PublicKey == "" {
+		writeError(w, http.StatusBadRequest, "invalid_request", "public_key is required")
+		return
+	}
+	ch, err := s.deps.Auth.NewChallenge(s.clientIP(r), req.PublicKey)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, Challenge{Nonce: ch.Nonce, ExpiresAt: ch.ExpiresAt, Fingerprint: ch.Fingerprint})
+}
+
+// VerifyLogin implements ServerInterface.
+func (s *Server) VerifyLogin(w http.ResponseWriter, r *http.Request) {
+	var req SignedRequest
+	if !s.decode(w, r, &req) {
+		return
+	}
+	if req.Nonce == "" || req.Signature == "" {
+		writeError(w, http.StatusBadRequest, "invalid_request", "nonce, timestamp and signature are required")
+		return
+	}
+	sess, err := s.deps.Auth.Login(r.Context(), auth.Signed{Nonce: req.Nonce, Timestamp: req.Timestamp, Signature: req.Signature})
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.writeSession(w, r, http.StatusOK, sess)
+}
+
+// Register implements ServerInterface.
+func (s *Server) Register(w http.ResponseWriter, r *http.Request) {
+	var req RegisterRequest
+	if !s.decode(w, r, &req) {
+		return
+	}
+	if req.Nonce == "" || req.Signature == "" {
+		writeError(w, http.StatusBadRequest, "invalid_request", "nonce, timestamp, signature and name are required")
+		return
+	}
+	reg := auth.Registration{
+		Signed: auth.Signed{Nonce: req.Nonce, Timestamp: req.Timestamp, Signature: req.Signature},
+		Name:   req.Name,
+	}
+	if req.InviteCode != nil {
+		reg.InviteCode = *req.InviteCode
+	}
+	sess, pending, err := s.deps.Auth.Register(r.Context(), s.clientIP(r), reg)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if pending {
+		writeJSON(w, http.StatusAccepted, PendingApproval{Status: "pending_approval", Fingerprint: sess.Fingerprint})
+		return
+	}
+	s.writeSession(w, r, http.StatusOK, sess)
+}
+
+// Logout implements ServerInterface.
+func (s *Server) Logout(w http.ResponseWriter, r *http.Request) {
+	token := bearerToken(r)
+	if _, err := s.deps.Auth.Authenticate(r.Context(), token); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if err := s.deps.Auth.Logout(r.Context(), token); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// GetMe implements ServerInterface.
+func (s *Server) GetMe(w http.ResponseWriter, r *http.Request) {
+	p, err := s.deps.Auth.Authenticate(r.Context(), bearerToken(r))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	prof, err := s.profile(r, p.Fingerprint)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, prof)
+}
+
+// GetWar implements ServerInterface.
+func (s *Server) GetWar(w http.ResponseWriter, r *http.Request) {
+	snap, err := s.deps.War.Snapshot(r.Context())
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, s.warState(snap))
+}
+
+// GetWarHistory implements ServerInterface.
+func (s *Server) GetWarHistory(w http.ResponseWriter, r *http.Request, params GetWarHistoryParams) {
+	to := time.Now().UTC()
+	if params.To != nil {
+		to = *params.To
+	}
+	from := to.Add(-7 * 24 * time.Hour)
+	if params.From != nil {
+		from = *params.From
+	}
+	if from.After(to) {
+		writeError(w, http.StatusBadRequest, "invalid_request", "from is after to")
+		return
+	}
+	rows, err := s.deps.War.History(r.Context(), params.Planet, from, to)
+	if errors.Is(err, war.ErrUnknownPlanet) {
+		writeError(w, http.StatusNotFound, "not_found", "unknown planet "+strconv.Quote(params.Planet))
+		return
+	}
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	points := make([]HistoryPoint, len(rows))
+	for i, h := range rows {
+		points[i] = HistoryPoint{Tick: h.Tick, Liberation: h.Liberation, Owner: h.OwnerFaction, RecordedAt: h.RecordedAt.UTC()}
+	}
+	writeJSON(w, http.StatusOK, PlanetHistory{Planet: params.Planet, Points: points})
+}
+
+// decode reads a JSON request body into v, answering 400 on failure.
+func (s *Server) decode(w http.ResponseWriter, r *http.Request, v any) bool {
+	if err := json.NewDecoder(r.Body).Decode(v); err != nil {
+		var tooBig *http.MaxBytesError
+		if errors.As(err, &tooBig) {
+			writeError(w, http.StatusRequestEntityTooLarge, "invalid_request", "request body too large")
+			return false
+		}
+		writeError(w, http.StatusBadRequest, "invalid_request", "invalid JSON body: "+err.Error())
+		return false
+	}
+	return true
+}
+
+// fail answers with an auth error's code and status, or 500.
+func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
+	var ae *auth.Error
+	if errors.As(err, &ae) {
+		if ae.RetryAfter > 0 {
+			w.Header().Set("Retry-After", strconv.Itoa(int(ae.RetryAfter.Seconds())+1))
+		}
+		if ae.Status == http.StatusUnauthorized && ae.Code == "unauthorized" {
+			w.Header().Set("WWW-Authenticate", `Bearer realm="libretroopers"`)
+		}
+		e := Error{Error: ae.Code, Message: ae.Message}
+		if len(ae.Details) > 0 {
+			e.Details = &ae.Details
+		}
+		writeJSON(w, ae.Status, e)
+		return
+	}
+	s.log.Error("request failed", "method", r.Method, "path", r.URL.Path, "err", err)
+	writeError(w, http.StatusInternalServerError, "internal", "internal server error")
+}
+
+// clientIP is the address used for rate limits.
+func (s *Server) clientIP(r *http.Request) string {
+	if s.deps.Config.Server.TrustProxy {
+		// The last entry is the one our own proxy appended.
+		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
+			parts := strings.Split(xff, ",")
+			if ip := strings.TrimSpace(parts[len(parts)-1]); ip != "" {
+				return ip
+			}
+		}
+	}
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
+}
+
+func bearerToken(r *http.Request) string {
+	h := r.Header.Get("Authorization")
+	if len(h) > 7 && strings.EqualFold(h[:7], "bearer ") {
+		return strings.TrimSpace(h[7:])
+	}
+	return ""
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
@@ -72,4 +319,8 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	if err := json.NewEncoder(w).Encode(v); err != nil {
 		slog.Debug("write response", "err", err)
 	}
+}
+
+func writeError(w http.ResponseWriter, status int, code, message string) {
+	writeJSON(w, status, Error{Error: code, Message: message})
 }
