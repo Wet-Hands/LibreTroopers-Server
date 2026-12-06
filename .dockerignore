@@ -1,8 +1,13 @@
 .git
+.github
 bin
 data
 backups
 config.toml
+deploy
+docs
+README.md
+CONTRIBUTING.md
 web/node_modules
 web/.svelte-kit
 web/build

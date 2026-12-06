@@ -29,6 +29,8 @@ Running the galaxy:
   serve                           Run the server
   migrate                         Bring the database schema up to date and exit
   backup [-o dir]                 Write a database snapshot, server key and config to dir
+                                  (default: <data_dir>/backups/<time>)
+  healthcheck [-url u]            Exit 0 if the running server answers /healthz
   ruleset check [folder]          Validate a ruleset and print its hash
                                   (default: the configured ruleset)
 
@@ -62,6 +64,7 @@ func run(args []string) error {
 		"serve":          cmdServe,
 		"migrate":        cmdMigrate,
 		"backup":         cmdBackup,
+		"healthcheck":    cmdHealthcheck,
 		"ruleset check":  cmdRulesetCheck,
 		"gm add":         cmdGMAdd,
 		"player list":    cmdPlayerList,

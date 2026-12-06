@@ -29,7 +29,8 @@ Make yourself the first GM (your key fingerprint comes from the launcher):
 | --- | --- |
 | `serve` | Run the server |
 | `migrate` | Bring the database schema up to date and exit (`serve` does this too) |
-| `backup [-o dir]` | Write a consistent database snapshot, the server key and the config to `dir` |
+| `backup [-o dir]` | Write a consistent database snapshot, the server key and the config to `dir` (default `<data_dir>/backups/<time>`) |
+| `healthcheck [-url u]` | Exit 0 if the running server answers `/healthz` (for container health checks) |
 | `ruleset check [folder]` | Validate a ruleset and print its hash |
 | `gm add <fingerprint>` | Make a player a GM. The first GM can only be created this way |
 | `player list [-pending]` | List players |
@@ -54,15 +55,22 @@ SQLite is the only database for now. `database.driver` exists so that others can
 
 ## Docker
 
+Images for linux/amd64 and linux/arm64 are published to `ghcr.io/wet-hands/libretroopers-server` for every `v*` tag (`latest` follows the newest release). To build one yourself:
+
 ```bash
-docker build -t libretroopers-server .
+make docker
+```
+
+```bash
 docker run -p 8080:8080 \
-  -v "$PWD/config.toml:/var/lib/libretroopers/config.toml:ro" \
+  -e LIBRETROOPERS_GALAXY_NAME="My Galaxy" \
   -v libretroopers-data:/var/lib/libretroopers/data \
   libretroopers-server
 ```
 
-The Compose setup (server, coturn, Caddy) and the Helm chart live in the separate deploy repository.
+Settings come from `LIBRETROOPERS_*` variables, or from a `config.toml` mounted at `/var/lib/libretroopers/config.toml`. Keep `/var/lib/libretroopers/data` on a volume: it holds the database, the server key and backups. The image is distroless and runs as uid 65532. It has no shell, so run admin commands through the binary, for example `docker exec <container> libretroopers-server gm add <fingerprint>`. Docker's health check uses the `healthcheck` command.
+
+[`deploy/`](deploy) has a Compose setup that puts the server behind Caddy for HTTPS, with backup, restore and upgrade steps. The design calls for a separate deploy repository; `deploy/` can move there once it exists.
 
 ## Layout
 
@@ -72,6 +80,7 @@ api/openapi.yaml            REST contract (source of truth; Go types are generat
 schemas/ruleset/v1/         ruleset format (JSON Schema)
 rulesets/example/           a small example galaxy
 docs/                       launcher integration guide and example GDScript client
+deploy/                     Docker Compose setup (server + Caddy)
 internal/
   api/          REST handlers (implements the generated interface)
   ws/           WebSocket hub: sessions, subscriptions, fan-out
