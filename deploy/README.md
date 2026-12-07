@@ -67,6 +67,8 @@ The usual settings are in `.env`. Any other key in [`config.example.toml`](../co
 
 Some settings can also be changed in the admin panel's Settings page: the galaxy name, registration mode, rate limits, login length and war pacing. A value set there wins over `.env` and the config file until a GM resets it, so if a change to `.env` seems to do nothing, check that page.
 
+Passkeys and sign-in providers (the admin panel's Sign-in page) work with the HTTPS domain Caddy serves. Register `https://<GALAXY_DOMAIN>/api/v1/auth/oidc/callback` as the redirect URI with each provider. Passkeys are tied to the domain, so changing `GALAXY_DOMAIN` later makes players add them again.
+
 You can use a whole config file instead. Uncomment the `config.toml` mount in `compose.yaml`. The environment variables still apply on top of the file.
 
 Two settings are already set for running behind Caddy. Leave them alone:

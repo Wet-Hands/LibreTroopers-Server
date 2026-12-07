@@ -1,7 +1,8 @@
-// The admin panel's login session. The token lives in sessionStorage, so
-// it ends with the browser tab, and is sent as a bearer token.
+// The website's login session, shared by the sign-in page, the account
+// page and the admin panel. The token lives in sessionStorage, so it ends
+// with the browser tab, and is sent as a bearer token.
 
-const KEY = 'libretroopers.admin.token';
+const KEY = 'libretroopers.token';
 
 function stored(): string {
 	try {

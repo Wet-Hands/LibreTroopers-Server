@@ -1,5 +1,5 @@
-import { get } from './api.ts';
-import type { AdminOverview } from './types.ts';
+import { get } from '../api.ts';
+import type { AdminOverview } from '../types.ts';
 
 /** What the whole panel shows: who is logged in, and the badge counts. */
 export const panel = $state<{ overview: AdminOverview | null }>({ overview: null });

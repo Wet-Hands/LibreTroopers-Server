@@ -4,6 +4,8 @@
 
 <nav>
 	<a href="/">War map</a>
+	<span class="spacer"></span>
+	<a href="/account">Account</a>
 	<a href="/admin">Admin</a>
 </nav>
 
@@ -26,6 +28,9 @@
 	}
 	nav a {
 		color: inherit;
+	}
+	nav .spacer {
+		flex: 1;
 	}
 	main {
 		padding: 1.5rem;

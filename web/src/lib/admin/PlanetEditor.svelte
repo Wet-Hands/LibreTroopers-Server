@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { api } from './api.ts';
+	import { api } from '../api.ts';
 	import { act } from './format.ts';
-	import type { AdminGalaxy, AdminPlanet, PlanetDefinition, Position } from './types.ts';
+	import type { AdminGalaxy, AdminPlanet, PlanetDefinition, Position } from '../types.ts';
 
 	let {
 		galaxy,

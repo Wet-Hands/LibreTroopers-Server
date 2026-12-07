@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
-	import { api, get } from '#lib/admin/api.ts';
+	import { api, get } from '#lib/api.ts';
 	import { act, ago, copy, shortFingerprint, when } from '#lib/admin/format.ts';
 	import { panel, refreshOverview } from '#lib/admin/state.svelte.ts';
-	import type { AdminPlayer, BanCategory } from '#lib/admin/types.ts';
+	import type { AdminPlayer, BanCategory } from '#lib/types.ts';
 
 	type Filter = 'all' | 'pending' | 'gms' | 'banned';
 	let filter = $state<Filter>((page.url.searchParams.get('status') as Filter) ?? 'all');
@@ -17,7 +17,8 @@
 			if (filter === 'pending' && p.status !== 'pending') return false;
 			if (filter === 'gms' && p.role !== 'gm') return false;
 			if (filter === 'banned' && !p.ban) return false;
-			return !q || p.name.toLowerCase().includes(q) || p.fingerprint.includes(q);
+			return !q || p.name.toLowerCase().includes(q) || p.id.includes(q) || p.keys.some((k) => k.fingerprint.includes(q)) ||
+				p.identities.some((i) => i.display.toLowerCase().includes(q));
 		});
 	});
 	let counts = $derived({
@@ -26,7 +27,7 @@
 		gms: players?.filter((p) => p.role === 'gm').length ?? 0,
 		banned: players?.filter((p) => p.ban).length ?? 0
 	});
-	let me = $derived(panel.overview?.me.fingerprint);
+	let me = $derived(panel.overview?.me.id);
 
 	async function load() {
 		const out = await act(() => get<{ players: AdminPlayer[] }>('/api/v1/admin/players'));
@@ -35,7 +36,7 @@
 	}
 
 	function label(p: AdminPlayer) {
-		return p.name || shortFingerprint(p.fingerprint);
+		return p.name || shortFingerprint(p.keys[0]?.fingerprint ?? p.id);
 	}
 
 	async function run(fn: () => Promise<unknown>, done: string) {
@@ -43,7 +44,7 @@
 		await load();
 	}
 
-	const path = (p: AdminPlayer, action: string) => `/api/v1/admin/players/${p.fingerprint}/${action}`;
+	const path = (p: AdminPlayer, action = '') => `/api/v1/admin/players/${encodeURIComponent(p.id)}${action ? '/' + action : ''}`;
 
 	function approve(p: AdminPlayer) {
 		run(() => api('POST', path(p, 'approve')), `${label(p)} approved`);
@@ -60,6 +61,28 @@
 	function unban(p: AdminPlayer) {
 		if (!confirm(`Lift ${label(p)}'s ban?`)) return;
 		run(() => api('DELETE', path(p, 'ban')), `${label(p)} unbanned`);
+	}
+	function remove(p: AdminPlayer) {
+		if (!confirm(`Delete ${label(p)}'s account and all their progress? This can't be undone. Bans on the account stay.`)) return;
+		run(() => api('DELETE', path(p)), `${label(p)}'s account deleted`);
+	}
+
+	// Replacing a lost key.
+	let keyDialog: HTMLDialogElement;
+	let keyTarget = $state<AdminPlayer | null>(null);
+	let newKey = $state('');
+	let validKey = $derived(/^[0-9a-f]{64}$/.test(newKey.trim().toLowerCase()));
+	function openKey(p: AdminPlayer) {
+		keyTarget = p;
+		newKey = '';
+		keyDialog.showModal();
+	}
+	async function submitKey(e: SubmitEvent) {
+		e.preventDefault();
+		const p = keyTarget;
+		if (!p) return;
+		keyDialog.close();
+		await run(() => api('PUT', path(p, 'key'), { fingerprint: newKey.trim().toLowerCase() }), `${label(p)} can log in with the new key`);
 	}
 
 	// Banning.
@@ -87,8 +110,8 @@
 	async function addGM(e: SubmitEvent) {
 		e.preventDefault();
 		const fp = newGM.trim().toLowerCase();
-		if (!confirm('Make this fingerprint a GM?')) return;
-		const out = await act(() => api('PUT', `/api/v1/admin/players/${fp}/role`, { role: 'gm' }), 'GM added');
+		if (!confirm("Make this key's owner a GM?")) return;
+		const out = await act(() => api('POST', '/api/v1/admin/gms', { fingerprint: fp }), 'GM added');
 		if (out.ok) newGM = '';
 		await load();
 	}
@@ -108,7 +131,7 @@
 </div>
 
 <div class="toolbar">
-	<input type="search" placeholder="Search by name or fingerprint" bind:value={search} aria-label="Search players" />
+	<input type="search" placeholder="Search by name, ID or fingerprint" bind:value={search} aria-label="Search players" />
 </div>
 
 {#if players === null}
@@ -121,20 +144,31 @@
 	<div class="table-wrap">
 		<table>
 			<thead>
-				<tr><th>Name</th><th>Fingerprint</th><th>Status</th><th>Missions</th><th>Joined</th><th></th></tr>
+				<tr><th>Name</th><th>Signs in with</th><th>Status</th><th>Missions</th><th>Joined</th><th></th></tr>
 			</thead>
 			<tbody>
-				{#each shown as p (p.fingerprint)}
+				{#each shown as p (p.id)}
 					<tr>
 						<td>
 							{#if p.logged_in}{p.name}{:else}<span class="muted">Not logged in yet</span>{/if}
-							{#if p.fingerprint === me}<span class="muted">(you)</span>{/if}
+							{#if p.id === me}<span class="muted">(you)</span>{/if}
 						</td>
-						<td>
-							<button class="link mono" title="Copy {p.fingerprint}" onclick={() => copy(p.fingerprint, 'Fingerprint copied')}>
-								{shortFingerprint(p.fingerprint)}
-							</button>
-						</td>
+						<td><div class="methods">
+							{#each p.keys as k (k.fingerprint)}
+								<button
+									class="link mono"
+									title="Copy {k.fingerprint}{k.claimed ? '' : ' (not used yet)'}"
+									onclick={() => copy(k.fingerprint, 'Fingerprint copied')}
+								>
+									{shortFingerprint(k.fingerprint)}{k.claimed ? '' : '*'}
+								</button>
+							{/each}
+							{#each p.identities as i}
+								<span title={i.display}>{i.provider_name}</span>
+							{/each}
+							{#if p.passkeys}<span>{p.passkeys === 1 ? 'Passkey' : `${p.passkeys} passkeys`}</span>{/if}
+							{#if !p.keys.length && !p.identities.length && !p.passkeys}<span class="muted">Nothing</span>{/if}
+						</div></td>
 						<td>
 							{#if p.status === 'pending'}<span class="badge warn">Waiting</span>{/if}
 							{#if p.role === 'gm'}<span class="badge accent">GM</span>{/if}
@@ -151,17 +185,19 @@
 							{#if p.status === 'pending'}
 								<button class="small primary" onclick={() => approve(p)}>Approve</button>
 								<button class="small danger" onclick={() => reject(p)}>Reject</button>
-							{:else if p.fingerprint !== me}
+							{:else if p.id !== me}
 								{#if p.role === 'gm'}
 									<button class="small" onclick={() => setRole(p, 'player')}>Remove GM</button>
 								{:else}
 									<button class="small" onclick={() => setRole(p, 'gm')}>Make GM</button>
 								{/if}
+								<button class="small" onclick={() => openKey(p)}>Replace key</button>
 								{#if p.ban}
 									<button class="small" onclick={() => unban(p)}>Unban</button>
 								{:else if p.role !== 'gm'}
 									<button class="small danger" onclick={() => openBan(p)}>Ban</button>
 								{/if}
+								<button class="small danger" onclick={() => remove(p)}>Delete</button>
 							{/if}
 						</td>
 					</tr>
@@ -171,11 +207,30 @@
 	</div>
 {/if}
 
+{#if shown.some((p) => p.keys.some((k) => !k.claimed))}
+	<p class="muted small">* A key added by fingerprint that hasn't signed in yet.</p>
+{/if}
+
 <h2>Add a GM by fingerprint</h2>
 <form class="toolbar" onsubmit={addGM}>
 	<input class="mono fp" placeholder="Fingerprint" bind:value={newGM} aria-label="Fingerprint" />
 	<button type="submit" disabled={!validGM}>Make GM</button>
 </form>
+
+<dialog bind:this={keyDialog}>
+	<form onsubmit={submitKey}>
+		<h2>Replace {keyTarget ? label(keyTarget) : ''}'s key</h2>
+		<p class="muted">For a player who lost their key. Their keys are removed and the new one signs in to this account from its first use. Their sessions end; passkeys and linked accounts stay.</p>
+		<label class="field">
+			<span>New key's fingerprint</span>
+			<input class="mono" bind:value={newKey} placeholder="64 characters, from the player's launcher" autocomplete="off" />
+		</label>
+		<div class="buttons">
+			<button type="button" onclick={() => keyDialog.close()}>Cancel</button>
+			<button type="submit" class="primary" disabled={!validKey}>Replace key</button>
+		</div>
+	</form>
+</dialog>
 
 <dialog bind:this={banDialog}>
 	<form onsubmit={submitBan}>
@@ -219,5 +274,17 @@
 	}
 	.tabs .badge {
 		margin-left: 0.3rem;
+	}
+	.methods {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.2rem 0.6rem;
+		max-width: 18rem;
+	}
+	.small {
+		font-size: 0.85rem;
+	}
+	dialog p {
+		max-width: 30rem;
 	}
 </style>

@@ -1,4 +1,4 @@
-import { ApiError } from './api.ts';
+import { ApiError } from '../api.ts';
 import { notify } from './state.svelte.ts';
 
 export function when(iso: string | undefined | null): string {

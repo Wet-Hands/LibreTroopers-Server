@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { get } from '#lib/admin/api.ts';
+	import { get } from '#lib/api.ts';
 	import AuditList from '#lib/admin/AuditList.svelte';
 	import { act } from '#lib/admin/format.ts';
-	import type { AuditEntry, AuditPage } from '#lib/admin/types.ts';
+	import type { AuditEntry, AuditPage } from '#lib/types.ts';
 
 	let entries = $state<AuditEntry[]>([]);
 	let next = $state<number | undefined>(undefined);

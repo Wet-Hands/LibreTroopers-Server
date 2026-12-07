@@ -1,37 +1,22 @@
 <script lang="ts">
-	import { loadKey, loginWithKey } from './keylogin.ts';
-	import { setToken } from './session.svelte.ts';
+	import { onMount } from 'svelte';
+	import { fetchManifest } from '../manifest.ts';
+	import { setToken } from '../session.svelte.ts';
+	import SignIn from '../SignIn.svelte';
+	import type { Manifest } from '../types.ts';
 
 	let { onlogin, notice = '' }: { onlogin: () => void; notice?: string } = $props();
 
-	let busy = $state(false);
+	let manifest = $state<Manifest | null>(null);
 	let error = $state('');
-	let dragging = $state(false);
-	let input: HTMLInputElement;
 
-	async function useFile(file: File | undefined) {
-		if (!file) return;
-		error = '';
-		busy = true;
+	onMount(async () => {
 		try {
-			if (file.size > 64 * 1024) throw new Error("That file is too big to be a key file.");
-			const key = await loadKey(await file.text());
-			const { token } = await loginWithKey(key);
-			setToken(token);
-			onlogin();
+			manifest = await fetchManifest();
 		} catch (err) {
 			error = err instanceof Error ? err.message : String(err);
-		} finally {
-			busy = false;
-			input.value = '';
 		}
-	}
-
-	function drop(e: DragEvent) {
-		e.preventDefault();
-		dragging = false;
-		useFile(e.dataTransfer?.files[0]);
-	}
+	});
 </script>
 
 <section class="login">
@@ -40,24 +25,17 @@
 		<p class="notice">{notice}</p>
 	{/if}
 
-	<label
-		class="drop"
-		class:dragging
-		class:busy
-		ondragover={(e) => {
-			e.preventDefault();
-			dragging = true;
-		}}
-		ondragleave={() => (dragging = false)}
-		ondrop={drop}
-	>
-		<input bind:this={input} type="file" accept=".key,.pem,text/plain" disabled={busy} onchange={(e) => useFile(e.currentTarget.files?.[0])} />
-		<strong>{busy ? 'Logging in…' : 'Log in with your key file'}</strong>
-		<span>identity.key</span>
-	</label>
-
-	{#if error}
-		<p class="error" role="alert">{error}</p>
+	{#if manifest}
+		<SignIn
+			{manifest}
+			next="/admin"
+			onsignin={(s) => {
+				setToken(s.token);
+				onlogin();
+			}}
+		/>
+	{:else if error}
+		<p class="error-text">{error}</p>
 	{/if}
 
 	<details>
@@ -68,44 +46,8 @@
 
 <style>
 	.login {
-		max-width: 32rem;
+		max-width: 28rem;
 		margin: 3rem auto;
-	}
-	h1 {
-		margin-top: 0;
-	}
-	.drop {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		gap: 0.4rem;
-		padding: 2.5rem 1rem;
-		border: 2px dashed var(--line-strong);
-		border-radius: 10px;
-		cursor: pointer;
-		text-align: center;
-		transition: border-color 0.15s, background 0.15s;
-	}
-	.drop:hover,
-	.drop.dragging {
-		border-color: var(--accent);
-		background: var(--panel);
-	}
-	.drop.busy {
-		cursor: progress;
-		opacity: 0.7;
-	}
-	.drop input {
-		position: absolute;
-		width: 1px;
-		height: 1px;
-		opacity: 0;
-	}
-	.drop span {
-		color: var(--muted);
-	}
-	.error {
-		color: var(--bad);
 	}
 	.notice {
 		padding: 0.6rem 0.8rem;

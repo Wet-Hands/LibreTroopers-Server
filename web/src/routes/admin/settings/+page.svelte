@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { api, get } from '#lib/admin/api.ts';
+	import { api, get } from '#lib/api.ts';
 	import { act, ago, when } from '#lib/admin/format.ts';
 	import { refreshOverview } from '#lib/admin/state.svelte.ts';
-	import type { AdminSetting, AdminSettings, SettingValue } from '#lib/admin/types.ts';
+	import type { AdminSetting, AdminSettings, SettingValue } from '#lib/types.ts';
 
 	let data = $state<AdminSettings | null>(null);
 	let values = $state<Record<string, SettingValue>>({});
@@ -14,8 +14,8 @@
 		if (!out.ok) return;
 		data = out.value;
 		values = Object.fromEntries(out.value.settings.map((s) => [s.key, s.value]));
-		const ps = await act(() => get<{ players: { fingerprint: string; name: string }[] }>('/api/v1/admin/players'));
-		if (ps.ok) names = Object.fromEntries(ps.value.players.map((p) => [p.fingerprint, p.name]));
+		const ps = await act(() => get<{ players: { id: string; name: string }[] }>('/api/v1/admin/players'));
+		if (ps.ok) names = Object.fromEntries(ps.value.players.map((p) => [p.id, p.name]));
 	}
 
 	function dirty(s: AdminSetting) {
@@ -24,7 +24,8 @@
 
 	function parse(s: AdminSetting): SettingValue {
 		const v = values[s.key];
-		return s.kind === 'int' || s.kind === 'number' ? Number(v) : String(v);
+		if (s.kind === 'boolean') return v === true;
+		return s.kind === 'integer' || s.kind === 'number' ? Number(v) : String(v);
 	}
 
 	function replace(updated: AdminSetting) {
@@ -44,6 +45,16 @@
 	async function reset(s: AdminSetting) {
 		const out = await act(() => api<AdminSetting>('DELETE', `/api/v1/admin/settings/${s.key}`), `${s.label} back to the config value`);
 		if (out.ok) replace(out.value);
+	}
+
+	const REGISTRATION: Record<string, string> = {
+		open: 'Open',
+		invite: 'Invite code',
+		approval: 'GM approval',
+		oidc: 'Sign-in provider only'
+	};
+	function optionLabel(s: AdminSetting, o: string) {
+		return s.key === 'galaxy.registration' ? (REGISTRATION[o] ?? o) : o;
 	}
 
 	function who(by: string | undefined) {
@@ -73,10 +84,15 @@
 				<div class="control">
 					{#if s.kind === 'enum'}
 						<select id="s-{s.key}" bind:value={values[s.key]}>
-							{#each s.options ?? [] as o}<option value={o}>{o}</option>{/each}
+							{#each s.options ?? [] as o}<option value={o}>{optionLabel(s, o)}</option>{/each}
 						</select>
-					{:else if s.kind === 'int' || s.kind === 'number'}
-						<input id="s-{s.key}" type="number" min={s.min} max={s.max} step={s.kind === 'int' ? 1 : 'any'} required bind:value={values[s.key]} />
+					{:else if s.kind === 'integer' || s.kind === 'number'}
+						<input id="s-{s.key}" type="number" min={s.min} max={s.max} step={s.kind === 'integer' ? 1 : 'any'} required bind:value={values[s.key]} />
+					{:else if s.kind === 'boolean'}
+						<label class="switch">
+							<input id="s-{s.key}" type="checkbox" checked={values[s.key] === true} onchange={(e) => (values[s.key] = e.currentTarget.checked)} />
+							{values[s.key] === true ? 'On' : 'Off'}
+						</label>
 					{:else}
 						<input id="s-{s.key}" type="text" minlength={s.min} maxlength={s.max} required bind:value={values[s.key]} />
 					{/if}
@@ -133,5 +149,14 @@
 	.control input,
 	.control select {
 		width: 12rem;
+	}
+	.control .switch {
+		width: 12rem;
+		display: flex;
+		gap: 0.5rem;
+		align-items: center;
+	}
+	.control .switch input {
+		width: auto;
 	}
 </style>

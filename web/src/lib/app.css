@@ -1,5 +1,5 @@
-/* Shared look of the admin panel. Everything is scoped under .admin. */
-.admin {
+/* The look of the site's app pages (admin panel, sign-in, account). Everything is scoped under .app. */
+.app {
 	--bg: #0b0e14;
 	--panel: #121821;
 	--panel-raised: #1a2230;
@@ -15,33 +15,33 @@
 	line-height: 1.45;
 }
 
-.admin h1,
-.admin h2,
-.admin h3 {
+.app h1,
+.app h2,
+.app h3 {
 	line-height: 1.2;
 }
-.admin h1 {
+.app h1 {
 	font-size: 1.5rem;
 	margin: 0 0 1rem;
 }
-.admin h2 {
+.app h2 {
 	font-size: 1.1rem;
 	margin: 1.6rem 0 0.7rem;
 }
-.admin a {
+.app a {
 	color: var(--accent);
 }
-.admin code,
-.admin .mono {
+.app code,
+.app .mono {
 	font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 	font-size: 0.88em;
 }
-.admin .muted {
+.app .muted {
 	color: var(--muted);
 }
 
-.admin button,
-.admin .button {
+.app button,
+.app .button {
 	font: inherit;
 	color: var(--text);
 	background: var(--panel-raised);
@@ -52,49 +52,49 @@
 	text-decoration: none;
 	display: inline-block;
 }
-.admin button:hover:not(:disabled) {
+.app button:hover:not(:disabled) {
 	border-color: var(--accent);
 }
-.admin button:disabled {
+.app button:disabled {
 	opacity: 0.5;
 	cursor: default;
 }
-.admin button.primary {
+.app button.primary {
 	background: var(--accent);
 	border-color: var(--accent);
 	color: #06111f;
 	font-weight: 600;
 }
-.admin button.primary:disabled {
+.app button.primary:disabled {
 	background: var(--panel-raised);
 	border-color: var(--line-strong);
 	color: var(--muted);
 	font-weight: 400;
 	opacity: 1;
 }
-.admin button.danger {
+.app button.danger {
 	color: var(--bad);
 }
-.admin button.danger.solid {
+.app button.danger.solid {
 	background: var(--bad);
 	border-color: var(--bad);
 	color: #1a0505;
 	font-weight: 600;
 }
-.admin button.small {
+.app button.small {
 	padding: 0.15rem 0.55rem;
 	font-size: 0.85rem;
 }
-.admin button.link {
+.app button.link {
 	background: none;
 	border: 0;
 	padding: 0;
 	color: var(--accent);
 }
 
-.admin input,
-.admin select,
-.admin textarea {
+.app input,
+.app select,
+.app textarea {
 	font: inherit;
 	color: var(--text);
 	background: var(--bg);
@@ -103,65 +103,66 @@
 	padding: 0.35rem 0.55rem;
 	box-sizing: border-box;
 }
-.admin input:focus,
-.admin select:focus,
-.admin textarea:focus,
-.admin button:focus-visible {
+.app input:focus,
+.app select:focus,
+.app textarea:focus,
+.app button:focus-visible {
 	outline: 2px solid var(--accent);
 	outline-offset: 1px;
 }
-.admin input[type='checkbox'],
-.admin input[type='range'] {
+.app input[type='checkbox'],
+.app input[type='radio'],
+.app input[type='range'] {
 	padding: 0;
 	accent-color: var(--accent);
 }
 
-.admin .card {
+.app .card {
 	background: var(--panel);
 	border: 1px solid var(--line);
 	border-radius: 10px;
 	padding: 1rem 1.2rem;
 }
-.admin .cards {
+.app .cards {
 	display: grid;
 	grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
 	gap: 1rem;
 }
 
-.admin table {
+.app table {
 	width: 100%;
 	border-collapse: collapse;
 }
-.admin th,
-.admin td {
+.app th,
+.app td {
 	text-align: left;
 	padding: 0.5rem 0.6rem;
 	border-bottom: 1px solid var(--line);
 	vertical-align: middle;
 }
-.admin th {
+.app th {
 	color: var(--muted);
 	font-weight: 500;
 	font-size: 0.85rem;
 }
-.admin td.actions {
+.app td.actions {
 	text-align: right;
 	white-space: nowrap;
 }
-.admin td.actions > * + * {
+.app td.actions > * + * {
 	margin-left: 0.35rem;
 }
-.admin .table-wrap {
+.app .table-wrap {
 	overflow-x: auto;
 	background: var(--panel);
 	border: 1px solid var(--line);
 	border-radius: 10px;
 }
-.admin .table-wrap tr:last-child td {
+.app .table-wrap tr:last-child td {
 	border-bottom: 0;
 }
 
-.admin .badge {
+.app .badge {
 	display: inline-block;
 	padding: 0.05rem 0.5rem;
 	border-radius: 999px;
@@ -170,40 +171,40 @@
 	border: 1px solid var(--line-strong);
 	white-space: nowrap;
 }
-.admin .badge.good {
+.app .badge.good {
 	color: var(--good);
 	border-color: color-mix(in srgb, var(--good) 40%, transparent);
 }
-.admin .badge.warn {
+.app .badge.warn {
 	color: var(--warn);
 	border-color: color-mix(in srgb, var(--warn) 40%, transparent);
 }
-.admin .badge.bad {
+.app .badge.bad {
 	color: var(--bad);
 	border-color: color-mix(in srgb, var(--bad) 40%, transparent);
 }
-.admin .badge.accent {
+.app .badge.accent {
 	color: var(--accent);
 	border-color: color-mix(in srgb, var(--accent) 40%, transparent);
 }
 
-.admin .toolbar {
+.app .toolbar {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
 	gap: 0.6rem;
 	margin-bottom: 1rem;
 }
-.admin .toolbar .spacer {
+.app .toolbar .spacer {
 	flex: 1;
 }
-.admin .tabs {
+.app .tabs {
 	display: flex;
 	gap: 0.25rem;
 	border-bottom: 1px solid var(--line);
 	margin-bottom: 1rem;
 }
-.admin .tabs button {
+.app .tabs button {
 	background: none;
 	border: 0;
 	border-bottom: 2px solid transparent;
@@ -211,42 +212,42 @@
 	padding: 0.5rem 0.9rem;
 	color: var(--muted);
 }
-.admin .tabs button.active {
+.app .tabs button.active {
 	color: var(--text);
 	border-bottom-color: var(--accent);
 }
 
-.admin .field {
+.app .field {
 	display: flex;
 	flex-direction: column;
 	gap: 0.25rem;
 	margin-bottom: 0.8rem;
 }
-.admin .field > span {
+.app .field > span {
 	font-size: 0.85rem;
 	color: var(--muted);
 }
-.admin .field small {
+.app .field small {
 	color: var(--muted);
 }
-.admin .row {
+.app .row {
 	display: flex;
 	gap: 0.6rem;
 }
-.admin .row > * {
+.app .row > * {
 	flex: 1;
 	min-width: 0;
 }
-.admin .empty {
+.app .empty {
 	padding: 2rem;
 	text-align: center;
 	color: var(--muted);
 }
-.admin .error-text {
+.app .error-text {
 	color: var(--bad);
 }
 
-.admin dialog {
+.app dialog {
 	background: var(--panel);
 	color: var(--text);
 	border: 1px solid var(--line-strong);
@@ -254,13 +255,13 @@
 	padding: 1.2rem 1.4rem;
 	width: min(28rem, calc(100vw - 2rem));
 }
-.admin dialog::backdrop {
+.app dialog::backdrop {
 	background: #000a;
 }
-.admin dialog h2 {
+.app dialog h2 {
 	margin-top: 0;
 }
-.admin dialog .buttons {
+.app dialog .buttons {
 	display: flex;
 	justify-content: flex-end;
 	gap: 0.5rem;

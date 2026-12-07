@@ -27,14 +27,15 @@ Make yourself the first GM (your key fingerprint comes from the launcher):
 
 GMs run the galaxy at `<public_url>/admin`:
 
-- **Players:** approve or reject new accounts, make and remove GMs (also by fingerprint, before someone's first login), ban and unban.
+- **Players:** approve or reject new accounts, make and remove GMs (also by fingerprint, before someone's first login), ban and unban, replace the key of a player who lost theirs, delete accounts.
 - **Invites:** create and revoke invite codes.
 - **Galaxy:** add, edit and remove planets on a map, with their sector, biome, position, starting owner and liberation, resistance, missions and supply lines; add, rename and remove sectors and biomes; set a planet's current owner and liberation in the war.
 - **Settings:** galaxy name, registration mode, registration rate limit, login length, tick length, war speed and expected players. A setting changed here takes effect at once and wins over the config file until it is reset.
+- **Sign-in:** let players sign in on the website with passkeys, or with sign-in providers (OpenID Connect or OAuth2: presets for Discord, GitHub, Google and GitLab, or any other provider). See [Signing in](#signing-in).
 - **War:** pause and resume.
 - **Audit log:** everything GMs, the command line and the server changed.
 
-Log in with your launcher's key file (`identity.key`). The browser signs the login itself; the key is never uploaded. You need a secure connection (HTTPS, or `localhost`).
+Log in with a passkey or provider you set up, or with your launcher's key file (`identity.key`). The browser signs the login itself; the key is never uploaded. You need a secure connection (HTTPS, or `localhost`).
 
 If you run the server, you can also log in without a key file:
 
@@ -46,6 +47,15 @@ It prints a link that logs you in as the server console for an hour (`-hours` ch
 
 **How galaxy edits work.** The configured ruleset folder is never changed. The first edit copies it to `<data_dir>/ruleset`, and every edit saves a new version there, named after the original (`0.1.0-gm.1`, `0.1.0-gm.2`, ...). Launchers download the new version the next time they join. A planet removed in the panel is retired like one removed from a ruleset: players stop seeing it and its war history is kept. **Reset to configured ruleset** throws the edited copy away. If you change the configured ruleset while an edited copy exists, the galaxy keeps playing the edited copy, and the panel tells you so; reset to switch.
 
+## Signing in
+
+Every player has a key the launcher made for them. A galaxy can also offer, on its website:
+
+- **Passkeys**, turned on in the admin panel's Sign-in page (or `auth.passkeys = true`). They're tied to the domain in `galaxy.public_url`, which must be HTTPS (or `localhost`), not an IP address. If the galaxy moves to another domain, existing passkeys stop working.
+- **Sign-in providers**, added on the same page. Register the galaxy with the provider as a web app, give it the redirect URI the page shows (`<public_url>/api/v1/auth/oidc/callback`), and paste its client ID and secret. OpenID Connect providers only need their issuer URL; for plain OAuth2 ones (Discord, GitHub) you give the authorize, token and user info URLs and which user info field is the account ID.
+
+Players sign in at `<public_url>/login`, and manage their keys, passkeys and linked accounts, or delete their account, at `<public_url>/account`. The launcher can sign in through the same page ([how](docs/launcher-integration.md#6-signing-in-through-the-browser)). Set the registration mode to `oidc` to make new players sign up with a provider.
+
 ## Commands
 
 | Command | What it does |
@@ -55,15 +65,17 @@ It prints a link that logs you in as the server console for an hour (`-hours` ch
 | `backup [-o dir]` | Write a consistent database snapshot, the server key, the edited ruleset and the config to `dir` (default `<data_dir>/backups/<time>`) |
 | `healthcheck [-url u]` | Exit 0 if the running server answers `/healthz` (for container health checks) |
 | `ruleset check [folder]` | Validate a ruleset and print its hash (default: the one the galaxy plays) |
-| `admin link [-hours n] [-fingerprint fp]` | Print a link that logs in to the admin panel, as the server console or as the GM `fp` |
-| `gm add <fingerprint>` | Make a player a GM. The first GM is made this way (or with `admin link`) |
+| `admin link [-hours n] [-player id]` | Print a link that logs in to the admin panel, as the server console or as a GM |
+| `gm add <fingerprint>` | Make a key's owner a GM, or make a GM account for the key. The first GM is made this way (or with `admin link`) |
 | `player list [-pending]` | List players |
-| `player approve <fingerprint>` | Approve an account (registration mode `approval`) |
+| `player approve <player>` | Approve an account (registration mode `approval`) |
+| `player replace-key <player> <fingerprint>` | Give a player who lost their key a new one: their keys are removed and their sessions end |
+| `player delete [-yes] <player>` | Delete an account and its progress |
 | `invite create [-uses n] [-expires d]` | Create an invite code (registration mode `invite`) |
 | `planet set <id> [-owner f] [-liberation n]` | Set a planet's owner or liberation |
 | `version` | Print the version |
 
-Commands take `-config <file>` (default `config.toml`) before their other arguments. The player, invite and planet commands do the same as the admin panel, and each writes to the audit log.
+`<player>` is an account ID or a key fingerprint, as `player list` shows them. Commands take `-config <file>` (default `config.toml`) before their other arguments. The player, invite and planet commands do the same as the admin panel, and each writes to the audit log.
 
 ## Rulesets
 

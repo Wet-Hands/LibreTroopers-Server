@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { ago, shortFingerprint, when } from './format.ts';
-	import type { AuditEntry } from './types.ts';
+	import type { AuditEntry } from '../types.ts';
 
 	let { entries }: { entries: AuditEntry[] } = $props();
 

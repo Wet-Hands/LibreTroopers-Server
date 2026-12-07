@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { AdminPlanet, Position } from './types.ts';
+	import type { AdminPlanet, Position } from '../types.ts';
 
 	let {
 		planets,

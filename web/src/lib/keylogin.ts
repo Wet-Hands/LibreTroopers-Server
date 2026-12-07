@@ -1,14 +1,16 @@
-// Logs in to the admin panel with a player's key file, the same way the
-// launcher does (see docs/launcher-integration.md). The key is read and
-// used inside the browser with WebCrypto; it is never uploaded.
+// Logs in with a player's key file, the same way the launcher does (see
+// docs/launcher-integration.md). The key is read and used inside the
+// browser with WebCrypto; it is never uploaded.
 
 import { ApiError } from './api.ts';
+import { fetchManifest } from './manifest.ts';
+import type { Session } from './types.ts';
 
 const RSA_OID = [0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01];
 
 type Kind = 'rsa' | 'ed25519';
 
-interface LoadedKey {
+export interface LoadedKey {
 	kind: Kind;
 	privateKey: CryptoKey;
 	publicPem: string;
@@ -137,26 +139,33 @@ const LOGIN_MESSAGES: Record<string, string> = {
 	pending_approval: 'Your account is waiting for a GM to approve it.'
 };
 
-/** Logs in with the key and returns the session token. */
-export async function loginWithKey(key: LoadedKey): Promise<{ token: string; fingerprint: string }> {
-	const manifestRes = await fetch('/.well-known/libretroopers.json');
-	if (!manifestRes.ok) throw new Error(`Can't read the galaxy's manifest (HTTP ${manifestRes.status}).`);
-	const manifest: { server_key: string } = await manifestRes.json();
+export interface SignedLogin {
+	nonce: string;
+	timestamp: number;
+	signature: string;
+}
 
+/**
+ * Gets a challenge for the key and signs the login message with it. The
+ * result logs in (`/api/v1/auth/verify`) or proves the key is the
+ * player's (`/api/v1/me/keys`).
+ */
+export async function signChallenge(key: LoadedKey): Promise<SignedLogin> {
+	const manifest = await fetchManifest();
+	const ch = await postJSON<{ nonce: string }>('/api/v1/auth/challenge', { public_key: key.publicPem });
+	const timestamp = Math.floor(Date.now() / 1000);
+	const message = new TextEncoder().encode(
+		`LibreTroopers login v1\nserver_key: ${manifest.server_key}\nnonce: ${ch.nonce}\ntimestamp: ${timestamp}`
+	);
+	const alg = key.kind === 'rsa' ? { name: 'RSASSA-PKCS1-v1_5' } : { name: 'Ed25519' };
+	const sig = new Uint8Array(await crypto.subtle.sign(alg, key.privateKey, message));
+	return { nonce: ch.nonce, timestamp, signature: toBase64(sig) };
+}
+
+/** Logs in with the key and returns the session. */
+export async function loginWithKey(key: LoadedKey): Promise<Session> {
 	try {
-		const ch = await postJSON<{ nonce: string; fingerprint: string }>('/api/v1/auth/challenge', { public_key: key.publicPem });
-		const timestamp = Math.floor(Date.now() / 1000);
-		const message = new TextEncoder().encode(
-			`LibreTroopers login v1\nserver_key: ${manifest.server_key}\nnonce: ${ch.nonce}\ntimestamp: ${timestamp}`
-		);
-		const alg = key.kind === 'rsa' ? { name: 'RSASSA-PKCS1-v1_5' } : { name: 'Ed25519' };
-		const sig = new Uint8Array(await crypto.subtle.sign(alg, key.privateKey, message));
-		const sess = await postJSON<{ token: string }>('/api/v1/auth/verify', {
-			nonce: ch.nonce,
-			timestamp,
-			signature: toBase64(sig)
-		});
-		return { token: sess.token, fingerprint: ch.fingerprint };
+		return await postJSON<Session>('/api/v1/auth/verify', await signChallenge(key));
 	} catch (err) {
 		if (err instanceof ApiError && LOGIN_MESSAGES[err.code]) {
 			throw new ApiError(err.status, err.code, LOGIN_MESSAGES[err.code], err.details);

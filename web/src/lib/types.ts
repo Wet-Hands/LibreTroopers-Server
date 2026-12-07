@@ -1,5 +1,5 @@
-// Mirrors the admin schemas in api/openapi.yaml, which is the source of
-// truth. Keep the two in step when the API changes.
+// Mirrors schemas in api/openapi.yaml, which is the source of truth.
+// Keep the two in step when the API changes.
 
 export type Role = 'gm' | 'player';
 export type Status = 'pending' | 'active';
@@ -19,9 +19,25 @@ export interface Ban {
 	expires_at?: string;
 }
 
-export interface AdminPlayer {
+export interface AdminKey {
 	fingerprint: string;
+	claimed: boolean;
+	added_at: string;
+	last_used_at?: string;
+}
+
+export interface AdminIdentity {
+	provider: string;
+	provider_name: string;
+	display: string;
+}
+
+export interface AdminPlayer {
+	id: string;
 	name: string;
+	keys: AdminKey[];
+	identities: AdminIdentity[];
+	passkeys: number;
 	role: Role;
 	status: Status;
 	trust_level: number;
@@ -134,13 +150,13 @@ export interface PlanetDefinition {
 	links?: string[];
 }
 
-export type SettingValue = string | number;
+export type SettingValue = string | number | boolean;
 
 export interface AdminSetting {
 	key: string;
 	label: string;
 	help: string;
-	kind: 'string' | 'enum' | 'int' | 'number';
+	kind: 'string' | 'enum' | 'integer' | 'number' | 'boolean';
 	options?: string[];
 	min?: number;
 	max?: number;
@@ -168,4 +184,109 @@ export interface AuditEntry {
 export interface AuditPage {
 	entries: AuditEntry[];
 	next_before?: number;
+}
+
+// Sign-in.
+
+export interface ProviderRef {
+	id: string;
+	name: string;
+}
+
+export interface Manifest {
+	name: string;
+	public_url: string;
+	server_version: string;
+	server_key: string;
+	registration: Registration;
+	auth: {
+		passkeys: boolean;
+		providers: ProviderRef[];
+		browser_login: string;
+	};
+}
+
+export interface Profile {
+	id: string;
+	name: string;
+	role: Role;
+	trust_level: number;
+	probation: boolean;
+	missions_completed: number;
+	created_at: string;
+}
+
+export interface Session {
+	token: string;
+	expires_at: string;
+	player: Profile;
+}
+
+export interface PendingApproval {
+	status: 'pending_approval';
+	player_id: string;
+}
+
+export interface KeyCredential {
+	fingerprint: string;
+	added_at: string;
+	last_used_at?: string;
+}
+
+export interface PasskeyCredential {
+	id: string;
+	name: string;
+	added_at: string;
+	last_used_at?: string;
+}
+
+export interface IdentityCredential {
+	id: string;
+	provider: string;
+	provider_name: string;
+	display: string;
+	added_at: string;
+	last_used_at?: string;
+}
+
+export interface Credentials {
+	keys: KeyCredential[];
+	passkeys: PasskeyCredential[];
+	identities: IdentityCredential[];
+}
+
+export type ProviderKind = 'oidc' | 'oauth2';
+
+export interface ProviderFields {
+	kind: ProviderKind;
+	name: string;
+	enabled: boolean;
+	position?: number;
+	client_id: string;
+	scopes: string[];
+	issuer?: string;
+	auth_url?: string;
+	token_url?: string;
+	userinfo_url?: string;
+	id_field?: string;
+	name_field?: string;
+}
+
+export interface ProviderInput extends ProviderFields {
+	client_secret?: string;
+}
+
+export interface AdminProvider extends ProviderFields {
+	id: string;
+	position: number;
+	has_secret: boolean;
+	accounts: number;
+	updated_by: string;
+	updated_at: string;
+}
+
+export interface AdminAuth {
+	callback_url: string;
+	passkeys: { enabled: boolean; rp_id: string; origin: string; problem?: string };
+	providers: AdminProvider[];
 }

@@ -5,7 +5,7 @@
 [galaxy]
 name = "The Orion Front"
 public_url = "https://orion.example.net"
-# open, invite, approval or oidc
+# open, invite, approval or oidc (new players sign up with a sign-in provider)
 registration = "approval"
 
 [server]
@@ -28,6 +28,9 @@ dsn = "data/galaxy.db"
 session_hours = 24
 # New accounts per IP address per hour. 0 turns registration off.
 registrations_per_hour = 5
+# Let players sign in on the website with passkeys. Needs galaxy.public_url
+# to be HTTPS (or localhost). Sign-in providers are set up in the admin panel.
+passkeys = false
 
 [turn]
 urls = ["turn:turn.orion.example.net:3478"]

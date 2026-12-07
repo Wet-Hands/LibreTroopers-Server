@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { api, get } from '#lib/admin/api.ts';
+	import { api, get } from '#lib/api.ts';
 	import AuditList from '#lib/admin/AuditList.svelte';
 	import { act, ago } from '#lib/admin/format.ts';
 	import { panel, refreshOverview } from '#lib/admin/state.svelte.ts';
-	import type { AuditPage } from '#lib/admin/types.ts';
+	import type { AuditPage } from '#lib/types.ts';
 
 	let recent = $state<AuditPage | null>(null);
 	let o = $derived(panel.overview);

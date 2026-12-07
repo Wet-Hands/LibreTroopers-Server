@@ -1,11 +1,11 @@
 <script lang="ts">
-	import '#lib/admin/admin.css';
+	import '#lib/app.css';
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
-	import { api, ApiError } from '#lib/admin/api.ts';
+	import { api, ApiError } from '#lib/api.ts';
 	import LoginPanel from '#lib/admin/LoginPanel.svelte';
 	import Toasts from '#lib/admin/Toasts.svelte';
-	import { session, setToken, takeLinkToken } from '#lib/admin/session.svelte.ts';
+	import { session, setToken, takeLinkToken } from '#lib/session.svelte.ts';
 	import { panel, refreshOverview } from '#lib/admin/state.svelte.ts';
 
 	let { children } = $props();
@@ -26,7 +26,7 @@
 			view = 'ready';
 		} catch (err) {
 			if (err instanceof ApiError && err.status === 403) {
-				notice = "That key's account isn't a GM. Ask a GM to make you one.";
+				notice = "That account isn't a GM. Ask a GM to make you one.";
 				setToken('');
 				view = 'login';
 			} else if (err instanceof ApiError && err.status === 401) {
@@ -70,6 +70,7 @@
 		{ href: '/admin/invites', label: 'Invites' },
 		{ href: '/admin/galaxy', label: 'Galaxy' },
 		{ href: '/admin/settings', label: 'Settings' },
+		{ href: '/admin/signin', label: 'Sign-in' },
 		{ href: '/admin/audit', label: 'Audit log' }
 	];
 
@@ -85,7 +86,7 @@
 	<title>Admin · {panel.overview?.galaxy_name ?? 'LibreTroopers'}</title>
 </svelte:head>
 
-<div class="admin">
+<div class="app">
 	{#if view === 'checking'}
 		<p class="muted center">Loading…</p>
 	{:else if view === 'login'}
@@ -111,6 +112,7 @@
 				</nav>
 				<div class="me">
 					<div>{me?.name || 'GM'}</div>
+					{#if me && me.id !== 'console'}<a href="/account">Your account</a>{/if}
 					<button class="link" onclick={logout}>Log out</button>
 				</div>
 			</aside>

@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { api, get } from '#lib/admin/api.ts';
+	import { api, get } from '#lib/api.ts';
 	import { act, ago, copy, shortFingerprint, when } from '#lib/admin/format.ts';
 	import { panel } from '#lib/admin/state.svelte.ts';
-	import type { AdminPlayer, Invite } from '#lib/admin/types.ts';
+	import type { AdminPlayer, Invite } from '#lib/types.ts';
 
 	let invites = $state<Invite[] | null>(null);
 	let names = $state<Record<string, string>>({});
@@ -15,7 +15,7 @@
 		const out = await act(() => get<{ invites: Invite[] }>('/api/v1/admin/invites'));
 		if (out.ok) invites = out.value.invites;
 		const ps = await act(() => get<{ players: AdminPlayer[] }>('/api/v1/admin/players'));
-		if (ps.ok) names = Object.fromEntries(ps.value.players.map((p) => [p.fingerprint, p.name]));
+		if (ps.ok) names = Object.fromEntries(ps.value.players.map((p) => [p.id, p.name]));
 	}
 
 	async function create(e: SubmitEvent) {
