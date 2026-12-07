@@ -126,13 +126,76 @@ export interface AdminPlanet {
 	start_liberation?: number;
 	owner: string;
 	liberation: number;
+	size?: number;
+	hidden?: boolean;
+}
+
+export interface Biome extends NamedEntry {
+	color?: string;
+}
+
+export interface AdminSector extends NamedEntry {
+	color?: string;
+	label_position?: Position;
+	border?: Position[];
+}
+
+export interface MapRect {
+	x: number;
+	y: number;
+	width: number;
+	height: number;
+}
+
+export interface MapStartView {
+	center: Position;
+	zoom: number;
+}
+
+export type LayerName = 'sectors' | 'sector_labels' | 'supply_lines' | 'planet_labels' | 'liberation' | 'grid';
+export type MapLayers = Record<LayerName, boolean>;
+
+/** The ruleset's map settings, as written: every field optional. */
+export interface MapSettings {
+	bounds?: MapRect;
+	background?: { color?: string; image?: string; image_opacity?: number };
+	grid?: { spacing: number };
+	planet_scale?: number;
+	territory_radius?: number;
+	layers?: Partial<MapLayers>;
+	view?: MapStartView;
+	max_zoom?: number;
+}
+
+export interface SectorTerritory {
+	id: string;
+	color: string;
+	label_position: Position;
+	drawn: boolean;
+	cells: [number, number][][];
+	borders: [number, number, number, number][];
+}
+
+/** How to draw the map: settings with defaults filled in, and territories. */
+export interface MapLayout {
+	ruleset_version: string;
+	bounds: MapRect;
+	background: { color: string; image_url?: string; image_opacity: number };
+	grid_spacing: number;
+	planet_scale: number;
+	territory_radius: number;
+	layers: MapLayers;
+	view: MapStartView;
+	max_zoom: number;
+	sectors: SectorTerritory[];
 }
 
 export interface AdminGalaxy {
 	ruleset: AdminRulesetInfo;
+	map: MapSettings;
 	factions: Faction[];
-	sectors: NamedEntry[];
-	biomes: NamedEntry[];
+	sectors: AdminSector[];
+	biomes: Biome[];
 	mission_types: NamedEntry[];
 	planets: AdminPlanet[];
 	supply_lines: [string, string][];
@@ -149,6 +212,8 @@ export interface PlanetDefinition {
 	mission_types?: string[];
 	description?: string;
 	links?: string[];
+	size?: number;
+	hidden?: boolean;
 }
 
 export type SettingValue = string | number | boolean;
@@ -299,6 +364,9 @@ export interface MapPlanet {
 	owner: string;
 	liberation: number;
 	position: Position;
+	biome?: string;
+	size?: number;
+	hidden?: boolean;
 }
 
 export interface Planet extends MapPlanet {
@@ -334,7 +402,7 @@ export interface WarState {
 	enlisted: number;
 	factions: Faction[];
 	sectors: NamedEntry[];
-	biomes: NamedEntry[];
+	biomes: Biome[];
 	mission_types: NamedEntry[];
 	planets: Planet[];
 	supply_lines: [string, string][];

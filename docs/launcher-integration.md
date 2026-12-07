@@ -59,7 +59,7 @@ Store `server_key` the first time the player joins a galaxy. If a later manifest
 
 Cache rulesets by their `sha256`. If the manifest's hash isn't cached, download `ruleset.url` (a path relative to the galaxy's URL) and compare the SHA-256 of the downloaded bytes with the manifest's. Godot's `ZIPReader` can read the archive.
 
-The archive holds `ruleset.json`, `factions.json`, `galaxy.json` and `missions.json`, plus any other data files the GM added. It never contains code.
+The archive holds `ruleset.json`, `factions.json`, `galaxy.json` and `missions.json`, plus any other data files and images (PNG, JPEG, WebP) the GM added. It never contains code. `galaxy.json`'s optional `map` section and the `color`, `label_position`, `border`, `size` and `hidden` fields describe how the map looks; `GET /api/v1/war/map` gives the same with defaults filled in and each sector's territory worked out, which is simpler to draw from.
 
 The ruleset can change while a galaxy runs: a GM editing planets in the admin panel publishes a new version named after the original, such as `0.1.0-gm.3`. Read the manifest every time the player joins rather than assuming the version is fixed.
 
@@ -143,6 +143,8 @@ Send `Authorization: Bearer <token>` on authenticated requests. Sessions last 24
 | `GET /api/v1/me` | Session | Profile: name, role, trust level, probation, XP, level, currency, unlocks |
 | `GET /api/v1/war` | None | Tick, enlisted players, factions with colours and descriptions, sectors, biome and mission type names, planets (owner, liberation, position, mission types), supply lines, defense events, major orders |
 | `GET /api/v1/war/history?planet=<id>&from=&to=` | None | A planet's liberation over time (RFC 3339 times; default the last 7 days) |
+| `GET /api/v1/war/map` | None | How to draw the map: bounds, background, grid, planet scale, default layers, starting view, and each sector's territory as polygons with its colour, label spot and borders. Changes only with `ruleset_version`; it sends an `ETag`. |
+| `GET /api/v1/war/map/background` | None | The background image, if the map has one |
 
 The war changes once per tick (`tick_minutes` in the war state, 5 by default), so polling `/api/v1/war` more often gains nothing. Live updates over a WebSocket come later.
 

@@ -19,6 +19,7 @@ import (
 	"github.com/wet-hands/libretroopers-server/internal/auth"
 	"github.com/wet-hands/libretroopers-server/internal/config"
 	"github.com/wet-hands/libretroopers-server/internal/ops"
+	"github.com/wet-hands/libretroopers-server/internal/ruleset"
 	"github.com/wet-hands/libretroopers-server/internal/serverkey"
 	"github.com/wet-hands/libretroopers-server/internal/settings"
 	"github.com/wet-hands/libretroopers-server/internal/store"
@@ -80,7 +81,11 @@ func NewHandler(deps Deps) http.Handler {
 	}
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		r.Body = http.MaxBytesReader(w, r.Body, MaxBodyBytes)
+		limit := int64(MaxBodyBytes)
+		if r.URL.Path == backgroundPath {
+			limit = ruleset.MaxFileBytes
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, limit)
 		mux.ServeHTTP(w, r)
 	})
 }
@@ -264,6 +269,9 @@ func (s *Server) GetWarHistory(w http.ResponseWriter, r *http.Request, params Ge
 		return
 	}
 	rows, err := s.deps.War.History(r.Context(), params.Planet, from, to)
+	if rp, ok := s.deps.War.Ruleset().Planet(params.Planet); ok && rp.Hidden {
+		err = war.ErrUnknownPlanet
+	}
 	if errors.Is(err, war.ErrUnknownPlanet) {
 		writeError(w, http.StatusNotFound, "not_found", "unknown planet "+strconv.Quote(params.Planet))
 		return

@@ -8,7 +8,9 @@
 	import { factionColors } from '#lib/colors.ts';
 	import GalaxyMap from '#lib/GalaxyMap.svelte';
 	import HistoryChart from '#lib/HistoryChart.svelte';
-	import type { HistoryPoint, Planet, PlanetHistory, WarState } from '#lib/types.ts';
+	import LayerToggles from '#lib/LayerToggles.svelte';
+	import { fetchMapLayout } from '#lib/mapLayout.ts';
+	import type { HistoryPoint, MapLayers, MapLayout, Planet, PlanetHistory, WarState } from '#lib/types.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -17,6 +19,8 @@
 	const REFRESH_MS = 60_000;
 
 	let war = $state<WarState | null>(null);
+	let layout = $state<MapLayout | null>(null);
+	let layers = $state<MapLayers | null>(null);
 	let loadError = $state('');
 	let stale = $state(false);
 	let selected = $state(page.url.searchParams.get('planet') ?? '');
@@ -25,7 +29,15 @@
 
 	async function refresh() {
 		try {
-			war = await get<WarState>('/api/v1/war');
+			const w = await get<WarState>('/api/v1/war');
+			const l = await fetchMapLayout(w.ruleset_version);
+			if (l !== layout) {
+				// A new ruleset: start from its layers, unless the viewer
+				// already chose their own.
+				if (!layers || !layout) layers = { ...l.layers };
+				layout = l;
+			}
+			war = w;
 			loadError = '';
 			stale = false;
 		} catch (err) {
@@ -55,6 +67,7 @@
 	let names = (list: { id: string; name: string }[] | undefined) => Object.fromEntries((list ?? []).map((e) => [e.id, e.name]));
 	let sectorNames = $derived(names(war?.sectors));
 	let biomeNames = $derived(names(war?.biomes));
+	let biomeColors = $derived(Object.fromEntries((war?.biomes ?? []).filter((b) => b.color).map((b) => [b.id, b.color!])));
 	let missionNames = $derived(names(war?.mission_types));
 	let planetsById = $derived(new Map((war?.planets ?? []).map((p) => [p.id, p])));
 	let ours = $derived(war?.factions.find((f) => f.kind === 'player'));
@@ -185,17 +198,23 @@
 					supplyLines={war.supply_lines}
 					{colors}
 					{factionNames}
+					{layout}
+					layers={layers ?? undefined}
+					{biomeColors}
+					{sectorNames}
 					{arcs}
 					alerts={attacked}
 					{selected}
 					label="Map of {manifest.name}"
 					onselect={(id) => select(id)}
 				/>
-				<p class="key muted">
-					<span><span class="ring-key" style="border-color: {oursColor}"></span>Liberation progress</span>
-					<span><span class="ring-key alert"></span>Under attack</span>
-					<span>Lines are supply lines.</span>
-				</p>
+				<div class="below-map">
+					<p class="key muted">
+						<span><span class="ring-key" style="border-color: {oursColor}"></span>Liberation progress</span>
+						<span><span class="ring-key alert"></span>Under attack</span>
+					</p>
+					{#if layers}<LayerToggles bind:layers grid={(layout?.grid_spacing ?? 0) > 0} />{/if}
+				</div>
 			</div>
 
 			<aside>
@@ -408,12 +427,19 @@
 		justify-content: space-between;
 		align-items: baseline;
 	}
+	.below-map {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: space-between;
+		gap: 0.4rem 1.5rem;
+		margin-top: 0.5rem;
+	}
 	.key {
 		display: flex;
 		flex-wrap: wrap;
 		gap: 0.3rem 1.2rem;
 		font-size: 0.82rem;
-		margin: 0.5rem 0 0;
+		margin: 0;
 	}
 	.ring-key {
 		display: inline-block;

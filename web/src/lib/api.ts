@@ -22,13 +22,15 @@ export class ApiError extends Error {
 export async function api<T = void>(method: string, path: string, body?: unknown): Promise<T> {
 	const headers: Record<string, string> = {};
 	if (session.token) headers.Authorization = `Bearer ${session.token}`;
-	if (body !== undefined) headers['Content-Type'] = 'application/json';
+	// A Blob (such as a chosen file) is sent as it is; anything else as JSON.
+	const raw = body instanceof Blob;
+	if (body !== undefined) headers['Content-Type'] = raw ? body.type || 'application/octet-stream' : 'application/json';
 	let res: Response;
 	try {
 		res = await fetch(path, {
 			method,
 			headers,
-			body: body === undefined ? undefined : JSON.stringify(body)
+			body: body === undefined ? undefined : raw ? body : JSON.stringify(body)
 		});
 	} catch {
 		throw new ApiError(0, 'network', "Can't reach the server.");

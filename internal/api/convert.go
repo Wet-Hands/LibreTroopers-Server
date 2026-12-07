@@ -6,6 +6,7 @@ import (
 
 	"github.com/wet-hands/libretroopers-server/internal/auth"
 	"github.com/wet-hands/libretroopers-server/internal/players"
+	"github.com/wet-hands/libretroopers-server/internal/ruleset"
 	"github.com/wet-hands/libretroopers-server/internal/war"
 )
 
@@ -48,7 +49,7 @@ func (s *Server) warState(snap war.Snapshot, enlisted int) WarState {
 	rs := s.deps.War.Ruleset()
 	ws := WarState{
 		Enlisted:       enlisted,
-		Biomes:         make([]NamedEntry, len(rs.Biomes)),
+		Biomes:         make([]Biome, len(rs.Biomes)),
 		MissionTypes:   make([]NamedEntry, len(rs.MissionTypes)),
 		Tick:           snap.State.Tick,
 		Paused:         snap.State.Paused,
@@ -56,9 +57,9 @@ func (s *Server) warState(snap war.Snapshot, enlisted int) WarState {
 		RulesetVersion: rs.Info.Version,
 		Factions:       make([]Faction, len(rs.Factions)),
 		Sectors:        make([]Sector, len(snap.Sectors)),
-		Planets:        make([]Planet, len(snap.Planets)),
-		SupplyLines:    make([][]string, len(snap.SupplyLines)),
-		DefenseEvents:  make([]DefenseEvent, len(snap.DefenseEvents)),
+		Planets:        make([]Planet, 0, len(snap.Planets)),
+		SupplyLines:    make([][]string, 0, len(snap.SupplyLines)),
+		DefenseEvents:  make([]DefenseEvent, 0, len(snap.DefenseEvents)),
 		MajorOrders:    make([]MajorOrder, len(snap.MajorOrders)),
 	}
 	if snap.State.LastTickAt.Valid {
@@ -80,19 +81,33 @@ func (s *Server) warState(snap war.Snapshot, enlisted int) WarState {
 		ws.Sectors[i] = Sector{Id: sec.ID, Name: sec.Name, Description: optional(sectorInfo[sec.ID])}
 	}
 	for i, b := range rs.Biomes {
-		ws.Biomes[i] = NamedEntry{Id: b.ID, Name: b.Name, Description: optional(b.Description)}
+		ws.Biomes[i] = biome(b)
+	}
+	hidden := map[string]bool{}
+	for _, p := range rs.Planets {
+		if p.Hidden {
+			hidden[p.ID] = true
+		}
 	}
 	for i, m := range rs.MissionTypes {
 		ws.MissionTypes[i] = NamedEntry{Id: m.ID, Name: m.Name, Description: optional(m.Description)}
 	}
-	for i, p := range snap.Planets {
+	for _, p := range snap.Planets {
+		if hidden[p.ID] {
+			continue
+		}
 		missionTypes := []string{}
 		var description *string
+		var size *float64
 		if rp, ok := rs.Planet(p.ID); ok {
 			missionTypes = rp.MissionTypes
 			description = optional(rp.Description)
+			if rp.Size != 0 && rp.Size != 1 {
+				v := rp.Size
+				size = &v
+			}
 		}
-		ws.Planets[i] = Planet{
+		ws.Planets = append(ws.Planets, Planet{
 			Id:           p.ID,
 			Name:         p.Name,
 			Sector:       p.SectorID,
@@ -102,20 +117,26 @@ func (s *Server) warState(snap war.Snapshot, enlisted int) WarState {
 			Position:     Position{X: p.PosX, Y: p.PosY},
 			MissionTypes: missionTypes,
 			Description:  description,
+			Size:         size,
+		})
+	}
+	for _, l := range snap.SupplyLines {
+		if !hidden[l.PlanetA] && !hidden[l.PlanetB] {
+			ws.SupplyLines = append(ws.SupplyLines, []string{l.PlanetA, l.PlanetB})
 		}
 	}
-	for i, l := range snap.SupplyLines {
-		ws.SupplyLines[i] = []string{l.PlanetA, l.PlanetB}
-	}
-	for i, e := range snap.DefenseEvents {
-		ws.DefenseEvents[i] = DefenseEvent{
+	for _, e := range snap.DefenseEvents {
+		if hidden[e.PlanetID] {
+			continue
+		}
+		ws.DefenseEvents = append(ws.DefenseEvents, DefenseEvent{
 			Id:             e.ID,
 			Planet:         e.PlanetID,
 			Attacker:       e.Attacker,
 			Progress:       e.Progress,
 			TargetProgress: e.TargetProgress,
 			Deadline:       e.Deadline.UTC(),
-		}
+		})
 	}
 	for i, o := range snap.MajorOrders {
 		params := map[string]any{}
@@ -125,4 +146,8 @@ func (s *Server) warState(snap war.Snapshot, enlisted int) WarState {
 		ws.MajorOrders[i] = MajorOrder{Id: o.ID, Kind: o.Kind, Params: params, Reward: o.Reward, Deadline: o.Deadline.UTC()}
 	}
 	return ws
+}
+
+func biome(b ruleset.Biome) Biome {
+	return Biome{Id: b.ID, Name: b.Name, Description: optional(b.Description), Color: optional(b.Color)}
 }

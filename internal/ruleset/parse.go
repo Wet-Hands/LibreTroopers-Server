@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"path"
 	"strings"
 	"sync"
 	"time"
@@ -107,6 +108,11 @@ func Parse(files map[string][]byte) (*Ruleset, error) {
 			errs = append(errs, fmt.Errorf("%s: missing", name))
 		}
 	}
+	for _, name := range sortedKeys(files) {
+		if err := checkImage(name, files[name]); err != nil {
+			errs = append(errs, err)
+		}
+	}
 	if len(errs) > 0 {
 		return nil, errors.Join(errs...)
 	}
@@ -120,6 +126,7 @@ func Parse(files map[string][]byte) (*Ruleset, error) {
 		Sectors     []Sector    `json:"sectors"`
 		Planets     []Planet    `json:"planets"`
 		SupplyLines [][2]string `json:"supply_lines"`
+		Map         MapSettings `json:"map"`
 	}
 	var missions struct {
 		Difficulties []Difficulty  `json:"difficulties"`
@@ -137,6 +144,7 @@ func Parse(files map[string][]byte) (*Ruleset, error) {
 	}
 	rs.Factions = factions.Factions
 	rs.Biomes, rs.Sectors, rs.Planets, rs.SupplyLines = galaxy.Biomes, galaxy.Sectors, galaxy.Planets, galaxy.SupplyLines
+	rs.Map = galaxy.Map
 	rs.Difficulties, rs.MissionTypes = missions.Difficulties, missions.MissionTypes
 	if rs.Info.SquadSize == 0 {
 		rs.Info.SquadSize = 4
@@ -144,6 +152,11 @@ func Parse(files map[string][]byte) (*Ruleset, error) {
 
 	if err := rs.check(); err != nil {
 		return nil, err
+	}
+	if img := rs.BackgroundImage(); img != "" {
+		if _, ok := files[img]; !ok || ImageTypes[strings.ToLower(path.Ext(img))] == "" {
+			return nil, fmt.Errorf("galaxy.json: map background image %q is not an image file in the ruleset", img)
+		}
 	}
 
 	rs.Files = files
@@ -301,4 +314,33 @@ func buildArchive(files map[string][]byte) ([]byte, error) {
 		return nil, err
 	}
 	return buf.Bytes(), nil
+}
+
+// checkImage refuses image files whose contents aren't the image type
+// their name says, so nothing else can be shipped under an image name.
+func checkImage(name string, data []byte) error {
+	var ok bool
+	switch strings.ToLower(path.Ext(name)) {
+	case ".png":
+		ok = bytes.HasPrefix(data, []byte("\x89PNG\r\n\x1a\n"))
+	case ".jpg", ".jpeg":
+		ok = bytes.HasPrefix(data, []byte{0xff, 0xd8, 0xff})
+	case ".webp":
+		ok = len(data) >= 12 && string(data[:4]) == "RIFF" && string(data[8:12]) == "WEBP"
+	default:
+		return nil
+	}
+	if !ok {
+		return fmt.Errorf("%s: not a valid %s image", name, strings.TrimPrefix(strings.ToLower(path.Ext(name)), "."))
+	}
+	return nil
+}
+
+// BackgroundImage is the path of the map's background image in Files,
+// or "".
+func (rs *Ruleset) BackgroundImage() string {
+	if rs.Map.Background == nil {
+		return ""
+	}
+	return rs.Map.Background.Image
 }

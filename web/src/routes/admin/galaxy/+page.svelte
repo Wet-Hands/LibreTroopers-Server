@@ -4,15 +4,18 @@
 	import { factionColors } from '#lib/colors.ts';
 	import { act } from '#lib/admin/format.ts';
 	import GalaxyMap from '#lib/GalaxyMap.svelte';
+	import MapEditor from '#lib/admin/MapEditor.svelte';
 	import NamedList from '#lib/admin/NamedList.svelte';
 	import PlanetEditor from '#lib/admin/PlanetEditor.svelte';
 	import { refreshOverview } from '#lib/admin/state.svelte.ts';
-	import type { AdminGalaxy, Position } from '#lib/types.ts';
+	import { fetchMapLayout } from '#lib/mapLayout.ts';
+	import type { AdminGalaxy, AdminSector, MapLayout, Position } from '#lib/types.ts';
 
 	const NEW = '\u0000new';
 
 	let galaxy = $state<AdminGalaxy | null>(null);
-	let tab = $state<'planets' | 'sectors' | 'biomes'>('planets');
+	let layout = $state<MapLayout | null>(null);
+	let tab = $state<'planets' | 'sectors' | 'biomes' | 'map'>('planets');
 	let selected = $state('');
 	// Bumped after each save, so the editor starts again from the saved planet.
 	let saves = $state(0);
@@ -33,6 +36,38 @@
 	let sortedPlanets = $derived([...(galaxy?.planets ?? [])].sort((a, b) => a.name.localeCompare(b.name)));
 	let factionName = $derived(Object.fromEntries((galaxy?.factions ?? []).map((f) => [f.id, f.name])));
 	let sectorName = $derived(Object.fromEntries((galaxy?.sectors ?? []).map((s) => [s.id, s.name])));
+	let biomeColors = $derived(Object.fromEntries((galaxy?.biomes ?? []).filter((b) => b.color).map((b) => [b.id, b.color!])));
+	let autoSectorColors = $derived(Object.fromEntries((layout?.sectors ?? []).map((s) => [s.id, s.color])));
+
+	// The map always draws the galaxy as last saved.
+	$effect(() => {
+		const version = galaxy?.ruleset.version;
+		if (!version) return;
+		fetchMapLayout(version).then((l) => (layout = l), () => {});
+	});
+
+	// Placing a sector's name or drawing its border on the sectors map.
+	let shape = $state<{ sector: AdminSector; mode: 'label' | 'border'; points: Position[] } | null>(null);
+	let sectorList = $state<ReturnType<typeof NamedList>>();
+
+	async function shapePick(p: Position) {
+		if (!shape) return;
+		if (shape.mode === 'border') {
+			shape.points.push(p);
+			return;
+		}
+		const s = shape.sector;
+		shape = null;
+		await sectorList?.save(s, { label_position: p }, `${s.name}'s name moved`);
+	}
+
+	async function finishBorder() {
+		if (!shape || shape.points.length < 3) return;
+		const s = shape.sector;
+		const border = $state.snapshot(shape.points);
+		shape = null;
+		await sectorList?.save(s, { border }, `${s.name}'s border saved`);
+	}
 
 	async function load() {
 		const out = await act(() => get<AdminGalaxy>('/api/v1/admin/galaxy'));
@@ -126,6 +161,7 @@
 		<button role="tab" aria-selected={tab === 'planets'} class:active={tab === 'planets'} onclick={() => (tab = 'planets')}>Planets <span class="badge">{galaxy.planets.length}</span></button>
 		<button role="tab" aria-selected={tab === 'sectors'} class:active={tab === 'sectors'} onclick={() => (tab = 'sectors')}>Sectors <span class="badge">{galaxy.sectors.length}</span></button>
 		<button role="tab" aria-selected={tab === 'biomes'} class:active={tab === 'biomes'} onclick={() => (tab = 'biomes')}>Biomes <span class="badge">{galaxy.biomes.length}</span></button>
+		<button role="tab" aria-selected={tab === 'map'} class:active={tab === 'map'} onclick={() => (tab = 'map')}>Map</button>
 	</div>
 
 	{#if tab === 'planets'}
@@ -144,6 +180,10 @@
 					planets={galaxy.planets}
 					supplyLines={galaxy.supply_lines}
 					{colors}
+					{layout}
+					{biomeColors}
+					sectorNames={sectorName}
+					factionNames={factionName}
 					selected={selected === NEW ? '' : selected}
 					draft={selected ? { id: selected === NEW ? draft.id || NEW : draft.id, position: draft.position } : null}
 					draftLinks={selected ? draft.links : null}
@@ -185,9 +225,64 @@
 			{/if}
 		</div>
 	{:else if tab === 'sectors'}
-		<NamedList kind="sectors" entries={galaxy.sectors} usage={usage.sectors} onchanged={(g) => changed(g)} />
+		<div class="sector-tools">
+			{#if shape?.mode === 'label'}
+				<p>Click the map where {shape.sector.name}'s name should go.</p>
+				<button class="small" onclick={() => (shape = null)}>Cancel</button>
+			{:else if shape?.mode === 'border'}
+				<p>Click the map to add the corners of {shape.sector.name}'s border, in order ({shape.points.length} so far).</p>
+				<button class="small" disabled={!shape.points.length} onclick={() => shape?.points.pop()}>Undo corner</button>
+				<button class="small primary" disabled={shape.points.length < 3} onclick={finishBorder}>Save border</button>
+				<button class="small" onclick={() => (shape = null)}>Cancel</button>
+			{:else}
+				<p class="muted">Territories are worked out from where each sector's planets are. You can move a sector's name, or draw its border yourself.</p>
+			{/if}
+		</div>
+		<GalaxyMap
+			planets={galaxy.planets}
+			supplyLines={galaxy.supply_lines}
+			{colors}
+			{layout}
+			{biomeColors}
+			sectorNames={sectorName}
+			picking={!!shape}
+			overlay={shape?.mode === 'border' ? { points: shape.points, closed: shape.points.length >= 3 } : null}
+			label="Sector map"
+			onselect={() => {}}
+			onpick={shapePick}
+		/>
+		<div class="list">
+			<NamedList
+				bind:this={sectorList}
+				kind="sectors"
+				entries={galaxy.sectors}
+				usage={usage.sectors}
+				autoColors={autoSectorColors}
+				colorHelp="The tint of the sector's territory on the map"
+				onchanged={(g) => changed(g)}
+			>
+				{#snippet actions(s)}
+					{#if rs.editable}
+						<button class="small" disabled={!!shape} onclick={() => (shape = { sector: s, mode: 'label', points: [] })}>Move name</button>
+						{#if s.label_position}
+							<button class="small" disabled={!!shape} title="Let the server place the name" onclick={() => sectorList?.save(s, { label_position: undefined }, `${s.name}'s name placed automatically`)}>Auto name</button>
+						{/if}
+						<button class="small" disabled={!!shape} onclick={() => (shape = { sector: s, mode: 'border', points: [] })}>Draw border</button>
+						{#if s.border}
+							<button class="small" disabled={!!shape} title="Work the territory out from the planets again" onclick={() => sectorList?.save(s, { border: undefined }, `${s.name}'s border is automatic again`)}>Auto border</button>
+						{/if}
+					{/if}
+				{/snippet}
+			</NamedList>
+		</div>
+	{:else if tab === 'biomes'}
+		<NamedList kind="biomes" entries={galaxy.biomes} usage={usage.biomes} colorHelp="The outline of the biome's planets on the map" onchanged={(g) => changed(g)} />
+	{:else if layout}
+		{#key galaxy.ruleset.version}
+			<MapEditor {galaxy} {layout} {colors} {biomeColors} sectorNames={sectorName} onchanged={(g) => changed(g)} />
+		{/key}
 	{:else}
-		<NamedList kind="biomes" entries={galaxy.biomes} usage={usage.biomes} onchanged={(g) => changed(g)} />
+		<p class="muted">Loading…</p>
 	{/if}
 {:else}
 	<p class="muted">Loading…</p>
@@ -233,6 +328,18 @@
 	}
 	.list {
 		margin-top: 1rem;
+	}
+	.sector-tools {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.5rem;
+		min-height: 2.2rem;
+		margin-bottom: 0.6rem;
+	}
+	.sector-tools p {
+		margin: 0;
+		flex: 1;
 	}
 	.list tr {
 		cursor: pointer;

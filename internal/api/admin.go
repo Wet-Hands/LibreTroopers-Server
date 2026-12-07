@@ -365,6 +365,12 @@ func (s *Server) AdminPutPlanet(w http.ResponseWriter, r *http.Request, id Rules
 	if req.Links != nil {
 		def.Links = append([]string{}, *req.Links...)
 	}
+	if req.Size != nil {
+		def.Size = *req.Size
+	}
+	if req.Hidden != nil {
+		def.Hidden = *req.Hidden
+	}
 	details := map[string]any{"planet": id}
 	s.editGalaxy(w, r, p, "ruleset.planet.put", details, func(d *ruleset.Doc) error {
 		created, err := d.PutPlanet(def)
@@ -390,11 +396,19 @@ func (s *Server) AdminPutSector(w http.ResponseWriter, r *http.Request, id Rules
 	if !ok {
 		return
 	}
-	var req NamedDefinition
+	var req SectorDefinition
 	if !s.decode(w, r, &req) {
 		return
 	}
-	sec := ruleset.Sector{ID: id, Name: strings.TrimSpace(req.Name), Description: strings.TrimSpace(deref(req.Description))}
+	sec := ruleset.Sector{ID: id, Name: strings.TrimSpace(req.Name), Description: strings.TrimSpace(deref(req.Description)), Color: deref(req.Color)}
+	if req.LabelPosition != nil {
+		sec.LabelPosition = &ruleset.Position{X: req.LabelPosition.X, Y: req.LabelPosition.Y}
+	}
+	if req.Border != nil {
+		for _, p := range *req.Border {
+			sec.Border = append(sec.Border, ruleset.Position{X: p.X, Y: p.Y})
+		}
+	}
 	details := map[string]any{"sector": id}
 	s.editGalaxy(w, r, p, "ruleset.sector.put", details, func(d *ruleset.Doc) error {
 		details["created"] = d.PutSector(sec)
@@ -419,11 +433,11 @@ func (s *Server) AdminPutBiome(w http.ResponseWriter, r *http.Request, id Rulese
 	if !ok {
 		return
 	}
-	var req NamedDefinition
+	var req BiomeDefinition
 	if !s.decode(w, r, &req) {
 		return
 	}
-	b := ruleset.Biome{ID: id, Name: strings.TrimSpace(req.Name), Description: strings.TrimSpace(deref(req.Description))}
+	b := ruleset.Biome{ID: id, Name: strings.TrimSpace(req.Name), Description: strings.TrimSpace(deref(req.Description)), Color: deref(req.Color)}
 	details := map[string]any{"biome": id}
 	s.editGalaxy(w, r, p, "ruleset.biome.put", details, func(d *ruleset.Doc) error {
 		details["created"] = d.PutBiome(b)
@@ -465,9 +479,10 @@ func (s *Server) writeGalaxy(w http.ResponseWriter, r *http.Request) {
 	}
 	g := AdminGalaxy{
 		Ruleset:      s.rulesetInfo(),
+		Map:          mapSettings(rs.Map),
 		Factions:     make([]Faction, len(rs.Factions)),
-		Biomes:       make([]NamedEntry, len(rs.Biomes)),
-		Sectors:      make([]NamedEntry, len(rs.Sectors)),
+		Biomes:       make([]Biome, len(rs.Biomes)),
+		Sectors:      make([]AdminSector, len(rs.Sectors)),
 		MissionTypes: make([]NamedEntry, len(rs.MissionTypes)),
 		Planets:      make([]AdminPlanet, 0, len(rs.Planets)),
 		SupplyLines:  make([][]string, len(rs.SupplyLines)),
@@ -480,10 +495,20 @@ func (s *Server) writeGalaxy(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	for i, b := range rs.Biomes {
-		g.Biomes[i] = NamedEntry{Id: b.ID, Name: b.Name, Description: optional(b.Description)}
+		g.Biomes[i] = biome(b)
 	}
 	for i, sec := range rs.Sectors {
-		g.Sectors[i] = NamedEntry{Id: sec.ID, Name: sec.Name, Description: optional(sec.Description)}
+		g.Sectors[i] = AdminSector{Id: sec.ID, Name: sec.Name, Description: optional(sec.Description), Color: optional(sec.Color)}
+		if sec.LabelPosition != nil {
+			g.Sectors[i].LabelPosition = &Position{X: sec.LabelPosition.X, Y: sec.LabelPosition.Y}
+		}
+		if len(sec.Border) > 0 {
+			border := make([]Position, len(sec.Border))
+			for j, p := range sec.Border {
+				border[j] = Position{X: p.X, Y: p.Y}
+			}
+			g.Sectors[i].Border = &border
+		}
 	}
 	for i, m := range rs.MissionTypes {
 		g.MissionTypes[i] = NamedEntry{Id: m.ID, Name: m.Name, Description: optional(m.Description)}
@@ -516,6 +541,14 @@ func adminPlanet(rs *ruleset.Ruleset, rp *ruleset.Planet) AdminPlanet {
 		StartLiberation: rp.Liberation,
 		Owner:           rp.Owner,
 		Liberation:      rs.StartingLiberation(rp),
+	}
+	if rp.Size != 0 && rp.Size != 1 {
+		size := rp.Size
+		ap.Size = &size
+	}
+	if rp.Hidden {
+		hidden := true
+		ap.Hidden = &hidden
 	}
 	return ap
 }

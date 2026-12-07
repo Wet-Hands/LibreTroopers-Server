@@ -126,6 +126,7 @@ func (s *Service) EditRuleset(ctx context.Context, actor, action string, details
 		return nil, LoadResult{}, err
 	}
 	s.ruleset.Store(rs)
+	go rs.Layout() // work out the map now, not on the first request
 	return rs, res, nil
 }
 
@@ -158,5 +159,6 @@ func (s *Service) ResetRuleset(ctx context.Context, actor string) (*ruleset.Rule
 		return nil, LoadResult{}, err
 	}
 	s.ruleset.Store(rs)
+	go rs.Layout() // work out the map now, not on the first request
 	return rs, res, nil
 }

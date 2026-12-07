@@ -723,6 +723,45 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
+  /api/v1/war/map:
+    get:
+      operationId: getWarMap
+      summary: How to draw the galaxy map
+      description: |
+        Public. The map's settings with every default filled in, and each
+        sector's territory. It only changes with the ruleset, so read it
+        again when the war state's `ruleset_version` changes. Hidden
+        planets take no part in it.
+      responses:
+        "200":
+          description: The map.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MapLayout"
+  /api/v1/war/map/background:
+    get:
+      operationId: getWarMapBackground
+      summary: The map's background image
+      description: Public. The ruleset's background image, if it has one (`background.image_url` in the map).
+      responses:
+        "200":
+          description: The image.
+          content:
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/webp:
+              schema:
+                type: string
+                format: binary
+        "404":
+          $ref: "#/components/responses/Error"
   /api/v1/admin/overview:
     get:
       operationId: adminOverview
@@ -1224,10 +1263,101 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /api/v1/admin/galaxy/map:
+    put:
+      operationId: adminPutMap
+      summary: Change the map's settings
+      description: |
+        Replaces the ruleset's map settings; leave a field out for its
+        default. The background image is kept: change it with
+        `/api/v1/admin/galaxy/map/background`.
+      tags: [admin]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MapSettings"
+      responses:
+        "200":
+          description: The galaxy after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminGalaxy"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/galaxy/map/background:
+    put:
+      operationId: adminPutMapBackground
+      summary: Set the map's background image
+      description: |
+        The request body is the image: PNG, JPEG or WebP, up to 8 MiB. It
+        is saved in the ruleset, so launchers get it too.
+      tags: [admin]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          image/png:
+            schema:
+              type: string
+              format: binary
+          image/jpeg:
+            schema:
+              type: string
+              format: binary
+          image/webp:
+            schema:
+              type: string
+              format: binary
+      responses:
+        "200":
+          description: The galaxy after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminGalaxy"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "413":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: adminDeleteMapBackground
+      summary: Remove the map's background image
+      tags: [admin]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The galaxy after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminGalaxy"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
   /api/v1/admin/galaxy/sectors/{id}:
     put:
       operationId: adminPutSector
-      summary: Create or rename a sector
+      summary: Create a sector, or change its definition
       tags: [admin]
       security:
         - bearerAuth: []
@@ -1238,7 +1368,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/NamedDefinition"
+              $ref: "#/components/schemas/SectorDefinition"
       responses:
         "200":
           description: The galaxy after the change.
@@ -1280,7 +1410,7 @@ paths:
   /api/v1/admin/galaxy/biomes/{id}:
     put:
       operationId: adminPutBiome
-      summary: Create or rename a biome
+      summary: Create a biome, or change its definition
       tags: [admin]
       security:
         - bearerAuth: []
@@ -1291,7 +1421,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/NamedDefinition"
+              $ref: "#/components/schemas/BiomeDefinition"
       responses:
         "200":
           description: The galaxy after the change.
@@ -1813,7 +1943,7 @@ components:
         biomes:
           type: array
           items:
-            $ref: "#/components/schemas/NamedEntry"
+            $ref: "#/components/schemas/Biome"
         mission_types:
           type: array
           description: Names of the mission types planets list.
@@ -1893,6 +2023,10 @@ components:
             type: string
         description:
           type: string
+        size:
+          type: number
+          format: double
+          description: Size on the map relative to the map's planet_scale, if not 1.
     Position:
       type: object
       required: [x, y]
@@ -2219,10 +2353,12 @@ components:
           type: string
     AdminGalaxy:
       type: object
-      required: [ruleset, factions, biomes, sectors, mission_types, planets, supply_lines]
+      required: [ruleset, map, factions, biomes, sectors, mission_types, planets, supply_lines]
       properties:
         ruleset:
           $ref: "#/components/schemas/AdminRulesetInfo"
+        map:
+          $ref: "#/components/schemas/MapSettings"
         factions:
           type: array
           items:
@@ -2230,11 +2366,11 @@ components:
         biomes:
           type: array
           items:
-            $ref: "#/components/schemas/NamedEntry"
+            $ref: "#/components/schemas/Biome"
         sectors:
           type: array
           items:
-            $ref: "#/components/schemas/NamedEntry"
+            $ref: "#/components/schemas/AdminSector"
         mission_types:
           type: array
           items:
@@ -2261,6 +2397,257 @@ components:
           type: string
         description:
           type: string
+    Biome:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        color:
+          type: string
+          description: "#rrggbb: the outline of its planets on the map."
+    BiomeDefinition:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        color:
+          type: string
+          pattern: "^#[0-9a-fA-F]{6}$"
+    AdminSector:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        color:
+          type: string
+        label_position:
+          $ref: "#/components/schemas/Position"
+        border:
+          type: array
+          items:
+            $ref: "#/components/schemas/Position"
+    SectorDefinition:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        color:
+          type: string
+          pattern: "^#[0-9a-fA-F]{6}$"
+          description: Leave out for a colour picked automatically.
+        label_position:
+          $ref: "#/components/schemas/Position"
+        border:
+          type: array
+          description: A hand-drawn territory, at least 3 corners. Leave out to work it out from the planets.
+          minItems: 3
+          maxItems: 500
+          items:
+            $ref: "#/components/schemas/Position"
+    MapRect:
+      type: object
+      required: [x, y, width, height]
+      properties:
+        x:
+          type: number
+          format: double
+        y:
+          type: number
+          format: double
+        width:
+          type: number
+          format: double
+        height:
+          type: number
+          format: double
+    MapStartView:
+      type: object
+      required: [center, zoom]
+      properties:
+        center:
+          $ref: "#/components/schemas/Position"
+        zoom:
+          type: number
+          format: double
+          description: 1 shows the whole of the bounds.
+    MapBackgroundSettings:
+      type: object
+      properties:
+        color:
+          type: string
+          pattern: "^#[0-9a-fA-F]{6}$"
+        image:
+          type: string
+          readOnly: true
+          description: The image's path in the ruleset. Set it with the background endpoint.
+        image_opacity:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1
+    MapGrid:
+      type: object
+      required: [spacing]
+      properties:
+        spacing:
+          type: number
+          format: double
+    MapLayerSettings:
+      type: object
+      properties:
+        sectors:
+          type: boolean
+        sector_labels:
+          type: boolean
+        supply_lines:
+          type: boolean
+        planet_labels:
+          type: boolean
+        liberation:
+          type: boolean
+        grid:
+          type: boolean
+    MapSettings:
+      type: object
+      description: The ruleset's map settings, as written. Every field is optional.
+      properties:
+        bounds:
+          $ref: "#/components/schemas/MapRect"
+        background:
+          $ref: "#/components/schemas/MapBackgroundSettings"
+        grid:
+          $ref: "#/components/schemas/MapGrid"
+        planet_scale:
+          type: number
+          format: double
+          minimum: 0.25
+          maximum: 4
+        territory_radius:
+          type: number
+          format: double
+        layers:
+          $ref: "#/components/schemas/MapLayerSettings"
+        view:
+          $ref: "#/components/schemas/MapStartView"
+        max_zoom:
+          type: number
+          format: double
+          minimum: 1
+          maximum: 50
+    MapLayers:
+      type: object
+      required: [sectors, sector_labels, supply_lines, planet_labels, liberation, grid]
+      properties:
+        sectors:
+          type: boolean
+        sector_labels:
+          type: boolean
+        supply_lines:
+          type: boolean
+        planet_labels:
+          type: boolean
+        liberation:
+          type: boolean
+        grid:
+          type: boolean
+    MapBackground:
+      type: object
+      required: [color, image_opacity]
+      properties:
+        color:
+          type: string
+        image_url:
+          type: string
+          description: Where to get the background image, if there is one.
+        image_opacity:
+          type: number
+          format: double
+    MapPoint:
+      description: "[x, y] in map units."
+      type: array
+      minItems: 2
+      maxItems: 2
+      items:
+        type: number
+        format: double
+    SectorTerritory:
+      type: object
+      required: [id, color, label_position, drawn, cells, borders]
+      properties:
+        id:
+          type: string
+        color:
+          type: string
+          description: "#rrggbb: the ruleset's, or one picked automatically."
+        label_position:
+          $ref: "#/components/schemas/Position"
+        drawn:
+          type: boolean
+          description: A GM drew the territory by hand.
+        cells:
+          type: array
+          description: Polygons that together make up the territory (one per planet, or the hand-drawn border).
+          items:
+            type: array
+            items:
+              $ref: "#/components/schemas/MapPoint"
+        borders:
+          type: array
+          description: Edges facing another sector or empty space, as [x1, y1, x2, y2]. An edge two sectors share is listed once.
+          items:
+            type: array
+            minItems: 4
+            maxItems: 4
+            items:
+              type: number
+              format: double
+    MapLayout:
+      type: object
+      required: [ruleset_version, bounds, background, grid_spacing, planet_scale, territory_radius, layers, view, max_zoom, sectors]
+      properties:
+        ruleset_version:
+          type: string
+        bounds:
+          $ref: "#/components/schemas/MapRect"
+        background:
+          $ref: "#/components/schemas/MapBackground"
+        grid_spacing:
+          type: number
+          format: double
+          description: Map units between grid lines; 0 for no grid.
+        planet_scale:
+          type: number
+          format: double
+        territory_radius:
+          type: number
+          format: double
+        layers:
+          $ref: "#/components/schemas/MapLayers"
+        view:
+          $ref: "#/components/schemas/MapStartView"
+        max_zoom:
+          type: number
+          format: double
+        sectors:
+          type: array
+          items:
+            $ref: "#/components/schemas/SectorTerritory"
     NamedDefinition:
       type: object
       required: [name]
@@ -2306,6 +2693,13 @@ components:
           type: number
           format: double
           description: The current liberation in the war.
+        size:
+          type: number
+          format: double
+          description: Size on the map, if not 1.
+        hidden:
+          type: boolean
+          description: Left off the public map and war state.
     PlanetDefinition:
       type: object
       required: [name, sector, biome, position, owner]
@@ -2342,6 +2736,15 @@ components:
           description: Planets this one has supply lines to. Leave out to keep its supply lines as they are.
           items:
             type: string
+        size:
+          type: number
+          format: double
+          minimum: 0.25
+          maximum: 4
+          description: Size on the map; leave out for 1.
+        hidden:
+          type: boolean
+          description: Leave the planet off the public map and war state.
     PlanetStateChange:
       type: object
       properties:

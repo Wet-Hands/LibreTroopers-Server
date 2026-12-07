@@ -29,7 +29,8 @@ GMs run the galaxy at `<public_url>/admin`:
 
 - **Players:** approve or reject new accounts, make and remove GMs (also by fingerprint, before someone's first login), ban and unban, replace the key of a player who lost theirs, delete accounts.
 - **Invites:** create and revoke invite codes.
-- **Galaxy:** add, edit and remove planets on a map, with their sector, biome, position, starting owner and liberation, resistance, missions and supply lines; add, rename and remove sectors and biomes; set a planet's current owner and liberation in the war.
+- **Galaxy:** add, edit and remove planets on a map, with their sector, biome, position, starting owner and liberation, resistance, missions, supply lines, size on the map, and whether they're hidden from players; add, rename and remove sectors and biomes; set a planet's current owner and liberation in the war.
+- **Map:** see [The galaxy map](#the-galaxy-map).
 - **Settings:** galaxy name, registration mode, registration rate limit, login length, tick length, war speed and expected players. A setting changed here takes effect at once and wins over the config file until it is reset.
 - **Sign-in:** let players sign in on the website with passkeys, or with sign-in providers (OpenID Connect or OAuth2: presets for Discord, GitHub, Google and GitLab, or any other provider). See [Signing in](#signing-in).
 - **War:** pause and resume.
@@ -77,11 +78,22 @@ Players sign in at `<public_url>/login`, and manage their keys, passkeys and lin
 
 `<player>` is an account ID or a key fingerprint, as `player list` shows them. Commands take `-config <file>` (default `config.toml`) before their other arguments. The player, invite and planet commands do the same as the admin panel, and each writes to the audit log.
 
+## The galaxy map
+
+The war map shows each sector as a territory: the area nearer to its planets than to any other planet, out to a set distance from them. The server works territories out whenever the ruleset changes, so the website and launchers draw the same map. In the admin panel's Galaxy page, GMs can change:
+
+- **Map tab:** background colour and image (PNG, JPEG or WebP, saved in the ruleset), the map's area, a grid, planet size, how far territories reach, which layers show when the map opens (sectors, sector names, supply lines, planet names, liberation, grid), where it starts and how far it zooms.
+- **Sectors tab:** a sector's colour, where its name goes, and a hand-drawn border in place of the worked-out territory.
+- **Biomes tab:** a colour, drawn as the outline of the biome's planets.
+- **Planets:** a planet's size, and hiding it: hidden planets stay in the war but are left off the public map and war state.
+
+All of it is stored in the ruleset's `galaxy.json` (a `map` section, and fields on sectors, biomes and planets), so it can be written there by hand too. Visitors zoom with the buttons, Ctrl + scroll or a pinch, drag to move around, and turn layers on and off under the map.
+
 ## Rulesets
 
 A ruleset is a folder of data files that defines the galaxy: factions, the map (biomes, sectors, planets, supply lines) and missions (difficulty levels, mission types). Its format is defined by the JSON Schemas in [`schemas/ruleset/v1`](schemas/ruleset/v1), and [`rulesets/example`](rulesets/example) is a small working one. Players download it as a zip whose SHA-256 is in the galaxy manifest.
 
-Rulesets are data only: the server refuses any file that isn't `.json`, `.md` or `.txt`. When a ruleset changes, existing planets keep their owner and liberation; planets that were removed are retired, with their history kept. GMs can also edit the galaxy in the [admin panel](#admin-panel).
+Rulesets are data only: the server refuses any file that isn't `.json`, `.md` or `.txt`, or a `.png`, `.jpg`, `.jpeg` or `.webp` image that really is one. When a ruleset changes, existing planets keep their owner and liberation; planets that were removed are retired, with their history kept. GMs can also edit the galaxy in the [admin panel](#admin-panel).
 
 ## Configuration
 

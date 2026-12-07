@@ -2,27 +2,43 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:libretroopers:ruleset:v1:galaxy",
   "title": "galaxy.json: the galaxy's layout and starting state",
-  "description": "The layout (sectors, planets, supply lines) and each planet's starting owner and liberation. Once a galaxy has started, the war database owns owner and liberation; loading a new ruleset version only updates the other fields.",
+  "description": "The layout (sectors, planets, supply lines) and each planet's starting owner and liberation. Once a galaxy has started, the war database owns owner and liberation; loading a new ruleset version only updates the other fields. Positions use map units: x grows to the right and y grows downwards.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["biomes", "sectors", "planets", "supply_lines"],
+  "required": [
+    "biomes",
+    "sectors",
+    "planets",
+    "supply_lines"
+  ],
   "properties": {
-    "$schema": { "type": "string" },
+    "$schema": {
+      "type": "string"
+    },
+    "map": {
+      "$ref": "#/$defs/map"
+    },
     "biomes": {
       "type": "array",
       "minItems": 1,
-      "items": { "$ref": "#/$defs/biome" }
+      "items": {
+        "$ref": "#/$defs/biome"
+      }
     },
     "sectors": {
       "type": "array",
       "minItems": 1,
-      "items": { "$ref": "#/$defs/sector" }
+      "items": {
+        "$ref": "#/$defs/sector"
+      }
     },
     "planets": {
       "type": "array",
       "minItems": 1,
       "maxItems": 5000,
-      "items": { "$ref": "#/$defs/planet" }
+      "items": {
+        "$ref": "#/$defs/planet"
+      }
     },
     "supply_lines": {
       "description": "Pairs of planet IDs. Supply lines are two-way: an attack can go from either planet to the other.",
@@ -30,8 +46,12 @@
       "items": {
         "type": "array",
         "prefixItems": [
-          { "$ref": "urn:libretroopers:ruleset:v1:common#/$defs/id" },
-          { "$ref": "urn:libretroopers:ruleset:v1:common#/$defs/id" }
+          {
+            "$ref": "urn:libretroopers:ruleset:v1:common#/$defs/id"
+          },
+          {
+            "$ref": "urn:libretroopers:ruleset:v1:common#/$defs/id"
+          }
         ],
         "minItems": 2,
         "maxItems": 2
@@ -42,43 +62,96 @@
     "biome": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "name"],
+      "required": [
+        "id",
+        "name"
+      ],
       "properties": {
-        "id": { "$ref": "urn:libretroopers:ruleset:v1:common#/$defs/id" },
-        "name": { "$ref": "urn:libretroopers:ruleset:v1:common#/$defs/name" },
-        "description": { "$ref": "urn:libretroopers:ruleset:v1:common#/$defs/description" },
-        "client": { "$ref": "urn:libretroopers:ruleset:v1:common#/$defs/client" }
+        "id": {
+          "$ref": "urn:libretroopers:ruleset:v1:common#/$defs/id"
+        },
+        "name": {
+          "$ref": "urn:libretroopers:ruleset:v1:common#/$defs/name"
+        },
+        "description": {
+          "$ref": "urn:libretroopers:ruleset:v1:common#/$defs/description"
+        },
+        "client": {
+          "$ref": "urn:libretroopers:ruleset:v1:common#/$defs/client"
+        },
+        "color": {
+          "description": "Colour of the planet's outline on the map.",
+          "$ref": "urn:libretroopers:ruleset:v1:common#/$defs/color"
+        }
       }
     },
     "sector": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "name"],
+      "required": [
+        "id",
+        "name"
+      ],
       "properties": {
-        "id": { "$ref": "urn:libretroopers:ruleset:v1:common#/$defs/id" },
-        "name": { "$ref": "urn:libretroopers:ruleset:v1:common#/$defs/name" },
-        "description": { "$ref": "urn:libretroopers:ruleset:v1:common#/$defs/description" },
-        "client": { "$ref": "urn:libretroopers:ruleset:v1:common#/$defs/client" }
+        "id": {
+          "$ref": "urn:libretroopers:ruleset:v1:common#/$defs/id"
+        },
+        "name": {
+          "$ref": "urn:libretroopers:ruleset:v1:common#/$defs/name"
+        },
+        "description": {
+          "$ref": "urn:libretroopers:ruleset:v1:common#/$defs/description"
+        },
+        "color": {
+          "description": "Tint of the sector's territory on the map. Defaults to a muted colour picked by the sector's position in this list.",
+          "$ref": "urn:libretroopers:ruleset:v1:common#/$defs/color"
+        },
+        "label_position": {
+          "description": "Where the sector's name goes on the map. Defaults to an open spot inside its territory.",
+          "$ref": "#/$defs/point"
+        },
+        "border": {
+          "description": "A hand-drawn territory: the corners of a polygon, in order. Without one, the territory is worked out from where the sector's planets are.",
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 500,
+          "items": {
+            "$ref": "#/$defs/point"
+          }
+        },
+        "client": {
+          "$ref": "urn:libretroopers:ruleset:v1:common#/$defs/client"
+        }
       }
     },
     "planet": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "name", "sector", "biome", "position", "owner", "mission_types"],
+      "required": [
+        "id",
+        "name",
+        "sector",
+        "biome",
+        "position",
+        "owner",
+        "mission_types"
+      ],
       "properties": {
-        "id": { "$ref": "urn:libretroopers:ruleset:v1:common#/$defs/id" },
-        "name": { "$ref": "urn:libretroopers:ruleset:v1:common#/$defs/name" },
-        "sector": { "$ref": "urn:libretroopers:ruleset:v1:common#/$defs/id" },
-        "biome": { "$ref": "urn:libretroopers:ruleset:v1:common#/$defs/id" },
+        "id": {
+          "$ref": "urn:libretroopers:ruleset:v1:common#/$defs/id"
+        },
+        "name": {
+          "$ref": "urn:libretroopers:ruleset:v1:common#/$defs/name"
+        },
+        "sector": {
+          "$ref": "urn:libretroopers:ruleset:v1:common#/$defs/id"
+        },
+        "biome": {
+          "$ref": "urn:libretroopers:ruleset:v1:common#/$defs/id"
+        },
         "position": {
-          "description": "Position on the galaxy map. Any unit; the map scales to fit.",
-          "type": "object",
-          "additionalProperties": false,
-          "required": ["x", "y"],
-          "properties": {
-            "x": { "type": "number" },
-            "y": { "type": "number" }
-          }
+          "$ref": "#/$defs/point",
+          "description": "Position on the galaxy map, in map units."
         },
         "owner": {
           "description": "Starting owner: a faction ID.",
@@ -99,10 +172,175 @@
         "mission_types": {
           "description": "Mission type IDs that can be played on this planet.",
           "type": "array",
-          "items": { "$ref": "urn:libretroopers:ruleset:v1:common#/$defs/id" }
+          "items": {
+            "$ref": "urn:libretroopers:ruleset:v1:common#/$defs/id"
+          }
         },
-        "description": { "$ref": "urn:libretroopers:ruleset:v1:common#/$defs/description" },
-        "client": { "$ref": "urn:libretroopers:ruleset:v1:common#/$defs/client" }
+        "size": {
+          "description": "Size on the map, relative to the map's planet_scale.",
+          "type": "number",
+          "minimum": 0.25,
+          "maximum": 4,
+          "default": 1
+        },
+        "hidden": {
+          "description": "Left off the public map and war state, for example until players discover it. It still takes part in the war.",
+          "type": "boolean",
+          "default": false
+        },
+        "description": {
+          "$ref": "urn:libretroopers:ruleset:v1:common#/$defs/description"
+        },
+        "client": {
+          "$ref": "urn:libretroopers:ruleset:v1:common#/$defs/client"
+        }
+      }
+    },
+    "point": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "x",
+        "y"
+      ],
+      "properties": {
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        }
+      }
+    },
+    "map": {
+      "description": "How the galaxy map looks. Every field is optional.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "bounds": {
+          "description": "The area the map shows, in map units. Defaults to the planets plus a margin.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "x",
+            "y",
+            "width",
+            "height"
+          ],
+          "properties": {
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            },
+            "width": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "height": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            }
+          }
+        },
+        "background": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "color": {
+              "$ref": "urn:libretroopers:ruleset:v1:common#/$defs/color"
+            },
+            "image": {
+              "description": "Path of a PNG, JPEG or WebP file in this ruleset, stretched over the bounds.",
+              "type": "string",
+              "maxLength": 200
+            },
+            "image_opacity": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "default": 1
+            }
+          }
+        },
+        "grid": {
+          "description": "Grid lines every spacing map units.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "spacing"
+          ],
+          "properties": {
+            "spacing": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            }
+          }
+        },
+        "planet_scale": {
+          "description": "Size of every planet, 1 being the default.",
+          "type": "number",
+          "minimum": 0.25,
+          "maximum": 4,
+          "default": 1
+        },
+        "territory_radius": {
+          "description": "How far a sector's territory reaches from its planets, in map units. Defaults to a little less than the usual distance between neighbouring planets.",
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "layers": {
+          "description": "Which layers show when the map opens. Viewers can turn them on and off.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "sectors": {
+              "type": "boolean"
+            },
+            "sector_labels": {
+              "type": "boolean"
+            },
+            "supply_lines": {
+              "type": "boolean"
+            },
+            "planet_labels": {
+              "type": "boolean"
+            },
+            "liberation": {
+              "type": "boolean"
+            },
+            "grid": {
+              "type": "boolean"
+            }
+          }
+        },
+        "view": {
+          "description": "Where the map opens. Zoom 1 shows the whole of bounds.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "center",
+            "zoom"
+          ],
+          "properties": {
+            "center": {
+              "$ref": "#/$defs/point"
+            },
+            "zoom": {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 50
+            }
+          }
+        },
+        "max_zoom": {
+          "description": "How far in viewers can zoom.",
+          "type": "number",
+          "minimum": 1,
+          "maximum": 50,
+          "default": 6
+        }
       }
     }
   }

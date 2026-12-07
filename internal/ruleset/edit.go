@@ -108,6 +108,8 @@ func (d *Doc) PutPlanet(p PlanetDef) (created bool, err error) {
 	}
 	entry["mission_types"] = mustJSON(missionTypes)
 	setOptional(entry, "description", p.Description, p.Description == "")
+	setOptional(entry, "size", p.Size, p.Size == 0 || p.Size == 1)
+	setOptional(entry, "hidden", p.Hidden, !p.Hidden)
 	if created {
 		d.planets = append(d.planets, entry)
 	}
@@ -142,10 +144,14 @@ func (d *Doc) DeletePlanet(id string) error {
 	return nil
 }
 
-// PutSector adds a sector or renames an existing one, and reports
-// whether it was new.
+// PutSector adds a sector or replaces an existing one's definition, and
+// reports whether it was new.
 func (d *Doc) PutSector(s Sector) (created bool) {
-	return putNamed(&d.sectors, s.ID, s.Name, s.Description)
+	entry, created := putNamed(&d.sectors, s.ID, s.Name, s.Description)
+	setOptional(entry, "color", s.Color, s.Color == "")
+	setOptional(entry, "label_position", s.LabelPosition, s.LabelPosition == nil)
+	setOptional(entry, "border", s.Border, len(s.Border) == 0)
+	return created
 }
 
 // DeleteSector removes a sector that no planet is in.
@@ -153,10 +159,50 @@ func (d *Doc) DeleteSector(id string) error {
 	return d.deleteNamed(&d.sectors, "sector", "sector", id)
 }
 
-// PutBiome adds a biome or renames an existing one, and reports whether
-// it was new.
+// PutBiome adds a biome or replaces an existing one's definition, and
+// reports whether it was new.
 func (d *Doc) PutBiome(b Biome) (created bool) {
-	return putNamed(&d.biomes, b.ID, b.Name, b.Description)
+	entry, created := putNamed(&d.biomes, b.ID, b.Name, b.Description)
+	setOptional(entry, "color", b.Color, b.Color == "")
+	return created
+}
+
+// Map returns galaxy.json's map section as it stands in the edit.
+func (d *Doc) Map() (MapSettings, error) {
+	var m MapSettings
+	if raw, ok := d.top["map"]; ok {
+		if err := json.Unmarshal(raw, &m); err != nil {
+			return MapSettings{}, fmt.Errorf("galaxy.json map: %w", err)
+		}
+	}
+	return m, nil
+}
+
+// SetMap replaces galaxy.json's map section.
+func (d *Doc) SetMap(m MapSettings) {
+	raw := mustJSON(m)
+	if string(raw) == "{}" {
+		delete(d.top, "map")
+		return
+	}
+	d.top["map"] = raw
+}
+
+// SetFile adds or replaces a file other than the four the editor
+// writes, such as an image. Build checks it like any other.
+func (d *Doc) SetFile(name string, data []byte) {
+	d.files[name] = data
+}
+
+// RemoveFile removes a file. Removing one that isn't there does nothing.
+func (d *Doc) RemoveFile(name string) {
+	delete(d.files, name)
+}
+
+// HasFile reports whether the edit has a file of that name.
+func (d *Doc) HasFile(name string) bool {
+	_, ok := d.files[name]
+	return ok
 }
 
 // DeleteBiome removes a biome that no planet uses.
@@ -164,7 +210,7 @@ func (d *Doc) DeleteBiome(id string) error {
 	return d.deleteNamed(&d.biomes, "biome", "biome", id)
 }
 
-func putNamed(list *[]object, id, name, description string) bool {
+func putNamed(list *[]object, id, name, description string) (object, bool) {
 	i := indexOf(*list, id)
 	entry := object{}
 	if i >= 0 {
@@ -176,7 +222,7 @@ func putNamed(list *[]object, id, name, description string) bool {
 	if i < 0 {
 		*list = append(*list, entry)
 	}
-	return i < 0
+	return entry, i < 0
 }
 
 func (d *Doc) deleteNamed(list *[]object, what, planetField, id string) error {
@@ -213,7 +259,7 @@ func (d *Doc) Build() (*Ruleset, error) {
 // sorted.
 var (
 	infoOrder   = []string{"$schema", "format", "id", "name", "version", "description", "authors", "license", "squad_size"}
-	entryOrder  = []string{"id", "name", "sector", "biome", "position", "owner", "liberation", "resistance", "mission_types", "description"}
+	entryOrder  = []string{"id", "name", "sector", "biome", "position", "owner", "liberation", "resistance", "mission_types", "size", "hidden", "color", "label_position", "border", "description"}
 	galaxyLists = []string{"biomes", "sectors", "planets"}
 )
 

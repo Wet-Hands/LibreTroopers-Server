@@ -41,7 +41,9 @@
 				biome: p?.biome ?? g.biomes[0]?.id ?? '',
 				resistance: p?.resistance ?? 0,
 				missionTypes: [...(p?.mission_types ?? [])],
-				description: p?.description ?? ''
+				description: p?.description ?? '',
+				size: p?.size ?? 1,
+				hidden: p?.hidden ?? false
 			},
 			defKey: '',
 			position: { ...position },
@@ -63,6 +65,8 @@
 			Number(form.resistance) || 0,
 			[...form.missionTypes].sort(),
 			form.description.trim(),
+			Number(form.size) || 1,
+			form.hidden,
 			Number(position.x),
 			Number(position.y),
 			[...links].sort()
@@ -112,6 +116,8 @@
 			description: form.description.trim(),
 			links: [...links]
 		};
+		if ((Number(form.size) || 1) !== 1) def.size = Number(form.size);
+		if (form.hidden) def.hidden = true;
 		const lib = isNew ? form.liberation : planet!.start_liberation;
 		if (lib !== null && lib !== undefined && String(lib) !== '') def.liberation = Number(lib);
 		return def;
@@ -210,9 +216,20 @@
 		</div>
 	</div>
 
-	<label class="field" title="Liberation lost per hour while an enemy holds it">
-		<span>Resistance</span>
-		<input type="number" min="0" step="any" bind:value={form.resistance} />
+	<div class="row">
+		<label class="field" title="Liberation lost per hour while an enemy holds it">
+			<span>Resistance</span>
+			<input type="number" min="0" step="any" bind:value={form.resistance} />
+		</label>
+		<label class="field" title="Size on the map, 1 being normal">
+			<span>Size on map</span>
+			<input type="number" min="0.25" max="4" step="0.25" bind:value={form.size} />
+		</label>
+	</div>
+
+	<label class="check-field">
+		<input type="checkbox" bind:checked={form.hidden} />
+		<span>Hidden<small class="muted">Left off the public map and war state until you show it.</small></span>
 	</label>
 
 	<fieldset class="field">
@@ -292,6 +309,19 @@
 	.checks.links {
 		max-height: 9rem;
 		overflow-y: auto;
+	}
+	.check-field {
+		display: flex;
+		gap: 0.5rem;
+		align-items: flex-start;
+		margin-bottom: 0.8rem;
+	}
+	.check-field span {
+		display: flex;
+		flex-direction: column;
+	}
+	.check-field small {
+		font-size: 0.8rem;
 	}
 	.buttons {
 		display: flex;
