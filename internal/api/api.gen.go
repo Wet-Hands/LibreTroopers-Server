@@ -653,10 +653,11 @@ type Error struct {
 // Faction defines model for Faction.
 type Faction struct {
 	// Color #rrggbb, if the ruleset sets one.
-	Color *string     `json:"color,omitempty"`
-	Id    string      `json:"id"`
-	Kind  FactionKind `json:"kind"`
-	Name  string      `json:"name"`
+	Color       *string     `json:"color,omitempty"`
+	Description *string     `json:"description,omitempty"`
+	Id          string      `json:"id"`
+	Kind        FactionKind `json:"kind"`
+	Name        string      `json:"name"`
 }
 
 // FactionKind defines model for Faction.Kind.
@@ -851,8 +852,9 @@ type PendingApprovalStatus string
 
 // Planet defines model for Planet.
 type Planet struct {
-	Biome string `json:"biome"`
-	Id    string `json:"id"`
+	Biome       string  `json:"biome"`
+	Description *string `json:"description,omitempty"`
+	Id          string  `json:"id"`
 
 	// Liberation 0 to 100.
 	Liberation   float64  `json:"liberation"`
@@ -1071,8 +1073,9 @@ type RulesetRef struct {
 
 // Sector defines model for Sector.
 type Sector struct {
-	Id   string `json:"id"`
-	Name string `json:"name"`
+	Description *string `json:"description,omitempty"`
+	Id          string  `json:"id"`
+	Name        string  `json:"name"`
 }
 
 // Session defines model for Session.
@@ -1128,14 +1131,21 @@ type TokenRequest struct {
 
 // WarState defines model for WarState.
 type WarState struct {
-	DefenseEvents  []DefenseEvent `json:"defense_events"`
-	Factions       []Faction      `json:"factions"`
-	LastTickAt     *time.Time     `json:"last_tick_at"`
-	MajorOrders    []MajorOrder   `json:"major_orders"`
-	Paused         bool           `json:"paused"`
-	Planets        []Planet       `json:"planets"`
-	RulesetVersion string         `json:"ruleset_version"`
-	Sectors        []Sector       `json:"sectors"`
+	Biomes        []NamedEntry   `json:"biomes"`
+	DefenseEvents []DefenseEvent `json:"defense_events"`
+
+	// Enlisted Players with an active account.
+	Enlisted    int          `json:"enlisted"`
+	Factions    []Faction    `json:"factions"`
+	LastTickAt  *time.Time   `json:"last_tick_at"`
+	MajorOrders []MajorOrder `json:"major_orders"`
+
+	// MissionTypes Names of the mission types planets list.
+	MissionTypes   []NamedEntry `json:"mission_types"`
+	Paused         bool         `json:"paused"`
+	Planets        []Planet     `json:"planets"`
+	RulesetVersion string       `json:"ruleset_version"`
+	Sectors        []Sector     `json:"sectors"`
 
 	// SupplyLines Two-way links between planet IDs.
 	SupplyLines [][]string `json:"supply_lines"`

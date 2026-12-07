@@ -44,9 +44,12 @@ func (s *Server) writeSession(w http.ResponseWriter, r *http.Request, status int
 // warState converts a war snapshot to the API shape. Display data the
 // database doesn't hold (faction names and colours, mission types) comes
 // from the ruleset.
-func (s *Server) warState(snap war.Snapshot) WarState {
+func (s *Server) warState(snap war.Snapshot, enlisted int) WarState {
 	rs := s.deps.War.Ruleset()
 	ws := WarState{
+		Enlisted:       enlisted,
+		Biomes:         make([]NamedEntry, len(rs.Biomes)),
+		MissionTypes:   make([]NamedEntry, len(rs.MissionTypes)),
 		Tick:           snap.State.Tick,
 		Paused:         snap.State.Paused,
 		TickMinutes:    s.cfg().War.TickMinutes,
@@ -63,19 +66,31 @@ func (s *Server) warState(snap war.Snapshot) WarState {
 		ws.LastTickAt = &t
 	}
 	for i, f := range rs.Factions {
-		ws.Factions[i] = Faction{Id: f.ID, Name: f.Name, Kind: FactionKind(f.Kind)}
+		ws.Factions[i] = Faction{Id: f.ID, Name: f.Name, Kind: FactionKind(f.Kind), Description: optional(f.Description)}
 		if f.Color != "" {
 			color := f.Color
 			ws.Factions[i].Color = &color
 		}
 	}
+	sectorInfo := make(map[string]string, len(rs.Sectors))
+	for _, sec := range rs.Sectors {
+		sectorInfo[sec.ID] = sec.Description
+	}
 	for i, sec := range snap.Sectors {
-		ws.Sectors[i] = Sector{Id: sec.ID, Name: sec.Name}
+		ws.Sectors[i] = Sector{Id: sec.ID, Name: sec.Name, Description: optional(sectorInfo[sec.ID])}
+	}
+	for i, b := range rs.Biomes {
+		ws.Biomes[i] = NamedEntry{Id: b.ID, Name: b.Name, Description: optional(b.Description)}
+	}
+	for i, m := range rs.MissionTypes {
+		ws.MissionTypes[i] = NamedEntry{Id: m.ID, Name: m.Name, Description: optional(m.Description)}
 	}
 	for i, p := range snap.Planets {
 		missionTypes := []string{}
+		var description *string
 		if rp, ok := rs.Planet(p.ID); ok {
 			missionTypes = rp.MissionTypes
+			description = optional(rp.Description)
 		}
 		ws.Planets[i] = Planet{
 			Id:           p.ID,
@@ -86,6 +101,7 @@ func (s *Server) warState(snap war.Snapshot) WarState {
 			Liberation:   p.Liberation,
 			Position:     Position{X: p.PosX, Y: p.PosY},
 			MissionTypes: missionTypes,
+			Description:  description,
 		}
 	}
 	for i, l := range snap.SupplyLines {

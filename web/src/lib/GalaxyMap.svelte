@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { AdminPlanet, Position } from '../types.ts';
+	import type { MapPlanet, Position } from './types.ts';
 
 	let {
 		planets,
@@ -9,10 +9,14 @@
 		draft = null,
 		draftLinks = null,
 		picking = false,
+		arcs = {},
+		alerts = [],
+		label = 'Galaxy map',
+		factionNames = {},
 		onselect,
 		onpick
 	}: {
-		planets: AdminPlanet[];
+		planets: MapPlanet[];
 		supplyLines: [string, string][];
 		colors: Record<string, string>;
 		selected?: string;
@@ -20,8 +24,14 @@
 		draft?: { id: string; position: Position } | null;
 		draftLinks?: string[] | null;
 		picking?: boolean;
+		/** Progress rings around planets, such as liberation of enemy worlds: 0 to 100. */
+		arcs?: Record<string, { value: number; color: string }>;
+		/** Planets to mark as under attack. */
+		alerts?: string[];
+		label?: string;
+		factionNames?: Record<string, string>;
 		onselect: (id: string) => void;
-		onpick: (p: Position) => void;
+		onpick?: (p: Position) => void;
 	} = $props();
 
 	let svg: SVGSVGElement;
@@ -53,8 +63,17 @@
 		return ls.filter(([a, b]) => pos.has(a) && pos.has(b));
 	});
 
+	// An arc from 12 o'clock, clockwise, for value% of a circle of radius rr.
+	function arc(value: number, rr: number): string {
+		const v = Math.min(99.99, Math.max(0, value)) / 100;
+		const a = v * 2 * Math.PI;
+		const x = rr * Math.sin(a);
+		const y = -rr * Math.cos(a);
+		return `M 0 ${-rr} A ${rr} ${rr} 0 ${v > 0.5 ? 1 : 0} 1 ${x} ${y}`;
+	}
+
 	function click(e: MouseEvent) {
-		if (!picking) return;
+		if (!picking || !onpick) return;
 		const ctm = svg.getScreenCTM();
 		if (!ctm) return;
 		const pt = new DOMPoint(e.clientX, e.clientY).matrixTransform(ctm.inverse());
@@ -76,7 +95,7 @@
 	class:picking
 	onclick={click}
 	role="img"
-	aria-label="Galaxy map"
+	aria-label={label}
 	style="--r: {r}px"
 >
 	{#each lines as [a, b]}
@@ -99,12 +118,21 @@
 			onkeydown={(e) => key(e, p.id)}
 			role="button"
 			tabindex="0"
-			aria-label="{p.name}, held by {p.owner}, {Math.round(p.liberation)}% liberated"
+			aria-label="{p.name}, held by {factionNames[p.owner] ?? p.owner}, {Math.round(p.liberation)}% liberated{alerts.includes(p.id) ? ', under attack' : ''}"
 		>
 			<circle r={r * 1.9} class="ring" stroke-width={r * 0.25} />
+			{#if alerts.includes(p.id)}
+				<circle r={r * 2.6} class="alert" stroke-width={r * 0.2} stroke-dasharray="{r * 0.6} {r * 0.4}" />
+			{/if}
+			{#if arcs[p.id]}
+				<circle r={r * 1.45} class="track" stroke-width={r * 0.32} />
+				{#if arcs[p.id].value > 0}
+					<path d={arc(arcs[p.id].value, r * 1.45)} stroke={arcs[p.id].color} stroke-width={r * 0.32} class="progress" />
+				{/if}
+			{/if}
 			<circle r={r} fill={colors[p.owner] ?? '#888'} />
 			<text y={r * 3.2} font-size={r * 1.6} stroke-width={r * 0.4}>{p.name}</text>
-			<title>{p.name} ({p.id}) — {p.owner}, {Math.round(p.liberation)}% liberated</title>
+			<title>{p.name}: {factionNames[p.owner] ?? p.owner}, {Math.round(p.liberation)}% liberated{alerts.includes(p.id) ? ', under attack' : ''}</title>
 		</g>
 	{/each}
 
@@ -157,6 +185,29 @@
 	}
 	.planet.selected .ring {
 		stroke: var(--accent);
+	}
+	.track {
+		fill: none;
+		stroke: #ffffff1f;
+	}
+	.progress {
+		fill: none;
+		stroke-linecap: round;
+	}
+	.alert {
+		fill: none;
+		stroke: var(--bad, #ff6b6b);
+		animation: pulse 2s ease-in-out infinite;
+	}
+	@keyframes pulse {
+		50% {
+			opacity: 0.35;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.alert {
+			animation: none;
+		}
 	}
 	.planet.new circle:not(.ring) {
 		fill: none;

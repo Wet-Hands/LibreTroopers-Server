@@ -141,7 +141,7 @@ Send `Authorization: Bearer <token>` on authenticated requests. Sessions last 24
 | Endpoint | Auth | Returns |
 | --- | --- | --- |
 | `GET /api/v1/me` | Session | Profile: name, role, trust level, probation, XP, level, currency, unlocks |
-| `GET /api/v1/war` | None | Tick, factions with colours, sectors, planets (owner, liberation, position, mission types), supply lines, defense events, major orders |
+| `GET /api/v1/war` | None | Tick, enlisted players, factions with colours and descriptions, sectors, biome and mission type names, planets (owner, liberation, position, mission types), supply lines, defense events, major orders |
 | `GET /api/v1/war/history?planet=<id>&from=&to=` | None | A planet's liberation over time (RFC 3339 times; default the last 7 days) |
 
 The war changes once per tick (`tick_minutes` in the war state, 5 by default), so polling `/api/v1/war` more often gains nothing. Live updates over a WebSocket come later.

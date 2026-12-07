@@ -15,7 +15,7 @@ cp config.example.toml config.toml   # optional: without it, defaults are used
 make run
 ```
 
-Then open http://localhost:8080. On first start the server generates `data/server_key.pem` and creates the galaxy from the example ruleset in `rulesets/example`. **Back up the key**: if it is lost, every player sees a changed-key warning.
+Then open http://localhost:8080: the war map is public, so anyone can follow the war without an account. On first start the server generates `data/server_key.pem` and creates the galaxy from the example ruleset in `rulesets/example`. **Back up the key**: if it is lost, every player sees a changed-key warning.
 
 Make yourself the first GM (your key fingerprint comes from the launcher):
 
