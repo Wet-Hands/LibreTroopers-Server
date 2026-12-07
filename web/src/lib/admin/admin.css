@@ -65,6 +65,13 @@
 	color: #06111f;
 	font-weight: 600;
 }
+.admin button.primary:disabled {
+	background: var(--panel-raised);
+	border-color: var(--line-strong);
+	color: var(--muted);
+	font-weight: 400;
+	opacity: 1;
+}
 .admin button.danger {
 	color: var(--bad);
 }

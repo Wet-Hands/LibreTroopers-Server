@@ -49,11 +49,11 @@
 		run(() => api('POST', path(p, 'approve')), `${label(p)} approved`);
 	}
 	function reject(p: AdminPlayer) {
-		if (!confirm(`Reject ${label(p)}? Their account is deleted; they can apply again.`)) return;
+		if (!confirm(`Reject ${label(p)}?`)) return;
 		run(() => api('POST', path(p, 'reject')), `${label(p)} rejected`);
 	}
 	function setRole(p: AdminPlayer, role: 'gm' | 'player') {
-		const q = role === 'gm' ? `Make ${label(p)} a GM? GMs can do everything in this panel.` : `Remove ${label(p)}'s GM role?`;
+		const q = role === 'gm' ? `Make ${label(p)} a GM?` : `Remove ${label(p)}'s GM role?`;
 		if (!confirm(q)) return;
 		run(() => api('PUT', path(p, 'role'), { role }), role === 'gm' ? `${label(p)} is now a GM` : `${label(p)} is no longer a GM`);
 	}
@@ -87,7 +87,7 @@
 	async function addGM(e: SubmitEvent) {
 		e.preventDefault();
 		const fp = newGM.trim().toLowerCase();
-		if (!confirm('Make this fingerprint a GM? GMs can do everything in this panel.')) return;
+		if (!confirm('Make this fingerprint a GM?')) return;
 		const out = await act(() => api('PUT', `/api/v1/admin/players/${fp}/role`, { role: 'gm' }), 'GM added');
 		if (out.ok) newGM = '';
 		await load();
@@ -173,15 +173,13 @@
 
 <h2>Add a GM by fingerprint</h2>
 <form class="toolbar" onsubmit={addGM}>
-	<input class="mono fp" placeholder="64-character fingerprint from the launcher" bind:value={newGM} aria-label="Fingerprint" />
+	<input class="mono fp" placeholder="Fingerprint" bind:value={newGM} aria-label="Fingerprint" />
 	<button type="submit" disabled={!validGM}>Make GM</button>
 </form>
-<p class="muted">For someone who hasn't joined yet: their account is ready when they first log in.</p>
 
 <dialog bind:this={banDialog}>
 	<form onsubmit={submitBan}>
 		<h2>Ban {banTarget ? label(banTarget) : ''}</h2>
-		<p class="muted">They are logged out at once and can't log in or register again with this key.</p>
 		<label class="field">
 			<span>Reason</span>
 			<select bind:value={ban.category}>
@@ -192,7 +190,7 @@
 			</select>
 		</label>
 		<label class="field">
-			<span>Notes (only GMs see these)</span>
+			<span>Notes</span>
 			<textarea rows="3" maxlength="1000" bind:value={ban.reason}></textarea>
 		</label>
 		<label class="field">

@@ -29,7 +29,7 @@
 	}
 
 	async function revoke(inv: Invite) {
-		if (!confirm(`Revoke ${inv.code}? Nobody else can join with it.`)) return;
+		if (!confirm(`Revoke ${inv.code}?`)) return;
 		await act(() => api('DELETE', `/api/v1/admin/invites/${encodeURIComponent(inv.code)}`), `${inv.code} revoked`);
 		if (created?.code === inv.code) created = null;
 		await load();
@@ -52,8 +52,7 @@
 
 {#if panel.overview && panel.overview.registration !== 'invite'}
 	<p class="note">
-		Registration is <strong>{panel.overview.registration}</strong>, so players don't need a code to join right now.
-		<a href="/admin/settings">Change it in Settings</a>.
+		Registration is <a href="/admin/settings">{panel.overview.registration}</a>; codes aren't required.
 	</p>
 {/if}
 
@@ -76,7 +75,6 @@
 
 {#if created}
 	<div class="card created">
-		<div class="muted">New invite code — give it to the players you're inviting:</div>
 		<div class="code mono">{created.code}</div>
 		<button class="small" onclick={() => created && copy(created.code, 'Code copied')}>Copy</button>
 	</div>

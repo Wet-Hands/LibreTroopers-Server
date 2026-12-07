@@ -17,17 +17,10 @@
 	}
 
 	async function setPaused(paused: boolean) {
-		if (paused && !confirm('Pause the war? Ticks stop until you resume it.')) return;
+		if (paused && !confirm('Pause the war?')) return;
 		await act(() => api('PUT', '/api/v1/admin/war/paused', { paused }), paused ? 'War paused' : 'War resumed');
 		await load();
 	}
-
-	const registrationHelp: Record<string, string> = {
-		open: 'Anyone can join.',
-		invite: 'Players need an invite code.',
-		approval: 'A GM approves each new player.',
-		oidc: 'Players sign in through the galaxy’s identity provider.'
-	};
 
 	onMount(load);
 </script>
@@ -37,7 +30,7 @@
 
 	{#if o.warnings.length}
 		<div class="warnings card">
-			<strong>Things to know</strong>
+			<strong>Warnings</strong>
 			<ul>
 				{#each o.warnings as w}<li>{w}</li>{/each}
 			</ul>
@@ -59,7 +52,6 @@
 		<div class="card">
 			<div class="label">Registration</div>
 			<div class="big cap">{o.registration}</div>
-			<div class="muted">{registrationHelp[o.registration]}</div>
 			<a href="/admin/settings">Change</a>
 		</div>
 
@@ -84,13 +76,6 @@
 			<a href="/admin/galaxy">Edit the galaxy</a>
 		</div>
 	</div>
-
-	{#if o.overridden_settings.length}
-		<p class="muted">
-			Changed in this panel, overriding the config file: {o.overridden_settings.join(', ')}.
-			<a href="/admin/settings">Settings</a>
-		</p>
-	{/if}
 
 	<h2>Recent activity</h2>
 	{#if recent}

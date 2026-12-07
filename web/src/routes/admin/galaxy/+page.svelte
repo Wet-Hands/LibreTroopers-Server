@@ -14,6 +14,8 @@
 	let galaxy = $state<AdminGalaxy | null>(null);
 	let tab = $state<'planets' | 'sectors' | 'biomes'>('planets');
 	let selected = $state('');
+	// Bumped after each save, so the editor starts again from the saved planet.
+	let saves = $state(0);
 	// The edited planet's draft, shown on the map as it changes.
 	let draft = $state({ id: '', position: { x: 0, y: 0 } as Position, links: [] as string[], picking: false });
 
@@ -62,6 +64,7 @@
 	async function changed(g: AdminGalaxy | null, selectId?: string) {
 		if (g) galaxy = g;
 		else await load();
+		saves++;
 		if (selectId !== undefined) {
 			if (selectId) select(selectId);
 			else selected = '';
@@ -82,9 +85,7 @@
 	async function reset() {
 		if (!galaxy) return;
 		if (
-			!confirm(
-				`Throw away every edit made in this panel and go back to the configured ruleset ${galaxy.ruleset.configured.version}? Planets that only exist in the edited copy are retired.`
-			)
+			!confirm(`Discard all galaxy edits and go back to ruleset ${galaxy.ruleset.configured.version}?`)
 		)
 			return;
 		const out = await act(() => api<AdminGalaxy>('POST', '/api/v1/admin/galaxy/reset'), 'Back to the configured ruleset');
@@ -106,17 +107,11 @@
 		<div>
 			<strong>{rs.name}</strong> <span class="mono">{rs.version}</span>
 			{#if rs.edited}
-				<span class="badge accent">edited in this panel</span>
-				<div class="muted small">
-					Based on {rs.base?.version ?? rs.configured.version}.
-					{#if rs.configured_changed}
-						<span class="warn">The configured ruleset has changed since ({rs.configured.version}); reset to use it.</span>
-					{/if}
-				</div>
+				<span class="badge accent">edited</span>
+				{#if rs.configured_changed}
+					<span class="badge warn" title="Reset to use the configured ruleset">config now {rs.configured.version}</span>
+				{/if}
 			{/if}
-			<div class="muted small">
-				Every change saves a new ruleset version, which launchers download the next time they join.
-			</div>
 		</div>
 		{#if rs.edited}
 			<button class="danger" onclick={reset}>Reset to configured ruleset</button>
@@ -124,7 +119,7 @@
 	</div>
 
 	{#if !rs.editable}
-		<p class="error-text">This server can't save ruleset edits, so the galaxy is read-only here.</p>
+		<p class="error-text">Read-only: this server can't save ruleset edits.</p>
 	{/if}
 
 	<div class="tabs" role="tablist">
@@ -156,7 +151,6 @@
 					onselect={select}
 					onpick={pick}
 				/>
-				{#if draft.picking}<p class="muted small">Click the map where the planet should be.</p>{/if}
 
 				<div class="table-wrap list">
 					<table>
@@ -176,7 +170,7 @@
 			</div>
 
 			{#if selected && rs.editable}
-				{#key selected}
+				{#key `${selected}:${saves}`}
 					<PlanetEditor
 						{galaxy}
 						planet={selected === NEW ? null : planet}
@@ -206,12 +200,6 @@
 		align-items: center;
 		gap: 1rem;
 		margin-bottom: 1rem;
-	}
-	.small {
-		font-size: 0.85rem;
-	}
-	.warn {
-		color: var(--warn);
 	}
 	.layout {
 		display: grid;

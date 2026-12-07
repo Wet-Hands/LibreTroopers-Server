@@ -53,7 +53,7 @@
 	>
 		<input bind:this={input} type="file" accept=".key,.pem,text/plain" disabled={busy} onchange={(e) => useFile(e.currentTarget.files?.[0])} />
 		<strong>{busy ? 'Logging in…' : 'Log in with your key file'}</strong>
-		<span>Drop it here or click to choose it.</span>
+		<span>identity.key</span>
 	</label>
 
 	{#if error}
@@ -61,20 +61,8 @@
 	{/if}
 
 	<details>
-		<summary>Where is my key file?</summary>
-		<p>
-			It is the identity key your launcher made, usually <code>identity.key</code> in the launcher's user data folder
-			(on Windows <code>%APPDATA%\Godot\app_userdata\&lt;launcher&gt;</code>, on Linux
-			<code>~/.local/share/godot/app_userdata/&lt;launcher&gt;</code>).
-		</p>
-		<p>
-			The key stays in this browser: it signs a login challenge here and is never uploaded. Your account must be a
-			GM.
-		</p>
-		<p>
-			Server operators can also log in without a key: run <code>libretroopers-server admin link</code> on the server
-			and open the link it prints.
-		</p>
+		<summary>Other ways in</summary>
+		<p>On the server, run <code>libretroopers-server admin link</code> and open the link it prints.</p>
 	</details>
 </section>
 

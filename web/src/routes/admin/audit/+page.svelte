@@ -34,10 +34,9 @@
 </script>
 
 <h1>Audit log</h1>
-<p class="muted">Everything GMs, the command line and the server change, newest first.</p>
 
 <div class="toolbar">
-	<input type="search" placeholder="Filter loaded entries" bind:value={filter} aria-label="Filter" />
+	<input type="search" placeholder="Filter" bind:value={filter} aria-label="Filter" />
 </div>
 
 {#if loaded}

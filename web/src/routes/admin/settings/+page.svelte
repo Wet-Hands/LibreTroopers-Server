@@ -56,23 +56,19 @@
 </script>
 
 <h1>Settings</h1>
-<p class="muted">
-	Changes take effect at once, and win over <code>config.toml</code> and <code>LIBRETROOPERS_*</code> variables until you
-	reset them.
-</p>
 
 {#if data}
 	<div class="settings">
 		{#each data.settings as s (s.key)}
 			<form class="card setting" onsubmit={(e) => save(e, s)}>
 				<div class="info">
-					<label for="s-{s.key}"><strong>{s.label}</strong></label>
-					{#if s.overridden}<span class="badge accent">changed here</span>{/if}
-					<p class="muted">{s.help}</p>
-					<p class="muted small">
-						<code>{s.key}</code> · config: <code>{s.config_value}</code>
-						{#if s.overridden && s.updated_at}· set by {who(s.updated_by)} <span title={when(s.updated_at)}>{ago(s.updated_at)}</span>{/if}
-					</p>
+					<label for="s-{s.key}" title={s.help}><strong>{s.label}</strong></label>
+					{#if s.overridden}
+						<p class="muted small">
+							Config: <code>{s.config_value}</code> · changed by {who(s.updated_by)}
+							<span title={when(s.updated_at)}>{ago(s.updated_at)}</span>
+						</p>
+					{/if}
 				</div>
 				<div class="control">
 					{#if s.kind === 'enum'}
@@ -93,8 +89,7 @@
 		{/each}
 	</div>
 
-	<h2>Fixed configuration</h2>
-	<p class="muted">These can only be changed in <code>config.toml</code> or the environment, and need a restart.</p>
+	<h2>Config file</h2>
 	<div class="table-wrap">
 		<table>
 			<tbody>
