@@ -99,6 +99,7 @@ func cmdServe(args []string) error {
 	}
 
 	authSvc := auth.New(st, settingsSvc.Config, key.PublicString())
+	authSvc.SetLogger(log)
 	go authSvc.RunJanitor(ctx, 10*time.Minute, log)
 
 	handler := api.NewHandler(api.Deps{

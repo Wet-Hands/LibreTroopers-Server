@@ -23,9 +23,9 @@ import (
 	"github.com/wet-hands/libretroopers-server/internal/store/db"
 )
 
-// ConsoleFingerprint is the account that login links from the command
-// line sign in as. It has no key, so no one can log in as it with one.
-const ConsoleFingerprint = "console"
+// ConsoleID is the account that login links from the command line sign
+// in as.
+const ConsoleID = players.ConsoleID
 
 // Error is a refused admin action, with the HTTP status and stable code
 // the API answers with.
@@ -63,13 +63,25 @@ func New(st *store.Store) *Service {
 // Player is a player as GMs see them.
 type Player struct {
 	db.Player
+	Credentials players.Credentials
 	// Ban is the player's active local ban, if any.
 	Ban *db.Ban
 }
 
-// LoggedIn reports whether the player has ever logged in with their key.
-// GMs added by fingerprint haven't until they first do.
-func (p Player) LoggedIn() bool { return p.PublicKey != nil }
+// LoggedIn reports whether the player has ever logged in. A GM added by
+// fingerprint hasn't until that key first does: until then the account
+// has no name.
+func (p Player) LoggedIn() bool {
+	if p.Name != "" || len(p.Credentials.Identities) > 0 || len(p.Credentials.Passkeys) > 0 {
+		return true
+	}
+	for _, k := range p.Credentials.Keys {
+		if k.PublicKey != nil {
+			return true
+		}
+	}
+	return false
+}
 
 // ListPlayers returns players, oldest first. status filters by status
 // ("pending", "active"); "" returns everyone.
@@ -82,39 +94,79 @@ func (s *Service) ListPlayers(ctx context.Context, status string) ([]Player, err
 	if err != nil {
 		return nil, err
 	}
+	creds := map[string]*players.Credentials{}
+	cred := func(id string) *players.Credentials {
+		if creds[id] == nil {
+			creds[id] = &players.Credentials{}
+		}
+		return creds[id]
+	}
+	keys, err := s.store.ListAllKeys(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, k := range keys {
+		c := cred(k.PlayerID)
+		c.Keys = append(c.Keys, k)
+	}
+	ids, err := s.store.ListAllIdentities(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, i := range ids {
+		c := cred(i.PlayerID)
+		c.Identities = append(c.Identities, i)
+	}
+	pks, err := s.store.ListAllPasskeys(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, pk := range pks {
+		c := cred(pk.PlayerID)
+		c.Passkeys = append(c.Passkeys, pk)
+	}
+
 	out := make([]Player, 0, len(list))
 	for _, p := range list {
-		if p.Fingerprint == ConsoleFingerprint || (status != "" && p.Status != status) {
+		if p.ID == ConsoleID || (status != "" && p.Status != status) {
 			continue
 		}
-		out = append(out, Player{Player: p, Ban: bans[p.Fingerprint]})
+		pl := Player{Player: p, Ban: bans[p.ID]}
+		if c := creds[p.ID]; c != nil {
+			pl.Credentials = *c
+		}
+		out = append(out, pl)
 	}
 	return out, nil
 }
 
 // GetPlayer returns one player.
-func (s *Service) GetPlayer(ctx context.Context, fingerprint string) (Player, error) {
-	return s.getPlayer(ctx, s.store.Queries, fingerprint)
+func (s *Service) GetPlayer(ctx context.Context, id string) (Player, error) {
+	return s.getPlayer(ctx, s.store.Queries, id)
 }
 
-func (s *Service) getPlayer(ctx context.Context, q *db.Queries, fingerprint string) (Player, error) {
-	p, err := q.GetPlayer(ctx, fingerprint)
-	if errors.Is(err, sql.ErrNoRows) || fingerprint == ConsoleFingerprint {
-		return Player{}, fail(http.StatusNotFound, "not_found", "no player with fingerprint %s", fingerprint)
+func (s *Service) getPlayer(ctx context.Context, q *db.Queries, id string) (Player, error) {
+	p, err := q.GetPlayer(ctx, id)
+	if errors.Is(err, sql.ErrNoRows) || id == ConsoleID {
+		return Player{}, fail(http.StatusNotFound, "not_found", "no player with ID %s", id)
 	}
 	if err != nil {
 		return Player{}, err
 	}
-	ban, err := q.ActiveBan(ctx, db.ActiveBanParams{Fingerprint: fingerprint, Now: sql.NullTime{Time: s.now(), Valid: true}})
+	creds, err := players.ListCredentials(ctx, q, id)
+	if err != nil {
+		return Player{}, err
+	}
+	out := Player{Player: p, Credentials: creds}
+	ban, err := q.ActiveBan(ctx, db.ActiveBanParams{Subjects: []string{id}, Now: sql.NullTime{Time: s.now(), Valid: true}})
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
-		return Player{Player: p}, nil
 	case err != nil:
 		return Player{}, err
-	case ban.Source != "local":
-		return Player{Player: p}, nil
+	case ban.Source == "local":
+		out.Ban = &ban
 	}
-	return Player{Player: p, Ban: &ban}, nil
+	return out, nil
 }
 
 func (s *Service) activeBans(ctx context.Context) (map[string]*db.Ban, error) {
@@ -127,7 +179,7 @@ func (s *Service) activeBans(ctx context.Context) (map[string]*db.Ban, error) {
 	for i := range bans {
 		b := &bans[i]
 		if !b.ExpiresAt.Valid || b.ExpiresAt.Time.After(now) {
-			out[b.Fingerprint] = b
+			out[b.Subject] = b
 		}
 	}
 	return out, nil
@@ -153,103 +205,212 @@ func (s *Service) EnsureConsole(ctx context.Context) error {
 }
 
 // Approve lets a pending player in.
-func (s *Service) Approve(ctx context.Context, actor, fingerprint string) (Player, error) {
+func (s *Service) Approve(ctx context.Context, actor, id string) (Player, error) {
 	var out Player
 	err := s.store.InTx(ctx, func(q *db.Queries) error {
-		p, err := s.getPlayer(ctx, q, fingerprint)
+		p, err := s.getPlayer(ctx, q, id)
 		if err != nil {
 			return err
 		}
 		if p.Status != players.StatusPending {
 			return fail(http.StatusConflict, "not_pending", "%s is not waiting for approval", displayName(p.Player))
 		}
-		if _, err := q.SetPlayerStatus(ctx, db.SetPlayerStatusParams{Status: players.StatusActive, Fingerprint: fingerprint}); err != nil {
+		if _, err := q.SetPlayerStatus(ctx, db.SetPlayerStatusParams{Status: players.StatusActive, ID: id}); err != nil {
 			return err
 		}
 		p.Status = players.StatusActive
 		out = p
-		return Audit(ctx, q, actor, "player.approve", map[string]any{"fingerprint": fingerprint, "name": p.Name})
+		return Audit(ctx, q, actor, "player.approve", map[string]any{"player": id, "name": p.Name})
 	})
 	return out, err
 }
 
 // Reject deletes a pending player's account. They can register again,
 // unless they are also banned.
-func (s *Service) Reject(ctx context.Context, actor, fingerprint string) error {
+func (s *Service) Reject(ctx context.Context, actor, id string) error {
 	return s.store.InTx(ctx, func(q *db.Queries) error {
-		p, err := s.getPlayer(ctx, q, fingerprint)
+		p, err := s.getPlayer(ctx, q, id)
 		if err != nil {
 			return err
 		}
 		if p.Status != players.StatusPending {
 			return fail(http.StatusConflict, "not_pending", "only accounts waiting for approval can be rejected; ban %s instead", displayName(p.Player))
 		}
-		if _, err := q.DeletePendingPlayer(ctx, fingerprint); err != nil {
+		if _, err := q.DeletePendingPlayer(ctx, id); err != nil {
 			return err
 		}
-		return Audit(ctx, q, actor, "player.reject", map[string]any{"fingerprint": fingerprint, "name": p.Name})
+		return Audit(ctx, q, actor, "player.reject", map[string]any{"player": id, "name": p.Name})
 	})
 }
 
-// SetRole makes a player a GM or an ordinary player. Making an unknown
-// fingerprint a GM creates the account, ready for that key's first login.
-func (s *Service) SetRole(ctx context.Context, actor, fingerprint, role string) (Player, error) {
+// SetRole makes a player a GM or an ordinary player.
+func (s *Service) SetRole(ctx context.Context, actor, id, role string) (Player, error) {
 	if role != players.RoleGM && role != players.RolePlayer {
 		return Player{}, fail(http.StatusBadRequest, "invalid_request", "role must be %q or %q", players.RoleGM, players.RolePlayer)
 	}
-	if fingerprint == actor {
+	if id == actor {
 		return Player{}, fail(http.StatusConflict, "own_account", "you can't change your own role")
 	}
 	var out Player
 	err := s.store.InTx(ctx, func(q *db.Queries) error {
-		p, err := s.getPlayer(ctx, q, fingerprint)
-		var adminErr *Error
-		switch {
-		case errors.As(err, &adminErr) && adminErr.Status == http.StatusNotFound && role == players.RoleGM && fingerprint != ConsoleFingerprint:
-			if !ValidFingerprint(fingerprint) {
-				return fail(http.StatusBadRequest, "invalid_fingerprint", "a fingerprint is 64 characters of 0-9 and a-f")
-			}
-			if err := q.UpsertGM(ctx, fingerprint); err != nil {
-				return err
-			}
-			if out, err = s.getPlayer(ctx, q, fingerprint); err != nil {
-				return err
-			}
-			return Audit(ctx, q, actor, "gm.add", map[string]any{"fingerprint": fingerprint})
-		case err != nil:
+		p, err := s.getPlayer(ctx, q, id)
+		if err != nil {
 			return err
 		}
-		if role == players.RoleGM && p.Status == players.StatusPending {
-			// Making someone a GM vouches for them.
-			if _, err := q.SetPlayerStatus(ctx, db.SetPlayerStatusParams{Status: players.StatusActive, Fingerprint: fingerprint}); err != nil {
-				return err
-			}
-			p.Status = players.StatusActive
-			if err := Audit(ctx, q, actor, "player.approve", map[string]any{"fingerprint": fingerprint, "name": p.Name}); err != nil {
-				return err
-			}
+		out, err = s.setRole(ctx, q, actor, p, role)
+		return err
+	})
+	return out, err
+}
+
+func (s *Service) setRole(ctx context.Context, q *db.Queries, actor string, p Player, role string) (Player, error) {
+	if role == players.RoleGM && p.Status == players.StatusPending {
+		// Making someone a GM vouches for them.
+		if _, err := q.SetPlayerStatus(ctx, db.SetPlayerStatusParams{Status: players.StatusActive, ID: p.ID}); err != nil {
+			return p, err
 		}
-		if p.Role == role {
-			out = p
-			return nil
+		p.Status = players.StatusActive
+		if err := Audit(ctx, q, actor, "player.approve", map[string]any{"player": p.ID, "name": p.Name}); err != nil {
+			return p, err
 		}
-		if role == players.RolePlayer {
-			gms, err := q.CountGMs(ctx)
+	}
+	if p.Role == role {
+		return p, nil
+	}
+	if role == players.RolePlayer {
+		gms, err := q.CountGMs(ctx)
+		if err != nil {
+			return p, err
+		}
+		if gms <= 1 {
+			return p, fail(http.StatusConflict, "last_gm", "%s is the galaxy's last GM", displayName(p.Player))
+		}
+	}
+	if _, err := q.SetPlayerRole(ctx, db.SetPlayerRoleParams{Role: role, ID: p.ID}); err != nil {
+		return p, err
+	}
+	p.Role = role
+	return p, Audit(ctx, q, actor, "player.role", map[string]any{"player": p.ID, "name": p.Name, "role": role})
+}
+
+// AddGM makes the owner of a key a GM, by the key's fingerprint. For a key
+// that has no account yet, it creates one, ready for that key's first
+// login.
+func (s *Service) AddGM(ctx context.Context, actor, fingerprint string) (Player, error) {
+	if !ValidFingerprint(fingerprint) {
+		return Player{}, fail(http.StatusBadRequest, "invalid_fingerprint", "a fingerprint is 64 characters of 0-9 and a-f")
+	}
+	var out Player
+	err := s.store.InTx(ctx, func(q *db.Queries) error {
+		k, err := q.GetKey(ctx, fingerprint)
+		switch {
+		case err == nil:
+			if k.PlayerID == actor {
+				return fail(http.StatusConflict, "own_account", "that is your own key")
+			}
+			p, err := s.getPlayer(ctx, q, k.PlayerID)
 			if err != nil {
 				return err
 			}
-			if gms <= 1 {
-				return fail(http.StatusConflict, "last_gm", "%s is the galaxy's last GM", displayName(p.Player))
-			}
-		}
-		if _, err := q.SetPlayerRole(ctx, db.SetPlayerRoleParams{Role: role, Fingerprint: fingerprint}); err != nil {
+			out, err = s.setRole(ctx, q, actor, p, players.RoleGM)
+			return err
+		case !errors.Is(err, sql.ErrNoRows):
 			return err
 		}
-		p.Role = role
-		out = p
-		return Audit(ctx, q, actor, "player.role", map[string]any{"fingerprint": fingerprint, "name": p.Name, "role": role})
+		now := s.now()
+		id, err := players.Create(ctx, q, players.NewPlayer{Role: players.RoleGM, Status: players.StatusActive, Now: now})
+		if err != nil {
+			return err
+		}
+		if err := q.AddKey(ctx, db.AddKeyParams{Fingerprint: fingerprint, PlayerID: id, AddedAt: now}); err != nil {
+			return err
+		}
+		if out, err = s.getPlayer(ctx, q, id); err != nil {
+			return err
+		}
+		return Audit(ctx, q, actor, "gm.add", map[string]any{"player": id, "fingerprint": fingerprint})
 	})
 	return out, err
+}
+
+// ReplaceKey gives a player a new key in place of all their keys, for a
+// player who lost theirs. The new key is known by its fingerprint until
+// it first logs in. The player's sessions end.
+func (s *Service) ReplaceKey(ctx context.Context, actor, id, fingerprint string) (Player, error) {
+	fingerprint = strings.ToLower(strings.TrimSpace(fingerprint))
+	if !ValidFingerprint(fingerprint) {
+		return Player{}, fail(http.StatusBadRequest, "invalid_fingerprint", "a fingerprint is 64 characters of 0-9 and a-f")
+	}
+	var out Player
+	err := s.store.InTx(ctx, func(q *db.Queries) error {
+		p, err := s.getPlayer(ctx, q, id)
+		if err != nil {
+			return err
+		}
+		k, err := q.GetKey(ctx, fingerprint)
+		switch {
+		case err == nil && k.PlayerID != id:
+			return fail(http.StatusConflict, "key_in_use", "that key belongs to another account")
+		case err != nil && !errors.Is(err, sql.ErrNoRows):
+			return err
+		}
+		if err := q.DeletePlayerKeys(ctx, id); err != nil {
+			return err
+		}
+		if err := q.AddKey(ctx, db.AddKeyParams{Fingerprint: fingerprint, PlayerID: id, AddedAt: s.now()}); err != nil {
+			return err
+		}
+		if err := q.DeletePlayerSessions(ctx, id); err != nil {
+			return err
+		}
+		old := make([]string, 0, len(p.Credentials.Keys))
+		for _, k := range p.Credentials.Keys {
+			old = append(old, k.Fingerprint)
+		}
+		if out, err = s.getPlayer(ctx, q, id); err != nil {
+			return err
+		}
+		return Audit(ctx, q, actor, "player.key.replace", map[string]any{"player": id, "name": p.Name, "fingerprint": fingerprint, "old": old})
+	})
+	return out, err
+}
+
+// DeleteAccount deletes a player's account: their progress, sessions and
+// ways to log in. Their bans stay, so a banned player can't come back by
+// signing up again with the same key or provider account.
+func (s *Service) DeleteAccount(ctx context.Context, actor, id string) error {
+	if id == actor {
+		return fail(http.StatusConflict, "own_account", "delete your own account from your account page")
+	}
+	return s.store.InTx(ctx, func(q *db.Queries) error {
+		p, err := s.getPlayer(ctx, q, id)
+		if err != nil {
+			return err
+		}
+		if err := DeleteAccount(ctx, q, p.Player); err != nil {
+			return err
+		}
+		return Audit(ctx, q, actor, "player.delete", map[string]any{"player": id, "name": p.Name})
+	})
+}
+
+// DeleteAccount deletes an account, unless it is the console or the
+// galaxy's last GM.
+func DeleteAccount(ctx context.Context, q *db.Queries, p db.Player) error {
+	if p.ID == ConsoleID {
+		return fail(http.StatusConflict, "console", "the server console account can't be deleted")
+	}
+	if p.Role == players.RoleGM {
+		gms, err := q.CountGMs(ctx)
+		if err != nil {
+			return err
+		}
+		if gms <= 1 {
+			return fail(http.StatusConflict, "last_gm", "%s is the galaxy's last GM", displayName(p))
+		}
+	}
+	_, err := q.DeletePlayer(ctx, p.ID)
+	return err
 }
 
 // Ban categories, as stored.
@@ -264,9 +425,10 @@ type BanInput struct {
 	ExpiresAt time.Time
 }
 
-// Ban bans a player from the galaxy and ends their sessions. Banning
-// again replaces the ban.
-func (s *Service) Ban(ctx context.Context, actor, fingerprint string, in BanInput) (Player, error) {
+// Ban bans a player from the galaxy and ends their sessions. The ban
+// covers the account and its keys and provider identities. Banning again
+// replaces the ban.
+func (s *Service) Ban(ctx context.Context, actor, id string, in BanInput) (Player, error) {
 	if !contains(BanCategories, in.Category) {
 		return Player{}, fail(http.StatusBadRequest, "invalid_request", "category must be one of %s", strings.Join(BanCategories, ", "))
 	}
@@ -277,12 +439,12 @@ func (s *Service) Ban(ctx context.Context, actor, fingerprint string, in BanInpu
 	if !in.ExpiresAt.IsZero() && !in.ExpiresAt.After(now) {
 		return Player{}, fail(http.StatusBadRequest, "invalid_request", "expires_at is in the past")
 	}
-	if fingerprint == actor {
+	if id == actor {
 		return Player{}, fail(http.StatusConflict, "own_account", "you can't ban yourself")
 	}
 	var out Player
 	err := s.store.InTx(ctx, func(q *db.Queries) error {
-		p, err := s.getPlayer(ctx, q, fingerprint)
+		p, err := s.getPlayer(ctx, q, id)
 		if err != nil {
 			return err
 		}
@@ -290,16 +452,18 @@ func (s *Service) Ban(ctx context.Context, actor, fingerprint string, in BanInpu
 			return fail(http.StatusConflict, "is_gm", "%s is a GM; make them a player first", displayName(p.Player))
 		}
 		exp := sql.NullTime{Time: in.ExpiresAt.UTC(), Valid: !in.ExpiresAt.IsZero()}
-		if err := q.CreateBan(ctx, db.CreateBanParams{Fingerprint: fingerprint, Source: "local", Category: in.Category, Reason: in.Reason, ExpiresAt: exp, CreatedAt: now}); err != nil {
+		for _, subject := range append([]string{id}, p.Credentials.BanSubjects()...) {
+			if err := q.CreateBan(ctx, db.CreateBanParams{Subject: subject, Source: "local", Category: in.Category, Reason: in.Reason, ExpiresAt: exp, CreatedAt: now}); err != nil {
+				return err
+			}
+		}
+		if err := q.DeletePlayerSessions(ctx, id); err != nil {
 			return err
 		}
-		if err := q.DeletePlayerSessions(ctx, fingerprint); err != nil {
+		if out, err = s.getPlayer(ctx, q, id); err != nil {
 			return err
 		}
-		if out, err = s.getPlayer(ctx, q, fingerprint); err != nil {
-			return err
-		}
-		details := map[string]any{"fingerprint": fingerprint, "name": p.Name, "category": in.Category}
+		details := map[string]any{"player": id, "name": p.Name, "category": in.Category}
 		if exp.Valid {
 			details["expires_at"] = exp.Time.Format(time.RFC3339)
 		}
@@ -308,17 +472,27 @@ func (s *Service) Ban(ctx context.Context, actor, fingerprint string, in BanInpu
 	return out, err
 }
 
-// Unban lifts a player's local ban.
-func (s *Service) Unban(ctx context.Context, actor, fingerprint string) error {
+// Unban lifts a player's local ban, from the account and its keys and
+// provider identities.
+func (s *Service) Unban(ctx context.Context, actor, id string) error {
 	return s.store.InTx(ctx, func(q *db.Queries) error {
-		n, err := q.DeleteLocalBan(ctx, fingerprint)
+		creds, err := players.ListCredentials(ctx, q, id)
+		if err != nil {
+			return err
+		}
+		n, err := q.DeleteLocalBan(ctx, id)
 		if err != nil {
 			return err
 		}
 		if n == 0 {
-			return fail(http.StatusNotFound, "not_found", "%s is not banned", fingerprint)
+			return fail(http.StatusNotFound, "not_found", "%s is not banned", id)
 		}
-		return Audit(ctx, q, actor, "player.unban", map[string]any{"fingerprint": fingerprint})
+		for _, subject := range creds.BanSubjects() {
+			if _, err := q.DeleteLocalBan(ctx, subject); err != nil {
+				return err
+			}
+		}
+		return Audit(ctx, q, actor, "player.unban", map[string]any{"player": id})
 	})
 }
 
@@ -421,7 +595,7 @@ func displayName(p db.Player) string {
 	if p.Name != "" {
 		return p.Name
 	}
-	return p.Fingerprint
+	return p.ID
 }
 
 func contains(list []string, s string) bool {

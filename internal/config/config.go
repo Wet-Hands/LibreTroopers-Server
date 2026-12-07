@@ -81,6 +81,10 @@ type Auth struct {
 	SessionHours int `toml:"session_hours"`
 	// RegistrationsPerHour limits new accounts per IP address.
 	RegistrationsPerHour int `toml:"registrations_per_hour"`
+	// Passkeys lets players sign in with passkeys on the galaxy's
+	// website. They need a domain name in galaxy.public_url, and https
+	// unless it is localhost.
+	Passkeys bool `toml:"passkeys"`
 }
 
 // TURN configures short-lived credentials for the GM's coturn server.

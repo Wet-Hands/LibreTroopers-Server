@@ -1,5 +1,5 @@
 -- name: CreateSession :exec
-INSERT INTO sessions (token_hash, fingerprint, created_at, expires_at)
+INSERT INTO sessions (token_hash, player_id, created_at, expires_at)
 VALUES (?, ?, ?, ?);
 
 -- name: GetSession :one
@@ -12,8 +12,12 @@ WHERE token_hash = ?;
 
 -- name: DeletePlayerSessions :exec
 DELETE FROM sessions
-WHERE fingerprint = ?;
+WHERE player_id = ?;
 
 -- name: DeleteExpiredSessions :execrows
 DELETE FROM sessions
 WHERE expires_at <= sqlc.arg(now);
+
+-- name: DeleteOtherSessions :exec
+DELETE FROM sessions
+WHERE player_id = ? AND token_hash != sqlc.arg(keep);

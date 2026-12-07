@@ -10,13 +10,13 @@ import (
 )
 
 // profile builds a Profile response.
-func (s *Server) profile(r *http.Request, fingerprint string) (Profile, error) {
-	p, err := players.GetProfile(r.Context(), s.deps.Store, fingerprint)
+func (s *Server) profile(r *http.Request, id string) (Profile, error) {
+	p, err := players.GetProfile(r.Context(), s.deps.Store, id)
 	if err != nil {
 		return Profile{}, err
 	}
 	return Profile{
-		Fingerprint:       p.Fingerprint,
+		Id:                p.ID,
 		Name:              p.Name,
 		Role:              ProfileRole(p.Role),
 		TrustLevel:        int(p.TrustLevel),
@@ -33,7 +33,7 @@ func (s *Server) profile(r *http.Request, fingerprint string) (Profile, error) {
 }
 
 func (s *Server) writeSession(w http.ResponseWriter, r *http.Request, status int, sess auth.Session) {
-	prof, err := s.profile(r, sess.Fingerprint)
+	prof, err := s.profile(r, sess.PlayerID)
 	if err != nil {
 		s.fail(w, r, err)
 		return

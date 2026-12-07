@@ -1,6 +1,7 @@
 package api
 
 import (
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -128,14 +129,14 @@ func (s *Server) AdminOverview(w http.ResponseWriter, r *http.Request) {
 
 // adminMe describes the GM making the request.
 func (s *Server) adminMe(r *http.Request, p auth.Principal) (AdminPlayer, error) {
-	if p.Fingerprint == admin.ConsoleFingerprint {
-		return AdminPlayer{Fingerprint: p.Fingerprint, Name: "Server console", Role: AdminPlayerRoleGm, Status: AdminPlayerStatusActive, LoggedIn: true}, nil
+	if p.PlayerID == admin.ConsoleID {
+		return AdminPlayer{Id: p.PlayerID, Name: "Server console", Role: AdminPlayerRoleGm, Status: AdminPlayerStatusActive, LoggedIn: true, Keys: []AdminKey{}, Identities: []AdminIdentity{}}, nil
 	}
-	pl, err := s.deps.Admin.GetPlayer(r.Context(), p.Fingerprint)
+	pl, err := s.deps.Admin.GetPlayer(r.Context(), p.PlayerID)
 	if err != nil {
 		return AdminPlayer{}, err
 	}
-	return adminPlayer(pl), nil
+	return s.adminPlayer(r, pl)
 }
 
 // AdminListPlayers implements ServerInterface.
@@ -152,34 +153,39 @@ func (s *Server) AdminListPlayers(w http.ResponseWriter, r *http.Request, params
 		s.fail(w, r, err)
 		return
 	}
+	names, err := s.providerNames(r)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	out := AdminPlayerList{Players: make([]AdminPlayer, len(list))}
 	for i, pl := range list {
-		out.Players[i] = adminPlayer(pl)
+		out.Players[i] = adminPlayerWith(pl, names)
 	}
 	writeJSON(w, http.StatusOK, out)
 }
 
 // AdminApprovePlayer implements ServerInterface.
-func (s *Server) AdminApprovePlayer(w http.ResponseWriter, r *http.Request, fingerprint Fingerprint) {
+func (s *Server) AdminApprovePlayer(w http.ResponseWriter, r *http.Request, player PlayerID) {
 	p, ok := s.requireGM(w, r)
 	if !ok {
 		return
 	}
-	pl, err := s.deps.Admin.Approve(r.Context(), p.Fingerprint, fingerprint)
+	pl, err := s.deps.Admin.Approve(r.Context(), p.PlayerID, player)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, adminPlayer(pl))
+	s.writeAdminPlayer(w, r, pl)
 }
 
 // AdminRejectPlayer implements ServerInterface.
-func (s *Server) AdminRejectPlayer(w http.ResponseWriter, r *http.Request, fingerprint Fingerprint) {
+func (s *Server) AdminRejectPlayer(w http.ResponseWriter, r *http.Request, player PlayerID) {
 	p, ok := s.requireGM(w, r)
 	if !ok {
 		return
 	}
-	if err := s.deps.Admin.Reject(r.Context(), p.Fingerprint, fingerprint); err != nil {
+	if err := s.deps.Admin.Reject(r.Context(), p.PlayerID, player); err != nil {
 		s.fail(w, r, err)
 		return
 	}
@@ -187,7 +193,7 @@ func (s *Server) AdminRejectPlayer(w http.ResponseWriter, r *http.Request, finge
 }
 
 // AdminSetPlayerRole implements ServerInterface.
-func (s *Server) AdminSetPlayerRole(w http.ResponseWriter, r *http.Request, fingerprint Fingerprint) {
+func (s *Server) AdminSetPlayerRole(w http.ResponseWriter, r *http.Request, player PlayerID) {
 	p, ok := s.requireGM(w, r)
 	if !ok {
 		return
@@ -196,16 +202,16 @@ func (s *Server) AdminSetPlayerRole(w http.ResponseWriter, r *http.Request, fing
 	if !s.decode(w, r, &req) {
 		return
 	}
-	pl, err := s.deps.Admin.SetRole(r.Context(), p.Fingerprint, fingerprint, string(req.Role))
+	pl, err := s.deps.Admin.SetRole(r.Context(), p.PlayerID, player, string(req.Role))
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, adminPlayer(pl))
+	s.writeAdminPlayer(w, r, pl)
 }
 
 // AdminBanPlayer implements ServerInterface.
-func (s *Server) AdminBanPlayer(w http.ResponseWriter, r *http.Request, fingerprint Fingerprint) {
+func (s *Server) AdminBanPlayer(w http.ResponseWriter, r *http.Request, player PlayerID) {
 	p, ok := s.requireGM(w, r)
 	if !ok {
 		return
@@ -221,21 +227,21 @@ func (s *Server) AdminBanPlayer(w http.ResponseWriter, r *http.Request, fingerpr
 	if req.ExpiresAt != nil {
 		in.ExpiresAt = *req.ExpiresAt
 	}
-	pl, err := s.deps.Admin.Ban(r.Context(), p.Fingerprint, fingerprint, in)
+	pl, err := s.deps.Admin.Ban(r.Context(), p.PlayerID, player, in)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, adminPlayer(pl))
+	s.writeAdminPlayer(w, r, pl)
 }
 
 // AdminUnbanPlayer implements ServerInterface.
-func (s *Server) AdminUnbanPlayer(w http.ResponseWriter, r *http.Request, fingerprint Fingerprint) {
+func (s *Server) AdminUnbanPlayer(w http.ResponseWriter, r *http.Request, player PlayerID) {
 	p, ok := s.requireGM(w, r)
 	if !ok {
 		return
 	}
-	if err := s.deps.Admin.Unban(r.Context(), p.Fingerprint, fingerprint); err != nil {
+	if err := s.deps.Admin.Unban(r.Context(), p.PlayerID, player); err != nil {
 		s.fail(w, r, err)
 		return
 	}
@@ -280,7 +286,7 @@ func (s *Server) AdminCreateInvite(w http.ResponseWriter, r *http.Request) {
 	if req.ExpiresInHours != nil {
 		hours = *req.ExpiresInHours
 	}
-	inv, err := s.deps.Admin.CreateInvite(r.Context(), p.Fingerprint, uses, time.Duration(hours)*time.Hour)
+	inv, err := s.deps.Admin.CreateInvite(r.Context(), p.PlayerID, uses, time.Duration(hours)*time.Hour)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -299,7 +305,7 @@ func (s *Server) AdminDeleteInvite(w http.ResponseWriter, r *http.Request, code 
 	if !ok {
 		return
 	}
-	if err := s.deps.Admin.DeleteInvite(r.Context(), p.Fingerprint, code); err != nil {
+	if err := s.deps.Admin.DeleteInvite(r.Context(), p.PlayerID, code); err != nil {
 		s.fail(w, r, err)
 		return
 	}
@@ -320,7 +326,7 @@ func (s *Server) AdminResetGalaxy(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if _, _, err := s.deps.War.ResetRuleset(r.Context(), p.Fingerprint); err != nil {
+	if _, _, err := s.deps.War.ResetRuleset(r.Context(), p.PlayerID); err != nil {
 		s.fail(w, r, err)
 		return
 	}
@@ -437,12 +443,12 @@ func (s *Server) AdminDeleteBiome(w http.ResponseWriter, r *http.Request, id Rul
 }
 
 func (s *Server) editGalaxy(w http.ResponseWriter, r *http.Request, p auth.Principal, action string, details map[string]any, edit func(*ruleset.Doc) error) {
-	rs, res, err := s.deps.War.EditRuleset(r.Context(), p.Fingerprint, action, details, edit)
+	rs, res, err := s.deps.War.EditRuleset(r.Context(), p.PlayerID, action, details, edit)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	s.log.Info("ruleset edited", "action", action, "by", p.Fingerprint, "version", rs.Info.Version, "retired_planets", res.Retired)
+	s.log.Info("ruleset edited", "action", action, "by", p.PlayerID, "version", rs.Info.Version, "retired_planets", res.Retired)
 	s.writeGalaxy(w, r)
 }
 
@@ -567,7 +573,7 @@ func (s *Server) AdminSetPlanetState(w http.ResponseWriter, r *http.Request, id 
 		writeError(w, http.StatusBadRequest, "invalid_request", "liberation must be 0 to 100")
 		return
 	}
-	updated, err := s.deps.War.SetPlanet(r.Context(), p.Fingerprint, id, war.PlanetChange{Owner: req.Owner, Liberation: req.Liberation})
+	updated, err := s.deps.War.SetPlanet(r.Context(), p.PlayerID, id, war.PlanetChange{Owner: req.Owner, Liberation: req.Liberation})
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -592,7 +598,7 @@ func (s *Server) AdminSetWarPaused(w http.ResponseWriter, r *http.Request) {
 	if !s.decode(w, r, &req) {
 		return
 	}
-	if err := s.deps.War.SetPaused(r.Context(), p.Fingerprint, req.Paused); err != nil {
+	if err := s.deps.War.SetPaused(r.Context(), p.PlayerID, req.Paused); err != nil {
 		s.fail(w, r, err)
 		return
 	}
@@ -628,7 +634,7 @@ func (s *Server) AdminSetSetting(w http.ResponseWriter, r *http.Request, key Set
 		writeError(w, http.StatusBadRequest, "invalid_request", "value is required")
 		return
 	}
-	if err := s.deps.Settings.Set(r.Context(), p.Fingerprint, key, []byte(req.Value)); err != nil {
+	if err := s.deps.Settings.Set(r.Context(), p.PlayerID, key, []byte(req.Value)); err != nil {
 		s.fail(w, r, err)
 		return
 	}
@@ -641,7 +647,7 @@ func (s *Server) AdminResetSetting(w http.ResponseWriter, r *http.Request, key S
 	if !ok {
 		return
 	}
-	if err := s.deps.Settings.Reset(r.Context(), p.Fingerprint, key); err != nil {
+	if err := s.deps.Settings.Reset(r.Context(), p.PlayerID, key); err != nil {
 		s.fail(w, r, err)
 		return
 	}
@@ -747,14 +753,45 @@ func (s *Server) playerNames(r *http.Request) (map[string]string, error) {
 	}
 	names := make(map[string]string, len(list))
 	for _, p := range list {
-		names[p.Fingerprint] = p.Name
+		names[p.ID] = p.Name
 	}
 	return names, nil
 }
 
-func adminPlayer(p admin.Player) AdminPlayer {
+func (s *Server) writeAdminPlayer(w http.ResponseWriter, r *http.Request, pl admin.Player) {
+	out, err := s.adminPlayer(r, pl)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// adminPlayer converts a player for the admin API.
+func (s *Server) adminPlayer(r *http.Request, p admin.Player) (AdminPlayer, error) {
+	names, err := s.providerNames(r)
+	if err != nil {
+		return AdminPlayer{}, err
+	}
+	return adminPlayerWith(p, names), nil
+}
+
+// providerNames maps sign-in provider IDs to their names.
+func (s *Server) providerNames(r *http.Request) (map[string]string, error) {
+	provs, err := s.deps.Auth.ListProviders(r.Context())
+	if err != nil {
+		return nil, err
+	}
+	names := make(map[string]string, len(provs))
+	for _, p := range provs {
+		names[p.ID] = p.Name
+	}
+	return names, nil
+}
+
+func adminPlayerWith(p admin.Player, providerNames map[string]string) AdminPlayer {
 	out := AdminPlayer{
-		Fingerprint:       p.Fingerprint,
+		Id:                p.ID,
 		Name:              p.Name,
 		Role:              AdminPlayerRole(p.Role),
 		Status:            AdminPlayerStatus(p.Status),
@@ -762,6 +799,15 @@ func adminPlayer(p admin.Player) AdminPlayer {
 		MissionsCompleted: p.MissionsCompleted,
 		CreatedAt:         p.CreatedAt.UTC(),
 		LoggedIn:          p.LoggedIn(),
+		Keys:              make([]AdminKey, len(p.Credentials.Keys)),
+		Identities:        make([]AdminIdentity, len(p.Credentials.Identities)),
+		Passkeys:          len(p.Credentials.Passkeys),
+	}
+	for i, k := range p.Credentials.Keys {
+		out.Keys[i] = AdminKey{Fingerprint: k.Fingerprint, Claimed: k.PublicKey != nil, AddedAt: k.AddedAt.UTC(), LastUsedAt: nullTime(k.LastUsedAt)}
+	}
+	for i, id := range p.Credentials.Identities {
+		out.Identities[i] = AdminIdentity{Provider: id.Provider, ProviderName: providerName(providerNames, id.Provider), Display: id.Display}
 	}
 	if p.Ban != nil {
 		out.Ban = &Ban{Category: BanCategory(p.Ban.Category), Reason: p.Ban.Reason, CreatedAt: p.Ban.CreatedAt.UTC()}
@@ -771,6 +817,21 @@ func adminPlayer(p admin.Player) AdminPlayer {
 		}
 	}
 	return out
+}
+
+func providerName(names map[string]string, id string) string {
+	if n, ok := names[id]; ok {
+		return n
+	}
+	return id
+}
+
+func nullTime(t sql.NullTime) *time.Time {
+	if !t.Valid {
+		return nil
+	}
+	u := t.Time.UTC()
+	return &u
 }
 
 func optional(s string) *string {

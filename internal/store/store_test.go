@@ -4,9 +4,13 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"io/fs"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/pressly/goose/v3"
 
 	"github.com/wet-hands/libretroopers-server/internal/config"
 	"github.com/wet-hands/libretroopers-server/internal/store/db"
@@ -64,7 +68,12 @@ func TestMigrateRefusesNewerDatabase(t *testing.T) {
 	}
 }
 
-func TestUpsertGMAndAudit(t *testing.T) {
+// addGM creates a GM account with the ID.
+func addGM(ctx context.Context, q *db.Queries, id string) error {
+	return q.CreatePlayer(ctx, db.CreatePlayerParams{ID: id, Name: "GM " + id, Role: "gm", Status: "active", TrustLevel: 1, CreatedAt: time.Now().UTC()})
+}
+
+func TestCreatePlayerAndAudit(t *testing.T) {
 	ctx := context.Background()
 	s, _ := openTest(t)
 	if _, err := s.Migrate(ctx); err != nil {
@@ -72,16 +81,12 @@ func TestUpsertGMAndAudit(t *testing.T) {
 	}
 
 	err := s.InTx(ctx, func(q *db.Queries) error {
-		if err := q.UpsertGM(ctx, "fp_abc"); err != nil {
+		if err := addGM(ctx, q, "fp_abc"); err != nil {
 			return err
 		}
-		return q.InsertAudit(ctx, db.InsertAuditParams{Actor: "cli", Action: "gm.add", Details: `{"fingerprint":"fp_abc"}`})
+		return q.InsertAudit(ctx, db.InsertAuditParams{Actor: "cli", Action: "gm.add", Details: `{"player":"fp_abc"}`})
 	})
 	if err != nil {
-		t.Fatal(err)
-	}
-	// Running it again must not fail on the existing row.
-	if err := s.UpsertGM(ctx, "fp_abc"); err != nil {
 		t.Fatal(err)
 	}
 
@@ -101,6 +106,57 @@ func TestUpsertGMAndAudit(t *testing.T) {
 	}
 }
 
+// TestAccountsMigration checks that accounts from before accounts had
+// IDs of their own keep their key and can be deleted.
+func TestAccountsMigration(t *testing.T) {
+	ctx := context.Background()
+	s, _ := openTest(t)
+	sub, err := fs.Sub(migrations, "migrations")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := goose.NewProvider(s.dialect, s.DB, sub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.UpTo(ctx, 3); err != nil {
+		t.Fatal(err)
+	}
+	for _, stmt := range []string{
+		`INSERT INTO players (fingerprint, public_key, name, role, status) VALUES ('fp_old', x'0102', 'Old', 'player', 'active')`,
+		`INSERT INTO player_progress (fingerprint) VALUES ('fp_old')`,
+		`INSERT INTO players (fingerprint, name, role, status) VALUES ('console', 'Server console', 'gm', 'active')`,
+		`INSERT INTO bans (fingerprint, category, reason, source) VALUES ('fp_old', 'other', '', 'local')`,
+	} {
+		if _, err := s.DB.ExecContext(ctx, stmt); err != nil {
+			t.Fatalf("%s: %v", stmt, err)
+		}
+	}
+	if _, err := s.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	keys, err := s.ListPlayerKeys(ctx, "fp_old")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(keys) != 1 || keys[0].Fingerprint != "fp_old" || string(keys[0].PublicKey) != "\x01\x02" {
+		t.Fatalf("keys = %+v", keys)
+	}
+	if keys, _ := s.ListPlayerKeys(ctx, "console"); len(keys) != 0 {
+		t.Errorf("console got keys %+v", keys)
+	}
+	if _, err := s.ActiveBan(ctx, db.ActiveBanParams{Subjects: []string{"fp_old"}, Now: sql.NullTime{Time: time.Now(), Valid: true}}); err != nil {
+		t.Errorf("ban lost: %v", err)
+	}
+	if n, err := s.DeletePlayer(ctx, "fp_old"); err != nil || n != 1 {
+		t.Fatalf("delete: %d, %v", n, err)
+	}
+	if keys, _ := s.ListPlayerKeys(ctx, "fp_old"); len(keys) != 0 {
+		t.Errorf("keys survived the account: %+v", keys)
+	}
+}
+
 func TestInTxRollsBack(t *testing.T) {
 	ctx := context.Background()
 	s, _ := openTest(t)
@@ -109,7 +165,7 @@ func TestInTxRollsBack(t *testing.T) {
 	}
 	boom := errors.New("boom")
 	err := s.InTx(ctx, func(q *db.Queries) error {
-		if err := q.UpsertGM(ctx, "fp_rolled_back"); err != nil {
+		if err := addGM(ctx, q, "fp_rolled_back"); err != nil {
 			return err
 		}
 		return boom
@@ -128,7 +184,7 @@ func TestBackup(t *testing.T) {
 	if _, err := s.Migrate(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.UpsertGM(ctx, "fp_backup"); err != nil {
+	if err := addGM(ctx, s.Queries, "fp_backup"); err != nil {
 		t.Fatal(err)
 	}
 

@@ -22,14 +22,14 @@ func (ts *testServer) consoleToken(t *testing.T) string {
 	if err := admin.New(ts.store).EnsureConsole(ctx); err != nil {
 		t.Fatal(err)
 	}
-	sess, err := ts.auth.IssueGMSession(ctx, admin.ConsoleFingerprint, time.Hour)
+	sess, err := ts.auth.IssueGMSession(ctx, admin.ConsoleID, time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return sess.Token
 }
 
-// register registers p and returns the fingerprint, and the session
+// register registers p and returns the account ID, and the session
 // token when the galaxy let them straight in.
 func (ts *testServer) register(t *testing.T, p player, name, invite string) (string, string) {
 	t.Helper()
@@ -39,16 +39,17 @@ func (ts *testServer) register(t *testing.T, p player, name, invite string) (str
 		req.InviteCode = &invite
 	}
 	var out struct {
-		Token       string `json:"token"`
-		Fingerprint string `json:"fingerprint"`
-		Error       string `json:"error"`
+		Token    string `json:"token"`
+		Player   Profile
+		PlayerID string `json:"player_id"`
+		Error    string `json:"error"`
 	}
 	resp := ts.call(t, "POST", "/api/v1/auth/register", "", req, &out)
 	switch resp.StatusCode {
 	case http.StatusOK:
-		return p.fingerprint(t), out.Token
+		return out.Player.Id, out.Token
 	case http.StatusAccepted:
-		return out.Fingerprint, ""
+		return out.PlayerID, ""
 	}
 	t.Fatalf("register %s: %d %s", name, resp.StatusCode, out.Error)
 	return "", ""
@@ -92,7 +93,7 @@ func TestAdminOverview(t *testing.T) {
 		t.Fatalf("overview: %d", resp.StatusCode)
 	}
 	if o.GalaxyName != "Test Galaxy" || o.Registration != "approval" || o.Players.Pending != 1 || o.Players.Gms != 0 ||
-		o.Me.Fingerprint != admin.ConsoleFingerprint || o.War.Planets != 10 || o.Ruleset.Version != "0.1.0" || o.Ruleset.Edited ||
+		o.Me.Id != admin.ConsoleID || o.War.Planets != 10 || o.Ruleset.Version != "0.1.0" || o.Ruleset.Edited ||
 		!o.Ruleset.Editable || len(o.Warnings) != 1 || o.OverriddenSettings == nil {
 		t.Errorf("overview = %+v", o)
 	}
@@ -112,7 +113,7 @@ func TestAdminPlayers(t *testing.T) {
 		t.Fatalf("pending: %d %+v", resp.StatusCode, list)
 	}
 	for _, p := range list.Players {
-		if p.Fingerprint == admin.ConsoleFingerprint {
+		if p.Id == admin.ConsoleID {
 			t.Error("the console account is listed")
 		}
 	}
@@ -167,11 +168,15 @@ func TestAdminPlayers(t *testing.T) {
 
 	// A GM by fingerprint, before their first login.
 	newFP := strings.Repeat("ab", 32)
-	if resp := ts.call(t, "PUT", "/api/v1/admin/players/"+newFP+"/role", aliceToken, RoleRequest{Role: "gm"}, &ap); resp.StatusCode != http.StatusOK || ap.LoggedIn || ap.Role != "gm" {
+	if resp := ts.call(t, "POST", "/api/v1/admin/gms", aliceToken, KeyRequest{Fingerprint: newFP}, &ap); resp.StatusCode != http.StatusOK || ap.LoggedIn || ap.Role != "gm" ||
+		len(ap.Keys) != 1 || ap.Keys[0].Fingerprint != newFP || ap.Keys[0].Claimed {
 		t.Errorf("GM by fingerprint: %d %+v", resp.StatusCode, ap)
 	}
-	if resp := ts.call(t, "PUT", "/api/v1/admin/players/not-a-fingerprint/role", aliceToken, RoleRequest{Role: "gm"}, &e); resp.StatusCode != http.StatusBadRequest {
+	if resp := ts.call(t, "POST", "/api/v1/admin/gms", aliceToken, KeyRequest{Fingerprint: "not-a-fingerprint"}, &e); resp.StatusCode != http.StatusBadRequest {
 		t.Errorf("GM by bad fingerprint: %d %+v", resp.StatusCode, e)
+	}
+	if resp := ts.call(t, "PUT", "/api/v1/admin/players/"+newFP+"/role", aliceToken, RoleRequest{Role: "gm"}, &e); resp.StatusCode != http.StatusNotFound {
+		t.Errorf("role for an unknown account: %d %+v", resp.StatusCode, e)
 	}
 
 	// Ban Carol: her session ends and she can't log in.

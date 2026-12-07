@@ -31,6 +31,7 @@ const (
 	KindInt    = "integer"
 	KindNumber = "number"
 	KindEnum   = "enum"
+	KindBool   = "boolean"
 )
 
 // Def describes one setting a GM can change.
@@ -58,8 +59,8 @@ var Defs = []Def{
 	},
 	{
 		Key: "galaxy.registration", Label: "Registration", Kind: KindEnum,
-		Options: []string{config.RegistrationOpen, config.RegistrationInvite, config.RegistrationApproval},
-		Help:    "open: anyone can join. invite: new players need a code. approval: a GM approves each new player.",
+		Options: []string{config.RegistrationOpen, config.RegistrationInvite, config.RegistrationApproval, config.RegistrationOIDC},
+		Help:    "open: anyone can join. invite: new players need a code. approval: a GM approves each new player. oidc: new players sign up with a sign-in provider.",
 		get:     func(c *config.Config) any { return c.Galaxy.Registration },
 		set:     func(c *config.Config, v any) { c.Galaxy.Registration = v.(string) },
 	},
@@ -68,6 +69,12 @@ var Defs = []Def{
 		Help: "Limits how many accounts one IP address can create in an hour. 0 closes registration.",
 		get:  func(c *config.Config) any { return c.Auth.RegistrationsPerHour },
 		set:  func(c *config.Config, v any) { c.Auth.RegistrationsPerHour = v.(int) },
+	},
+	{
+		Key: "auth.passkeys", Label: "Passkeys", Kind: KindBool,
+		Help: "Players can sign in with passkeys on the galaxy's website. Needs a domain name in the public URL, and https.",
+		get:  func(c *config.Config) any { return c.Auth.Passkeys },
+		set:  func(c *config.Config, v any) { c.Auth.Passkeys = v.(bool) },
 	},
 	{
 		Key: "auth.session_hours", Label: "Login lasts (hours)", Kind: KindInt, Min: 1, Max: 24 * 90,
@@ -330,6 +337,12 @@ func (d Def) parse(raw json.RawMessage) (any, error) {
 			return nil, fmt.Errorf("want %g to %g characters", d.Min, d.Max)
 		}
 		return v, nil
+	case KindBool:
+		var b bool
+		if err := json.Unmarshal(raw, &b); err != nil {
+			return nil, errors.New("want true or false")
+		}
+		return b, nil
 	case KindInt:
 		var f float64
 		if err := json.Unmarshal(raw, &f); err != nil || f != math.Trunc(f) {

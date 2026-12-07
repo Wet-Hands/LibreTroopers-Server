@@ -260,7 +260,7 @@ func TestLauncherFlow(t *testing.T) {
 	}
 
 	var me Profile
-	if resp := ts.call(t, "GET", "/api/v1/me", login.Token, nil, &me); resp.StatusCode != http.StatusOK || me.Fingerprint != sess.Player.Fingerprint || me.Progress.Level != 1 {
+	if resp := ts.call(t, "GET", "/api/v1/me", login.Token, nil, &me); resp.StatusCode != http.StatusOK || me.Id != sess.Player.Id || me.Progress.Level != 1 {
 		t.Fatalf("me: %d %+v", resp.StatusCode, me)
 	}
 
@@ -279,7 +279,7 @@ func TestApprovalFlow(t *testing.T) {
 	s := p.signed(t, ts)
 	var pending PendingApproval
 	resp := ts.call(t, "POST", "/api/v1/auth/register", "", RegisterRequest{Nonce: s.Nonce, Timestamp: s.Timestamp, Signature: s.Signature, Name: "Vale"}, &pending)
-	if resp.StatusCode != http.StatusAccepted || pending.Status != "pending_approval" || len(pending.Fingerprint) != 64 {
+	if resp.StatusCode != http.StatusAccepted || pending.Status != "pending_approval" || len(pending.PlayerId) != 32 {
 		t.Fatalf("register: %d %+v", resp.StatusCode, pending)
 	}
 	var e Error

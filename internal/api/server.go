@@ -89,6 +89,15 @@ func NewHandler(deps Deps) http.Handler {
 func (s *Server) GetManifest(w http.ResponseWriter, r *http.Request) {
 	cfg := s.cfg()
 	rs := s.deps.War.Ruleset()
+	provs, err := s.deps.Auth.EnabledProviders(r.Context())
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	refs := make([]ProviderRef, len(provs))
+	for i, p := range provs {
+		refs[i] = ProviderRef{Id: p.ID, Name: p.Name}
+	}
 	writeJSON(w, http.StatusOK, Manifest{
 		Name:          cfg.Galaxy.Name,
 		PublicUrl:     cfg.Galaxy.PublicURL,
@@ -109,6 +118,9 @@ func (s *Server) GetManifest(w http.ResponseWriter, r *http.Request) {
 			KeyTypes:     []AuthInfoKeyTypes{AuthInfoKeyTypes(auth.KeyRSA), AuthInfoKeyTypes(auth.KeyEd25519)},
 			MinRsaBits:   auth.MinRSABits,
 			LoginMessage: auth.LoginMessageHeader,
+			Passkeys:     cfg.Auth.Passkeys && auth.PasskeySetupFor(cfg).Problem == "",
+			Providers:    refs,
+			BrowserLogin: "/login",
 		},
 	})
 }
@@ -187,7 +199,7 @@ func (s *Server) Register(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if pending {
-		writeJSON(w, http.StatusAccepted, PendingApproval{Status: "pending_approval", Fingerprint: sess.Fingerprint})
+		writeJSON(w, http.StatusAccepted, PendingApproval{Status: "pending_approval", PlayerId: sess.PlayerID})
 		return
 	}
 	s.writeSession(w, r, http.StatusOK, sess)
@@ -214,7 +226,7 @@ func (s *Server) GetMe(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	prof, err := s.profile(r, p.Fingerprint)
+	prof, err := s.profile(r, p.PlayerID)
 	if err != nil {
 		s.fail(w, r, err)
 		return

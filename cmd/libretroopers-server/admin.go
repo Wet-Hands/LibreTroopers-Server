@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"flag"
 	"fmt"
@@ -16,6 +17,7 @@ import (
 	"github.com/wet-hands/libretroopers-server/internal/auth"
 	"github.com/wet-hands/libretroopers-server/internal/players"
 	"github.com/wet-hands/libretroopers-server/internal/settings"
+	"github.com/wet-hands/libretroopers-server/internal/store"
 	"github.com/wet-hands/libretroopers-server/internal/war"
 )
 
@@ -25,7 +27,7 @@ const cliActor = "cli"
 func cmdAdminLink(args []string) error {
 	c := newCommon("admin link")
 	hours := c.fset.Float64("hours", 1, "how long the link's session lasts")
-	as := c.fset.String("fingerprint", "", "log in as this GM instead of the server console account")
+	as := c.fset.String("player", "", "log in as this GM (account ID or key fingerprint) instead of the server console account")
 	if err := c.parse(args); err != nil {
 		return err
 	}
@@ -46,16 +48,17 @@ func cmdAdminLink(args []string) error {
 	}
 	cfg := settingsSvc.Config()
 
-	fingerprint := *as
-	if fingerprint == "" {
-		fingerprint = admin.ConsoleFingerprint
-		if err := admin.New(st).EnsureConsole(ctx); err != nil {
+	id := admin.ConsoleID
+	if *as != "" {
+		if id, err = resolvePlayer(ctx, st, *as); err != nil {
 			return err
 		}
+	} else if err := admin.New(st).EnsureConsole(ctx); err != nil {
+		return err
 	}
 	// The server key isn't needed to issue a session.
 	authSvc := auth.New(st, settingsSvc.Config, "")
-	sess, err := authSvc.IssueGMSession(ctx, fingerprint, time.Duration(*hours*float64(time.Hour)))
+	sess, err := authSvc.IssueGMSession(ctx, id, time.Duration(*hours*float64(time.Hour)))
 	if err != nil {
 		return err
 	}
@@ -86,11 +89,54 @@ func cmdGMAdd(args []string) error {
 	}
 	defer func() { _ = st.Close() }()
 
-	if _, err := admin.New(st).SetRole(ctx, cliActor, fingerprint, players.RoleGM); err != nil {
+	p, err := admin.New(st).AddGM(ctx, cliActor, fingerprint)
+	if err != nil {
 		return err
 	}
-	fmt.Printf("%s is now a GM\n", fingerprint)
+	fmt.Printf("account %s is now a GM\n", p.ID)
 	return nil
+}
+
+// resolvePlayer finds an account by its ID or one of its keys'
+// fingerprints.
+func resolvePlayer(ctx context.Context, st *store.Store, ref string) (string, error) {
+	ref = strings.TrimSpace(ref)
+	if _, err := st.GetPlayer(ctx, ref); err == nil {
+		return ref, nil
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		return "", err
+	}
+	k, err := st.GetKey(ctx, strings.ToLower(ref))
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", fmt.Errorf("no account with ID or key fingerprint %s", ref)
+	}
+	if err != nil {
+		return "", err
+	}
+	return k.PlayerID, nil
+}
+
+// signInSummary describes an account's ways to log in, for the player
+// list.
+func signInSummary(p admin.Player) string {
+	var parts []string
+	plural := func(n int, one string) {
+		switch {
+		case n == 1:
+			parts = append(parts, "1 "+one)
+		case n > 1:
+			parts = append(parts, fmt.Sprintf("%d %ss", n, one))
+		}
+	}
+	plural(len(p.Credentials.Keys), "key")
+	plural(len(p.Credentials.Passkeys), "passkey")
+	for _, i := range p.Credentials.Identities {
+		parts = append(parts, i.Provider)
+	}
+	if len(parts) == 0 {
+		return "-"
+	}
+	return strings.Join(parts, ", ")
 }
 
 func cmdPlayerList(args []string) error {
@@ -115,7 +161,7 @@ func cmdPlayerList(args []string) error {
 		return err
 	}
 	tw := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
-	_, _ = fmt.Fprintln(tw, "FINGERPRINT\tNAME\tROLE\tSTATUS\tTRUST\tCREATED")
+	_, _ = fmt.Fprintln(tw, "ID\tNAME\tROLE\tSTATUS\tTRUST\tSIGN-IN\tCREATED")
 	for _, p := range list {
 		name := p.Name
 		if !p.LoggedIn() {
@@ -125,7 +171,7 @@ func cmdPlayerList(args []string) error {
 		if p.Ban != nil {
 			status += ", banned"
 		}
-		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%d\t%s\n", p.Fingerprint, name, p.Role, status, p.TrustLevel, p.CreatedAt.UTC().Format(time.DateTime))
+		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%d\t%s\t%s\n", p.ID, name, p.Role, status, p.TrustLevel, signInSummary(p), p.CreatedAt.UTC().Format(time.DateTime))
 	}
 	return tw.Flush()
 }
@@ -136,9 +182,8 @@ func cmdPlayerApprove(args []string) error {
 		return err
 	}
 	if c.fset.NArg() != 1 {
-		return errors.New("usage: libretroopers-server player approve [-config file] <fingerprint>")
+		return errors.New("usage: libretroopers-server player approve [-config file] <id or fingerprint>")
 	}
-	fingerprint := c.fset.Arg(0)
 
 	ctx := context.Background()
 	st, err := c.openStore(ctx)
@@ -147,11 +192,96 @@ func cmdPlayerApprove(args []string) error {
 	}
 	defer func() { _ = st.Close() }()
 
-	if _, err := admin.New(st).Approve(ctx, cliActor, fingerprint); err != nil {
+	id, err := resolvePlayer(ctx, st, c.fset.Arg(0))
+	if err != nil {
 		return err
 	}
-	fmt.Printf("%s approved\n", fingerprint)
+	p, err := admin.New(st).Approve(ctx, cliActor, id)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("%s (%s) approved\n", p.Name, p.ID)
 	return nil
+}
+
+func cmdPlayerDelete(args []string) error {
+	c := newCommon("player delete")
+	yes := c.fset.Bool("yes", false, "don't ask for confirmation")
+	if err := c.parse(args); err != nil {
+		return err
+	}
+	if c.fset.NArg() != 1 {
+		return errors.New("usage: libretroopers-server player delete [-config file] [-yes] <id or fingerprint>")
+	}
+
+	ctx := context.Background()
+	st, err := c.openStore(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = st.Close() }()
+
+	id, err := resolvePlayer(ctx, st, c.fset.Arg(0))
+	if err != nil {
+		return err
+	}
+	svc := admin.New(st)
+	p, err := svc.GetPlayer(ctx, id)
+	if err != nil {
+		return err
+	}
+	if !*yes && !confirm(fmt.Sprintf("Delete %s's account (%s) and all their progress?", displayOr(p.Name, "(no name)"), p.ID)) {
+		return errors.New("not deleted")
+	}
+	if err := svc.DeleteAccount(ctx, cliActor, id); err != nil {
+		return err
+	}
+	fmt.Printf("deleted %s\n", p.ID)
+	return nil
+}
+
+func cmdPlayerReplaceKey(args []string) error {
+	c := newCommon("player replace-key")
+	if err := c.parse(args); err != nil {
+		return err
+	}
+	if c.fset.NArg() != 2 {
+		return errors.New("usage: libretroopers-server player replace-key [-config file] <id or old fingerprint> <new fingerprint>")
+	}
+
+	ctx := context.Background()
+	st, err := c.openStore(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = st.Close() }()
+
+	id, err := resolvePlayer(ctx, st, c.fset.Arg(0))
+	if err != nil {
+		return err
+	}
+	p, err := admin.New(st).ReplaceKey(ctx, cliActor, id, c.fset.Arg(1))
+	if err != nil {
+		return err
+	}
+	fmt.Printf("%s's account now logs in with key %s\n", displayOr(p.Name, p.ID), strings.ToLower(strings.TrimSpace(c.fset.Arg(1))))
+	return nil
+}
+
+func displayOr(s, fallback string) string {
+	if s == "" {
+		return fallback
+	}
+	return s
+}
+
+// confirm asks a yes/no question on the terminal.
+func confirm(question string) bool {
+	fmt.Fprintf(os.Stderr, "%s [y/N] ", question)
+	var answer string
+	_, _ = fmt.Fscanln(os.Stdin, &answer)
+	answer = strings.ToLower(strings.TrimSpace(answer))
+	return answer == "y" || answer == "yes"
 }
 
 func cmdInviteCreate(args []string) error {

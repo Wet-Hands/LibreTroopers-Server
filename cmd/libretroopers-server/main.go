@@ -34,12 +34,17 @@ Running the galaxy:
                                   (default: the configured ruleset)
 
 GM tools (the admin panel at <public_url>/admin does all this and more):
-  admin link [-hours n] [-fingerprint fp]
+  admin link [-hours n] [-player id]
                                   Print a link that logs you in to the
                                   admin panel (default: as the server console, 1 hour)
-  gm add <fingerprint>            Make a player a GM
+  gm add <fingerprint>            Make a key's owner a GM, or make a GM
+                                  account for the key
   player list [-pending]          List players
-  player approve <fingerprint>    Approve a pending player (registration = "approval")
+  player approve <player>         Approve a pending player (registration = "approval")
+  player replace-key <player> <fingerprint>
+                                  Give a player who lost their key a new one
+  player delete [-yes] <player>   Delete an account
+                                  (<player> is an account ID or a key fingerprint)
   invite create [-uses n] [-expires d]
                                   Create an invite code (registration = "invite")
   planet set <id> [-owner f] [-liberation n]
@@ -63,17 +68,19 @@ type command func(args []string) error
 
 func run(args []string) error {
 	commands := map[string]command{
-		"serve":          cmdServe,
-		"migrate":        cmdMigrate,
-		"backup":         cmdBackup,
-		"healthcheck":    cmdHealthcheck,
-		"ruleset check":  cmdRulesetCheck,
-		"admin link":     cmdAdminLink,
-		"gm add":         cmdGMAdd,
-		"player list":    cmdPlayerList,
-		"player approve": cmdPlayerApprove,
-		"invite create":  cmdInviteCreate,
-		"planet set":     cmdPlanetSet,
+		"serve":              cmdServe,
+		"migrate":            cmdMigrate,
+		"backup":             cmdBackup,
+		"healthcheck":        cmdHealthcheck,
+		"ruleset check":      cmdRulesetCheck,
+		"admin link":         cmdAdminLink,
+		"gm add":             cmdGMAdd,
+		"player list":        cmdPlayerList,
+		"player approve":     cmdPlayerApprove,
+		"player delete":      cmdPlayerDelete,
+		"player replace-key": cmdPlayerReplaceKey,
+		"invite create":      cmdInviteCreate,
+		"planet set":         cmdPlanetSet,
 	}
 	if len(args) == 0 {
 		fmt.Fprint(os.Stderr, usage)

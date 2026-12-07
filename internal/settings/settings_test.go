@@ -83,7 +83,8 @@ func TestSetRejectsBadValues(t *testing.T) {
 		t.Fatal(err)
 	}
 	cases := map[string]string{
-		"galaxy.registration":         `"oidc"`,
+		"galaxy.registration":         `"closed"`,
+		"auth.passkeys":               `"yes"`,
 		"galaxy.name":                 `""`,
 		"auth.session_hours":          `0`,
 		"war.tick_minutes":            `1.5`,

@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/wet-hands/libretroopers-server/internal/admin"
 	"github.com/wet-hands/libretroopers-server/internal/config"
 	"github.com/wet-hands/libretroopers-server/internal/players"
 	"github.com/wet-hands/libretroopers-server/internal/store"
@@ -145,7 +146,7 @@ func TestOpenRegistrationAndLogin(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			prof, err := players.GetProfile(ctx, f.st, p.Fingerprint)
+			prof, err := players.GetProfile(ctx, f.st, p.PlayerID)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -160,7 +161,7 @@ func TestOpenRegistrationAndLogin(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if login.Fingerprint != p.Fingerprint || login.Token == sess.Token {
+			if login.PlayerID != p.PlayerID || login.Token == sess.Token {
 				t.Errorf("login = %+v", login)
 			}
 
@@ -287,15 +288,14 @@ func TestApprovalRegistration(t *testing.T) {
 	f := newFixture(t, config.RegistrationApproval)
 	k := newRSAKey(t)
 
-	_, pending, err := f.register(k, "Vale", "")
-	if err != nil || !pending {
-		t.Fatalf("pending=%v err=%v", pending, err)
+	sess, pending, err := f.register(k, "Vale", "")
+	if err != nil || !pending || sess.PlayerID == "" || sess.Token != "" {
+		t.Fatalf("session=%+v pending=%v err=%v", sess, pending, err)
 	}
 	_, err = f.svc.Login(ctx, f.signed(k))
 	wantCode(t, err, "pending_approval")
 
-	key, _ := ParsePublicKey(k.pem)
-	if _, err := f.st.SetPlayerStatus(ctx, db.SetPlayerStatusParams{Status: players.StatusActive, Fingerprint: key.Fingerprint()}); err != nil {
+	if _, err := f.st.SetPlayerStatus(ctx, db.SetPlayerStatusParams{Status: players.StatusActive, ID: sess.PlayerID}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.svc.Login(ctx, f.signed(k)); err != nil {
@@ -303,10 +303,10 @@ func TestApprovalRegistration(t *testing.T) {
 	}
 }
 
-func TestOIDCNotImplemented(t *testing.T) {
+func TestOIDCModeNeedsProvider(t *testing.T) {
 	f := newFixture(t, config.RegistrationOIDC)
 	_, _, err := f.register(newRSAKey(t), "Vale", "")
-	wantCode(t, err, "not_implemented")
+	wantCode(t, err, "provider_required")
 }
 
 func TestRegistrationRateLimit(t *testing.T) {
@@ -336,7 +336,7 @@ func TestBans(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := f.st.CreateBan(ctx, db.CreateBanParams{Fingerprint: sess.Fingerprint, Source: "local", Category: "cheating", CreatedAt: f.now}); err != nil {
+	if err := f.st.CreateBan(ctx, db.CreateBanParams{Subject: sess.PlayerID, Source: "local", Category: "cheating", CreatedAt: f.now}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -351,7 +351,7 @@ func TestBans(t *testing.T) {
 	// A ban from a subscribed list only blocks if the subscription says so.
 	other := newEd25519Key(t)
 	otherKey, _ := ParsePublicKey(other.pem)
-	if err := f.st.CreateBan(ctx, db.CreateBanParams{Fingerprint: otherKey.Fingerprint(), Source: "https://other.example/api/v1/banlist.json", Category: "griefing", CreatedAt: f.now}); err != nil {
+	if err := f.st.CreateBan(ctx, db.CreateBanParams{Subject: otherKey.Fingerprint(), Source: "https://other.example/api/v1/banlist.json", Category: "griefing", CreatedAt: f.now}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.st.DB.ExecContext(ctx, `INSERT INTO ban_list_subscriptions (list_url, list_key, policy) VALUES ('https://other.example/api/v1/banlist.json', 'k', 'flag')`); err != nil {
@@ -377,11 +377,12 @@ func TestGMAddedByFingerprintClaimsOnFirstLogin(t *testing.T) {
 	f := newFixture(t, config.RegistrationInvite)
 	k := newEd25519Key(t)
 	key, _ := ParsePublicKey(k.pem)
-	if err := f.st.UpsertGM(ctx, key.Fingerprint()); err != nil {
+	gm, err := admin.New(f.st).AddGM(ctx, "cli", key.Fingerprint())
+	if err != nil {
 		t.Fatal(err)
 	}
 
-	// No invite needed: the GM's row already exists.
+	// No invite needed: the key already belongs to an account.
 	sess, _, err := f.register(k, "Overseer", "")
 	if err != nil {
 		t.Fatal(err)
@@ -390,10 +391,10 @@ func TestGMAddedByFingerprintClaimsOnFirstLogin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !p.IsGM() {
-		t.Errorf("principal = %+v", p)
+	if !p.IsGM() || p.PlayerID != gm.ID {
+		t.Errorf("principal = %+v, want GM %s", p, gm.ID)
 	}
-	prof, err := players.GetProfile(ctx, f.st, p.Fingerprint)
+	prof, err := players.GetProfile(ctx, f.st, p.PlayerID)
 	if err != nil {
 		t.Fatal(err)
 	}

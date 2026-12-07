@@ -27,6 +27,28 @@ info:
        challenge and `POST /api/v1/auth/register` instead.
     5. Send the returned token as `Authorization: Bearer <token>`.
 
+    ## Signing in through the browser (launcher)
+
+    Players can also sign in with a passkey or a sign-in provider the GM
+    set up (`auth.passkeys` and `auth.providers` in the manifest). These
+    happen in the browser, on the galaxy's `/login` page:
+
+    1. Make a random `code_verifier` (43 to 128 characters of
+       `A-Z a-z 0-9 - . _ ~`) and its `code_challenge`, the unpadded
+       base64url SHA-256 of the verifier.
+    2. Listen on a loopback port and open
+       `<public_url>/login?redirect_uri=http://127.0.0.1:<port>/callback&code_challenge=<challenge>&state=<random>`.
+    3. Once the player has signed in and agreed, the page sends the
+       browser to `redirect_uri?code=<code>&state=<state>`. Check
+       `state`.
+    4. `POST /api/v1/auth/token` with the code and the verifier. The
+       answer is a session, as from a key login.
+    5. Optionally `POST /api/v1/me/keys` to add the launcher's key to the
+       account, so later logins need no browser.
+
+    In the `oidc` registration mode, new accounts can only be made with
+    a sign-in provider: registering a key answers `provider_required`.
+
     ## Admin
 
     Everything under `/api/v1/admin` needs a GM's session and answers
@@ -144,11 +166,16 @@ paths:
         - `open`: the account is created and a session returned.
         - `invite`: needs a valid `invite_code`.
         - `approval`: the account waits for a GM (202).
-        - `oidc`: not available yet (501).
+        - `oidc`: new accounts need a sign-in provider
+          (`provider_required`, 403).
+
+        A key a GM added to an account by fingerprint joins that account
+        instead, whatever the mode.
 
         Error codes: those of verify, plus `invalid_name` (400),
-        `invite_required`, `invite_invalid`, `registration_closed`
-        (403), `already_registered` (409), `rate_limited` (429).
+        `invite_required`, `invite_invalid`, `registration_closed`,
+        `provider_required` (403), `already_registered` (409),
+        `rate_limited` (429).
       requestBody:
         required: true
         content:
@@ -178,8 +205,6 @@ paths:
           $ref: "#/components/responses/Error"
         "429":
           $ref: "#/components/responses/Error"
-        "501":
-          $ref: "#/components/responses/Error"
   /api/v1/auth/logout:
     post:
       operationId: logout
@@ -190,6 +215,252 @@ paths:
         "204":
           description: Logged out.
         "401":
+          $ref: "#/components/responses/Error"
+  /api/v1/auth/token:
+    post:
+      operationId: redeemLoginCode
+      summary: Trade a sign-in code for a session
+      description: |
+        Codes come from the browser sign-in: the redirect to a
+        launcher's loopback address, or the web page's own sign-in with
+        a provider. A code works once, for 2 minutes, and only with the
+        verifier whose challenge it was made for.
+
+        Error codes: `invalid_code` (400), `banned`, `pending_approval`
+        (403).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TokenRequest"
+      responses:
+        "200":
+          description: Signed in.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Session"
+        "400":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/v1/auth/handoff:
+    post:
+      operationId: createHandoff
+      summary: Make a sign-in code for a launcher
+      description: |
+        The web page calls this when a signed-in player agrees to sign a
+        launcher in. `redirect_uri` must be an `http` loopback address
+        (127.0.0.1, [::1] or localhost).
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HandoffRequest"
+      responses:
+        "200":
+          description: The code.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Handoff"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+  /api/v1/auth/signup:
+    post:
+      operationId: providerSignup
+      summary: Create an account for a provider identity
+      description: |
+        After a sign-in with a provider finds no account, the sign-in
+        page gets a ticket (valid 15 minutes) and asks for a name. The
+        registration mode applies as for `register`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProviderSignupRequest"
+      responses:
+        "200":
+          description: Account created and signed in.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Session"
+        "202":
+          description: Account created, waiting for GM approval.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PendingApproval"
+        "400":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+  /api/v1/auth/providers/{provider}/start:
+    post:
+      operationId: startProviderLogin
+      summary: Start signing in with a provider
+      description: |
+        Returns the provider's sign-in address. The provider sends the
+        browser back to `/api/v1/auth/oidc/callback`, which sends it on
+        to `/login#code=<code>` (redeem with `/api/v1/auth/token`),
+        `/login#signup=<ticket>&name=<suggested name>`, or
+        `/login#error=<code>&message=<message>`.
+      parameters:
+        - $ref: "#/components/parameters/ProviderID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProviderStartRequest"
+      responses:
+        "200":
+          description: Where to send the browser.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProviderStart"
+        "400":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "502":
+          $ref: "#/components/responses/Error"
+  /api/v1/auth/oidc/callback:
+    get:
+      operationId: providerCallback
+      summary: Where providers send the browser back
+      description: |
+        The redirect URI to register with every provider. Answers with a
+        redirect to the sign-in page or, for linking, the account page.
+      parameters:
+        - name: state
+          in: query
+          schema:
+            type: string
+        - name: code
+          in: query
+          schema:
+            type: string
+        - name: error
+          in: query
+          schema:
+            type: string
+        - name: error_description
+          in: query
+          schema:
+            type: string
+      responses:
+        "303":
+          description: Back to the web page.
+  /api/v1/auth/passkey/login/options:
+    post:
+      operationId: passkeyLoginOptions
+      summary: Start signing in with a passkey
+      description: Error codes `passkeys_disabled` (403).
+      responses:
+        "200":
+          description: Options for navigator.credentials.get().
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PasskeyOptions"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/v1/auth/passkey/login:
+    post:
+      operationId: passkeyLogin
+      summary: Finish signing in with a passkey
+      description: |
+        Error codes: `passkey_failed` (401), `banned`, `pending_approval`,
+        `passkeys_disabled` (403), `not_registered` (404).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PasskeyResponse"
+      responses:
+        "200":
+          description: Signed in.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Session"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/v1/auth/passkey/signup/options:
+    post:
+      operationId: passkeySignupOptions
+      summary: Start creating an account with a passkey
+      description: |
+        Checks the name and the registration mode, then returns options
+        for navigator.credentials.create().
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SignupDetails"
+      responses:
+        "200":
+          description: Options for navigator.credentials.create().
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PasskeyOptions"
+        "400":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/v1/auth/passkey/signup:
+    post:
+      operationId: passkeySignup
+      summary: Finish creating an account with a passkey
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PasskeyResponse"
+      responses:
+        "200":
+          description: Account created and signed in.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Session"
+        "202":
+          description: Account created, waiting for GM approval.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PendingApproval"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "429":
           $ref: "#/components/responses/Error"
   /api/v1/me:
     get:
@@ -207,6 +478,202 @@ paths:
         "401":
           $ref: "#/components/responses/Error"
         "403":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: deleteMe
+      summary: Delete the logged-in player's account
+      description: |
+        Deletes the account, its progress and its ways to log in. The
+        last GM can't delete their account (`last_gm`, 409).
+      security:
+        - bearerAuth: []
+      responses:
+        "204":
+          description: Deleted.
+        "401":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/v1/me/credentials:
+    get:
+      operationId: listMyCredentials
+      summary: The logged-in player's ways to log in
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The ways to log in.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Credentials"
+        "401":
+          $ref: "#/components/responses/Error"
+  /api/v1/me/keys:
+    post:
+      operationId: addMyKey
+      summary: Add or replace a key
+      description: |
+        Proves the player holds the key the same way as a login: get a
+        challenge for the new key, sign the login message with it and
+        send the signature here. With `replace`, the account's other
+        keys are removed and its other sessions end.
+
+        Error codes: those of verify, plus `key_in_use` (409) when the
+        key belongs to another account.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AddKeyRequest"
+      responses:
+        "200":
+          description: The ways to log in.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Credentials"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/v1/me/keys/{fingerprint}:
+    delete:
+      operationId: removeMyKey
+      summary: Remove a key
+      description: An account keeps at least one way to log in (`last_credential`, 409).
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/KeyFingerprint"
+      responses:
+        "200":
+          description: The ways to log in.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Credentials"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/v1/me/passkeys/options:
+    post:
+      operationId: myPasskeyOptions
+      summary: Start adding a passkey
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Options for navigator.credentials.create().
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PasskeyOptions"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/v1/me/passkeys:
+    post:
+      operationId: addMyPasskey
+      summary: Finish adding a passkey
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PasskeyResponse"
+      responses:
+        "200":
+          description: The ways to log in.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Credentials"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/v1/me/passkeys/{credential}:
+    delete:
+      operationId: removeMyPasskey
+      summary: Remove a passkey
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CredentialID"
+      responses:
+        "200":
+          description: The ways to log in.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Credentials"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/v1/me/identities/{provider}/start:
+    post:
+      operationId: startLinkProvider
+      summary: Start linking a provider account
+      description: |
+        Like signing in with a provider, but the provider account is
+        added to the logged-in player's account. The browser comes back
+        to `/account#linked=<provider>` or `/account#error=<code>&message=<message>`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ProviderID"
+      responses:
+        "200":
+          description: Where to send the browser.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProviderStart"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "502":
+          $ref: "#/components/responses/Error"
+  /api/v1/me/identities/{credential}:
+    delete:
+      operationId: removeMyIdentity
+      summary: Unlink a provider account
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CredentialID"
+      responses:
+        "200":
+          description: The ways to log in.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Credentials"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
           $ref: "#/components/responses/Error"
   /api/v1/war:
     get:
@@ -299,7 +766,7 @@ paths:
           $ref: "#/components/responses/Error"
         "403":
           $ref: "#/components/responses/Error"
-  /api/v1/admin/players/{fingerprint}/approve:
+  /api/v1/admin/players/{player}/approve:
     post:
       operationId: adminApprovePlayer
       summary: Let a pending player in
@@ -307,7 +774,7 @@ paths:
       security:
         - bearerAuth: []
       parameters:
-        - $ref: "#/components/parameters/Fingerprint"
+        - $ref: "#/components/parameters/PlayerID"
       responses:
         "200":
           description: The approved player.
@@ -323,7 +790,7 @@ paths:
           $ref: "#/components/responses/Error"
         "409":
           $ref: "#/components/responses/Error"
-  /api/v1/admin/players/{fingerprint}/reject:
+  /api/v1/admin/players/{player}/reject:
     post:
       operationId: adminRejectPlayer
       summary: Delete a pending player's account
@@ -332,7 +799,7 @@ paths:
       security:
         - bearerAuth: []
       parameters:
-        - $ref: "#/components/parameters/Fingerprint"
+        - $ref: "#/components/parameters/PlayerID"
       responses:
         "204":
           description: Rejected.
@@ -344,19 +811,18 @@ paths:
           $ref: "#/components/responses/Error"
         "409":
           $ref: "#/components/responses/Error"
-  /api/v1/admin/players/{fingerprint}/role:
+  /api/v1/admin/players/{player}/role:
     put:
       operationId: adminSetPlayerRole
       summary: Make a player a GM, or a GM a player
       description: |
-        Making an unknown fingerprint a GM creates the account, ready for
-        that key's first login. A GM can't change their own role, and
-        the last GM can't be made a player.
+        A GM can't change their own role, and the last GM can't be made a
+        player. Making a pending player a GM approves them.
       tags: [admin]
       security:
         - bearerAuth: []
       parameters:
-        - $ref: "#/components/parameters/Fingerprint"
+        - $ref: "#/components/parameters/PlayerID"
       requestBody:
         required: true
         content:
@@ -380,7 +846,7 @@ paths:
           $ref: "#/components/responses/Error"
         "409":
           $ref: "#/components/responses/Error"
-  /api/v1/admin/players/{fingerprint}/ban:
+  /api/v1/admin/players/{player}/ban:
     put:
       operationId: adminBanPlayer
       summary: Ban a player
@@ -389,7 +855,7 @@ paths:
       security:
         - bearerAuth: []
       parameters:
-        - $ref: "#/components/parameters/Fingerprint"
+        - $ref: "#/components/parameters/PlayerID"
       requestBody:
         required: true
         content:
@@ -420,10 +886,173 @@ paths:
       security:
         - bearerAuth: []
       parameters:
-        - $ref: "#/components/parameters/Fingerprint"
+        - $ref: "#/components/parameters/PlayerID"
       responses:
         "204":
           description: Unbanned.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/players/{player}:
+    delete:
+      operationId: adminDeletePlayer
+      summary: Delete an account
+      description: |
+        Deletes the account, its progress and its ways to log in. Bans
+        stay. A GM can't delete their own account here, and the last GM
+        can't be deleted.
+      tags: [admin]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/PlayerID"
+      responses:
+        "204":
+          description: Deleted.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/players/{player}/key:
+    put:
+      operationId: adminReplacePlayerKey
+      summary: Replace a player's keys
+      description: |
+        For a player who lost their key: removes the account's keys and
+        adds the given fingerprint, which logs in to this account from
+        its first use. Ends the player's sessions. Passkeys and provider
+        accounts stay.
+      tags: [admin]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/PlayerID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/KeyRequest"
+      responses:
+        "200":
+          description: The player.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminPlayer"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/gms:
+    post:
+      operationId: adminAddGM
+      summary: Make a key's owner a GM
+      description: |
+        If the key belongs to an account, that account becomes a GM.
+        Otherwise a GM account is made, ready for the key's first login.
+      tags: [admin]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/KeyRequest"
+      responses:
+        "200":
+          description: The GM.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminPlayer"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/auth:
+    get:
+      operationId: adminGetAuth
+      summary: Sign-in methods
+      tags: [admin]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Passkeys and sign-in providers.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminAuth"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/auth/providers/{provider}:
+    put:
+      operationId: adminPutProvider
+      summary: Add or change a sign-in provider
+      description: |
+        Leave `client_secret` out to keep the stored one. For `oidc`
+        providers the issuer's discovery document is fetched, and an
+        enabled provider whose issuer can't be reached is refused
+        (`provider_unreachable`, 422).
+      tags: [admin]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ProviderID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProviderInput"
+      responses:
+        "200":
+          description: The provider.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminProvider"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: adminDeleteProvider
+      summary: Remove a sign-in provider
+      description: Players lose this way to log in; their accounts stay.
+      tags: [admin]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ProviderID"
+      responses:
+        "204":
+          description: Removed.
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -857,11 +1486,32 @@ components:
       type: http
       scheme: bearer
   parameters:
-    Fingerprint:
+    PlayerID:
+      name: player
+      in: path
+      required: true
+      description: An account's ID.
+      schema:
+        type: string
+    KeyFingerprint:
       name: fingerprint
       in: path
       required: true
-      description: A player's key fingerprint.
+      description: A key's fingerprint.
+      schema:
+        type: string
+    CredentialID:
+      name: credential
+      in: path
+      required: true
+      description: The `id` of a passkey or provider identity, from `Credentials`.
+      schema:
+        type: string
+    ProviderID:
+      name: provider
+      in: path
+      required: true
+      description: A sign-in provider's ID.
       schema:
         type: string
     RulesetID:
@@ -926,6 +1576,7 @@ components:
         registration:
           type: string
           enum: [open, invite, approval, oidc]
+          description: How new players join. `oidc` means only through a sign-in provider.
         ruleset:
           $ref: "#/components/schemas/RulesetInfo"
         required_mods:
@@ -971,7 +1622,7 @@ components:
           type: string
     AuthInfo:
       type: object
-      required: [key_types, min_rsa_bits, login_message]
+      required: [key_types, min_rsa_bits, login_message, passkeys, providers, browser_login]
       properties:
         key_types:
           type: array
@@ -986,6 +1637,28 @@ components:
           type: string
           description: The first line of the login message, which names its version.
           example: LibreTroopers login v1
+        passkeys:
+          type: boolean
+          description: Players can sign in with passkeys on the galaxy's website.
+        providers:
+          type: array
+          description: Sign-in providers the GM set up, for signing in on the galaxy's website.
+          items:
+            $ref: "#/components/schemas/ProviderRef"
+        browser_login:
+          type: string
+          description: Path of the web page for signing in through the browser.
+          example: /login
+    ProviderRef:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          example: discord
+        name:
+          type: string
+          example: Discord
     ChallengeRequest:
       type: object
       required: [public_key]
@@ -1007,7 +1680,7 @@ components:
           format: date-time
         fingerprint:
           type: string
-          description: The player's ID, the lowercase hex SHA-256 of the key's DER encoding.
+          description: The key's fingerprint, the lowercase hex SHA-256 of its DER encoding.
     SignedRequest:
       type: object
       required: [nonce, timestamp, signature]
@@ -1059,19 +1732,22 @@ components:
           $ref: "#/components/schemas/Profile"
     PendingApproval:
       type: object
-      required: [status, fingerprint]
+      required: [status, player_id]
       properties:
         status:
           type: string
           enum: [pending_approval]
-        fingerprint:
+        player_id:
           type: string
     Profile:
       type: object
-      required: [fingerprint, name, role, trust_level, probation, missions_completed, created_at, progress]
+      required: [id, name, role, trust_level, probation, missions_completed, created_at, progress]
       properties:
-        fingerprint:
+        id:
           type: string
+          description: |
+            The account's ID. Accounts made before accounts had IDs of
+            their own use their first key's fingerprint.
         name:
           type: string
         role:
@@ -1344,9 +2020,9 @@ components:
             $ref: "#/components/schemas/AdminPlayer"
     AdminPlayer:
       type: object
-      required: [fingerprint, name, role, status, trust_level, missions_completed, created_at, logged_in]
+      required: [id, name, role, status, trust_level, missions_completed, created_at, logged_in, keys, identities, passkeys]
       properties:
-        fingerprint:
+        id:
           type: string
         name:
           type: string
@@ -1368,9 +2044,46 @@ components:
           format: date-time
         logged_in:
           type: boolean
-          description: False until the player's key has logged in once.
+          description: False until the player has logged in once.
+        keys:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminKey"
+        identities:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminIdentity"
+        passkeys:
+          type: integer
+          description: How many passkeys the player has.
         ban:
           $ref: "#/components/schemas/Ban"
+    AdminKey:
+      type: object
+      required: [fingerprint, claimed, added_at]
+      properties:
+        fingerprint:
+          type: string
+        claimed:
+          type: boolean
+          description: False for a key a GM added by fingerprint that hasn't logged in yet.
+        added_at:
+          type: string
+          format: date-time
+        last_used_at:
+          type: string
+          format: date-time
+    AdminIdentity:
+      type: object
+      required: [provider, provider_name, display]
+      properties:
+        provider:
+          type: string
+        provider_name:
+          type: string
+        display:
+          type: string
+          description: The name the provider gave, such as a username.
     Ban:
       type: object
       required: [category, reason, created_at]
@@ -1653,7 +2366,7 @@ components:
           type: string
         kind:
           type: string
-          enum: [string, integer, number, enum]
+          enum: [string, integer, number, enum, boolean]
         options:
           type: array
           items:
@@ -1690,7 +2403,288 @@ components:
       required: [value]
       properties:
         value:
-          description: A string, number or whole number, as the setting's kind says.
+          description: A string, number, whole number or boolean, as the setting's kind says.
+    TokenRequest:
+      type: object
+      required: [code, code_verifier]
+      properties:
+        code:
+          type: string
+        code_verifier:
+          type: string
+    HandoffRequest:
+      type: object
+      required: [code_challenge, redirect_uri]
+      properties:
+        code_challenge:
+          type: string
+          description: Unpadded base64url SHA-256 of the launcher's code verifier.
+        redirect_uri:
+          type: string
+          example: http://127.0.0.1:43123/callback
+    Handoff:
+      type: object
+      required: [code, expires_at]
+      properties:
+        code:
+          type: string
+        expires_at:
+          type: string
+          format: date-time
+    ProviderStartRequest:
+      type: object
+      required: [code_challenge]
+      properties:
+        code_challenge:
+          type: string
+          description: Unpadded base64url SHA-256 of a verifier the web page keeps, to redeem the result.
+    ProviderStart:
+      type: object
+      required: [url]
+      properties:
+        url:
+          type: string
+    SignupDetails:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          description: 2 to 32 characters.
+        invite_code:
+          type: string
+          description: Required when registration is "invite".
+    ProviderSignupRequest:
+      allOf:
+        - $ref: "#/components/schemas/SignupDetails"
+        - type: object
+          required: [ticket, code_verifier]
+          properties:
+            ticket:
+              type: string
+            code_verifier:
+              type: string
+    PasskeyOptions:
+      type: object
+      required: [flow, options]
+      properties:
+        flow:
+          type: string
+          description: Send back with the browser's answer. Valid 5 minutes.
+        options:
+          type: object
+          additionalProperties: true
+          description: |
+            A `CredentialCreationOptions` or `CredentialRequestOptions` in
+            JSON form, with binary values as base64url: its `publicKey`
+            member suits `PublicKeyCredential.parseCreationOptionsFromJSON()`
+            or `parseRequestOptionsFromJSON()`.
+    PasskeyResponse:
+      type: object
+      required: [flow, credential]
+      properties:
+        flow:
+          type: string
+        credential:
+          type: object
+          additionalProperties: true
+          description: The browser's `PublicKeyCredential`, as its `toJSON()` gives it.
+        name:
+          type: string
+          maxLength: 64
+          description: A name for a new passkey, such as the device it is on.
+    Credentials:
+      type: object
+      required: [keys, passkeys, identities]
+      properties:
+        keys:
+          type: array
+          items:
+            $ref: "#/components/schemas/KeyCredential"
+        passkeys:
+          type: array
+          items:
+            $ref: "#/components/schemas/PasskeyCredential"
+        identities:
+          type: array
+          items:
+            $ref: "#/components/schemas/IdentityCredential"
+    KeyCredential:
+      type: object
+      required: [fingerprint, added_at]
+      properties:
+        fingerprint:
+          type: string
+        added_at:
+          type: string
+          format: date-time
+        last_used_at:
+          type: string
+          format: date-time
+    PasskeyCredential:
+      type: object
+      required: [id, name, added_at]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        added_at:
+          type: string
+          format: date-time
+        last_used_at:
+          type: string
+          format: date-time
+    IdentityCredential:
+      type: object
+      required: [id, provider, provider_name, display, added_at]
+      properties:
+        id:
+          type: string
+        provider:
+          type: string
+        provider_name:
+          type: string
+        display:
+          type: string
+        added_at:
+          type: string
+          format: date-time
+        last_used_at:
+          type: string
+          format: date-time
+    AddKeyRequest:
+      allOf:
+        - $ref: "#/components/schemas/SignedRequest"
+        - type: object
+          properties:
+            replace:
+              type: boolean
+              description: Remove the account's other keys and end its other sessions.
+    KeyRequest:
+      type: object
+      required: [fingerprint]
+      properties:
+        fingerprint:
+          type: string
+          description: 64 lowercase hex characters, as the launcher shows it.
+    AdminAuth:
+      type: object
+      required: [callback_url, passkeys, providers]
+      properties:
+        callback_url:
+          type: string
+          description: The redirect URI to register with every provider.
+        passkeys:
+          $ref: "#/components/schemas/PasskeyStatus"
+        providers:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminProvider"
+    PasskeyStatus:
+      type: object
+      required: [enabled, rp_id, origin]
+      properties:
+        enabled:
+          type: boolean
+          description: The `auth.passkeys` setting.
+        rp_id:
+          type: string
+          description: The domain passkeys are made for, from the galaxy's public URL. Changing it makes existing passkeys stop working.
+        origin:
+          type: string
+        problem:
+          type: string
+          description: Why passkeys can't work with the galaxy's public URL, if they can't.
+    ProviderInput:
+      type: object
+      required: [kind, name, enabled, client_id]
+      properties:
+        kind:
+          type: string
+          enum: [oidc, oauth2]
+          description: |
+            `oidc` finds everything from the issuer. `oauth2` is for
+            providers without OpenID Connect, such as Discord and GitHub:
+            give the addresses and which user-info fields hold the ID and
+            the name.
+        name:
+          type: string
+          description: Shown on the sign-in button.
+        enabled:
+          type: boolean
+        position:
+          type: integer
+          description: Order on the sign-in page, smallest first.
+        client_id:
+          type: string
+        client_secret:
+          type: string
+        scopes:
+          type: array
+          items:
+            type: string
+        issuer:
+          type: string
+          description: oidc only.
+        auth_url:
+          type: string
+          description: oauth2 only.
+        token_url:
+          type: string
+          description: oauth2 only.
+        userinfo_url:
+          type: string
+          description: oauth2 only.
+        id_field:
+          type: string
+          description: oauth2 only. The user-info field with the account's stable ID.
+        name_field:
+          type: string
+          description: oauth2 only. User-info fields to take a name from, comma-separated, first non-empty wins.
+    AdminProvider:
+      type: object
+      required: [id, kind, name, enabled, position, client_id, has_secret, scopes, accounts, updated_by, updated_at]
+      properties:
+        id:
+          type: string
+        kind:
+          type: string
+          enum: [oidc, oauth2]
+        name:
+          type: string
+        enabled:
+          type: boolean
+        position:
+          type: integer
+        client_id:
+          type: string
+        has_secret:
+          type: boolean
+        scopes:
+          type: array
+          items:
+            type: string
+        issuer:
+          type: string
+        auth_url:
+          type: string
+        token_url:
+          type: string
+        userinfo_url:
+          type: string
+        id_field:
+          type: string
+        name_field:
+          type: string
+        accounts:
+          type: integer
+          description: How many accounts can sign in with it.
+        updated_by:
+          type: string
+        updated_at:
+          type: string
+          format: date-time
     AuditPage:
       type: object
       required: [entries]
