@@ -15,10 +15,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/wet-hands/libretroopers-server/internal/admin"
 	"github.com/wet-hands/libretroopers-server/internal/auth"
 	"github.com/wet-hands/libretroopers-server/internal/config"
 	"github.com/wet-hands/libretroopers-server/internal/ops"
 	"github.com/wet-hands/libretroopers-server/internal/serverkey"
+	"github.com/wet-hands/libretroopers-server/internal/settings"
 	"github.com/wet-hands/libretroopers-server/internal/store"
 	"github.com/wet-hands/libretroopers-server/internal/war"
 )
@@ -30,13 +32,18 @@ const MaxBodyBytes = 64 << 10
 
 // Deps is what the API needs from the rest of the server.
 type Deps struct {
-	Config  config.Config
-	Key     serverkey.Key
-	Store   *store.Store
-	Auth    *auth.Service
-	War     *war.Service
-	Version string
-	Log     *slog.Logger
+	// Settings holds the live config: the config file and environment
+	// with GMs' overrides on top.
+	Settings *settings.Service
+	Key      serverkey.Key
+	Store    *store.Store
+	Auth     *auth.Service
+	War      *war.Service
+	Admin    *admin.Service
+	Version  string
+	// Warnings from the server's start, shown to GMs in the admin panel.
+	Warnings []string
+	Log      *slog.Logger
 	// Web serves the web UI for any path the API doesn't own.
 	Web http.Handler
 }
@@ -54,6 +61,9 @@ func NewHandler(deps Deps) http.Handler {
 	log := deps.Log
 	if log == nil {
 		log = slog.Default()
+	}
+	if deps.Admin == nil {
+		deps.Admin = admin.New(deps.Store)
 	}
 	s := &Server{deps: deps, log: log}
 	mux := http.NewServeMux()
@@ -77,8 +87,17 @@ func NewHandler(deps Deps) http.Handler {
 
 // GetManifest implements ServerInterface.
 func (s *Server) GetManifest(w http.ResponseWriter, r *http.Request) {
-	cfg := s.deps.Config
+	cfg := s.cfg()
 	rs := s.deps.War.Ruleset()
+	provs, err := s.deps.Auth.EnabledProviders(r.Context())
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	refs := make([]ProviderRef, len(provs))
+	for i, p := range provs {
+		refs[i] = ProviderRef{Id: p.ID, Name: p.Name}
+	}
 	writeJSON(w, http.StatusOK, Manifest{
 		Name:          cfg.Galaxy.Name,
 		PublicUrl:     cfg.Galaxy.PublicURL,
@@ -99,6 +118,9 @@ func (s *Server) GetManifest(w http.ResponseWriter, r *http.Request) {
 			KeyTypes:     []AuthInfoKeyTypes{AuthInfoKeyTypes(auth.KeyRSA), AuthInfoKeyTypes(auth.KeyEd25519)},
 			MinRsaBits:   auth.MinRSABits,
 			LoginMessage: auth.LoginMessageHeader,
+			Passkeys:     cfg.Auth.Passkeys && auth.PasskeySetupFor(cfg).Problem == "",
+			Providers:    refs,
+			BrowserLogin: "/login",
 		},
 	})
 }
@@ -177,7 +199,7 @@ func (s *Server) Register(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if pending {
-		writeJSON(w, http.StatusAccepted, PendingApproval{Status: "pending_approval", Fingerprint: sess.Fingerprint})
+		writeJSON(w, http.StatusAccepted, PendingApproval{Status: "pending_approval", PlayerId: sess.PlayerID})
 		return
 	}
 	s.writeSession(w, r, http.StatusOK, sess)
@@ -204,7 +226,7 @@ func (s *Server) GetMe(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	prof, err := s.profile(r, p.Fingerprint)
+	prof, err := s.profile(r, p.PlayerID)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -252,6 +274,11 @@ func (s *Server) GetWarHistory(w http.ResponseWriter, r *http.Request, params Ge
 	writeJSON(w, http.StatusOK, PlanetHistory{Planet: params.Planet, Points: points})
 }
 
+// cfg returns the live config.
+func (s *Server) cfg() config.Config {
+	return s.deps.Settings.Config()
+}
+
 // decode reads a JSON request body into v, answering 400 on failure.
 func (s *Server) decode(w http.ResponseWriter, r *http.Request, v any) bool {
 	if err := json.NewDecoder(r.Body).Decode(v); err != nil {
@@ -266,8 +293,12 @@ func (s *Server) decode(w http.ResponseWriter, r *http.Request, v any) bool {
 	return true
 }
 
-// fail answers with an auth error's code and status, or 500.
+// fail answers with the error's code and status, or 500 for errors
+// that aren't the client's fault.
 func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
+	if failAdmin(w, err) {
+		return
+	}
 	var ae *auth.Error
 	if errors.As(err, &ae) {
 		if ae.RetryAfter > 0 {
@@ -289,7 +320,7 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 
 // clientIP is the address used for rate limits.
 func (s *Server) clientIP(r *http.Request) string {
-	if s.deps.Config.Server.TrustProxy {
+	if s.cfg().Server.TrustProxy {
 		// The last entry is the one our own proxy appended.
 		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
 			parts := strings.Split(xff, ",")

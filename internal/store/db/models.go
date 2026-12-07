@@ -17,13 +17,24 @@ type AuditLog struct {
 	Details string    `json:"details"`
 }
 
+type AuthProvider struct {
+	ID        string    `json:"id"`
+	Kind      string    `json:"kind"`
+	Name      string    `json:"name"`
+	Enabled   bool      `json:"enabled"`
+	Position  int64     `json:"position"`
+	Config    string    `json:"config"`
+	UpdatedBy string    `json:"updated_by"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
 type Ban struct {
-	Fingerprint string       `json:"fingerprint"`
-	Source      string       `json:"source"`
-	Category    string       `json:"category"`
-	Reason      string       `json:"reason"`
-	ExpiresAt   sql.NullTime `json:"expires_at"`
-	CreatedAt   time.Time    `json:"created_at"`
+	Subject   string       `json:"subject"`
+	Source    string       `json:"source"`
+	Category  string       `json:"category"`
+	Reason    string       `json:"reason"`
+	ExpiresAt sql.NullTime `json:"expires_at"`
+	CreatedAt time.Time    `json:"created_at"`
 }
 
 type BanListSubscription struct {
@@ -62,11 +73,11 @@ type MajorOrder struct {
 }
 
 type MissionReport struct {
-	TicketID    string    `json:"ticket_id"`
-	Fingerprint string    `json:"fingerprint"`
-	Report      string    `json:"report"`
-	Flagged     bool      `json:"flagged"`
-	ReceivedAt  time.Time `json:"received_at"`
+	TicketID   string    `json:"ticket_id"`
+	PlayerID   string    `json:"player_id"`
+	Report     string    `json:"report"`
+	Flagged    bool      `json:"flagged"`
+	ReceivedAt time.Time `json:"received_at"`
 }
 
 type MissionTicket struct {
@@ -84,6 +95,15 @@ type MissionTicket struct {
 	RejectReason  sql.NullString `json:"reject_reason"`
 }
 
+type Passkey struct {
+	ID         []byte       `json:"id"`
+	PlayerID   string       `json:"player_id"`
+	Name       string       `json:"name"`
+	Credential string       `json:"credential"`
+	AddedAt    time.Time    `json:"added_at"`
+	LastUsedAt sql.NullTime `json:"last_used_at"`
+}
+
 type Planet struct {
 	ID           string  `json:"id"`
 	SectorID     string  `json:"sector_id"`
@@ -98,8 +118,7 @@ type Planet struct {
 }
 
 type Player struct {
-	Fingerprint       string         `json:"fingerprint"`
-	PublicKey         []byte         `json:"public_key"`
+	ID                string         `json:"id"`
 	Name              string         `json:"name"`
 	Role              string         `json:"role"`
 	Status            string         `json:"status"`
@@ -109,12 +128,30 @@ type Player struct {
 	CreatedAt         time.Time      `json:"created_at"`
 }
 
+type PlayerIdentity struct {
+	Issuer     string       `json:"issuer"`
+	Subject    string       `json:"subject"`
+	Provider   string       `json:"provider"`
+	PlayerID   string       `json:"player_id"`
+	Display    string       `json:"display"`
+	AddedAt    time.Time    `json:"added_at"`
+	LastUsedAt sql.NullTime `json:"last_used_at"`
+}
+
+type PlayerKey struct {
+	Fingerprint string       `json:"fingerprint"`
+	PlayerID    string       `json:"player_id"`
+	PublicKey   []byte       `json:"public_key"`
+	AddedAt     time.Time    `json:"added_at"`
+	LastUsedAt  sql.NullTime `json:"last_used_at"`
+}
+
 type PlayerProgress struct {
-	Fingerprint string `json:"fingerprint"`
-	Xp          int64  `json:"xp"`
-	Level       int64  `json:"level"`
-	Currency    int64  `json:"currency"`
-	Unlocks     string `json:"unlocks"`
+	PlayerID string `json:"player_id"`
+	Xp       int64  `json:"xp"`
+	Level    int64  `json:"level"`
+	Currency int64  `json:"currency"`
+	Unlocks  string `json:"unlocks"`
 }
 
 type Sector struct {
@@ -123,10 +160,17 @@ type Sector struct {
 }
 
 type Session struct {
-	TokenHash   []byte    `json:"token_hash"`
-	Fingerprint string    `json:"fingerprint"`
-	CreatedAt   time.Time `json:"created_at"`
-	ExpiresAt   time.Time `json:"expires_at"`
+	TokenHash []byte    `json:"token_hash"`
+	PlayerID  string    `json:"player_id"`
+	CreatedAt time.Time `json:"created_at"`
+	ExpiresAt time.Time `json:"expires_at"`
+}
+
+type Setting struct {
+	Key       string    `json:"key"`
+	Value     string    `json:"value"`
+	UpdatedBy string    `json:"updated_by"`
+	UpdatedAt time.Time `json:"updated_at"`
 }
 
 type SupplyLine struct {
@@ -150,4 +194,5 @@ type WarState struct {
 	RulesetID      sql.NullString `json:"ruleset_id"`
 	RulesetVersion sql.NullString `json:"ruleset_version"`
 	RulesetSha256  sql.NullString `json:"ruleset_sha256"`
+	RulesetEditSeq int64          `json:"ruleset_edit_seq"`
 }

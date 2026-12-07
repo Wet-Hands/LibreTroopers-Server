@@ -1,43 +1,64 @@
 -- name: GetPlayer :one
 SELECT * FROM players
-WHERE fingerprint = ?;
+WHERE id = ?;
 
 -- name: CountPlayers :one
 SELECT count(*) FROM players;
 
--- UpsertGM marks a fingerprint as a GM, creating the player row if the
--- key has never logged in.
--- name: UpsertGM :exec
-INSERT INTO players (fingerprint, role, trust_level)
-VALUES (?, 'gm', 1)
-ON CONFLICT (fingerprint) DO UPDATE SET role = 'gm';
-
 -- name: CreatePlayer :exec
-INSERT INTO players (fingerprint, public_key, name, status, created_at)
-VALUES (?, ?, ?, ?, ?);
+INSERT INTO players (id, name, role, status, trust_level, created_at)
+VALUES (?, ?, ?, ?, ?, ?);
 
--- ClaimPlayer completes a row created before the player's first login
--- (by `gm add`): it records their key and, if they have none, a name.
--- name: ClaimPlayer :exec
-UPDATE players
-SET public_key = sqlc.arg(public_key),
-    name = CASE WHEN name = '' THEN sqlc.arg(name) ELSE name END
-WHERE fingerprint = sqlc.arg(fingerprint) AND public_key IS NULL;
+-- name: SetPlayerName :exec
+UPDATE players SET name = ?
+WHERE id = ?;
 
 -- name: SetPlayerStatus :execrows
 UPDATE players SET status = ?
-WHERE fingerprint = ?;
+WHERE id = ?;
 
 -- name: CreateProgress :exec
-INSERT INTO player_progress (fingerprint)
+INSERT INTO player_progress (player_id)
 VALUES (?)
-ON CONFLICT (fingerprint) DO NOTHING;
+ON CONFLICT (player_id) DO NOTHING;
 
 -- name: GetProgress :one
 SELECT * FROM player_progress
-WHERE fingerprint = ?;
+WHERE player_id = ?;
 
 -- name: ListPlayers :many
 SELECT * FROM players
-ORDER BY created_at, fingerprint
+ORDER BY created_at, id
 LIMIT 1000;
+
+-- DeletePendingPlayer removes an account a GM rejected. Only accounts
+-- still waiting for approval can be removed this way.
+-- name: DeletePendingPlayer :execrows
+DELETE FROM players
+WHERE id = ? AND status = 'pending';
+
+-- DeletePlayer deletes an account with its progress, sessions and ways
+-- to log in. Bans and audit log entries stay.
+-- name: DeletePlayer :execrows
+DELETE FROM players
+WHERE id = ?;
+
+-- name: SetPlayerRole :execrows
+UPDATE players SET role = ?
+WHERE id = ?;
+
+-- name: CountGMs :one
+SELECT count(*) FROM players
+WHERE role = 'gm' AND id != 'console';
+
+-- name: CountPlayersByStatus :many
+SELECT status, count(*) AS n FROM players
+WHERE id != 'console'
+GROUP BY status;
+
+-- UpsertConsole creates the account the server operator's login links
+-- sign in as. It has no way to log in of its own.
+-- name: UpsertConsole :exec
+INSERT INTO players (id, name, role, status, trust_level)
+VALUES ('console', 'Server console', 'gm', 'active', 1)
+ON CONFLICT (id) DO UPDATE SET role = 'gm', status = 'active';

@@ -59,3 +59,46 @@ func (q *Queries) ListAudit(ctx context.Context, limit int64) ([]AuditLog, error
 	}
 	return items, nil
 }
+
+const listAuditBefore = `-- name: ListAuditBefore :many
+SELECT id, at, actor, "action", details FROM audit_log
+WHERE id < ?1
+ORDER BY id DESC
+LIMIT ?2
+`
+
+type ListAuditBeforeParams struct {
+	BeforeID int64 `json:"before_id"`
+	MaxRows  int64 `json:"max_rows"`
+}
+
+// ListAuditBefore pages back through the log: entries older than
+// before_id, newest first.
+func (q *Queries) ListAuditBefore(ctx context.Context, arg ListAuditBeforeParams) ([]AuditLog, error) {
+	rows, err := q.db.QueryContext(ctx, listAuditBefore, arg.BeforeID, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AuditLog{}
+	for rows.Next() {
+		var i AuditLog
+		if err := rows.Scan(
+			&i.ID,
+			&i.At,
+			&i.Actor,
+			&i.Action,
+			&i.Details,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

@@ -12,7 +12,7 @@ import (
 )
 
 const getWarState = `-- name: GetWarState :one
-SELECT id, tick, paused, last_tick_at, ruleset_id, ruleset_version, ruleset_sha256 FROM war_state
+SELECT id, tick, paused, last_tick_at, ruleset_id, ruleset_version, ruleset_sha256, ruleset_edit_seq FROM war_state
 WHERE id = 1
 `
 
@@ -27,6 +27,7 @@ func (q *Queries) GetWarState(ctx context.Context) (WarState, error) {
 		&i.RulesetID,
 		&i.RulesetVersion,
 		&i.RulesetSha256,
+		&i.RulesetEditSeq,
 	)
 	return i, err
 }
@@ -105,6 +106,19 @@ func (q *Queries) ListActiveMajorOrders(ctx context.Context) ([]MajorOrder, erro
 	return items, nil
 }
 
+const nextRulesetEditSeq = `-- name: NextRulesetEditSeq :one
+UPDATE war_state SET ruleset_edit_seq = ruleset_edit_seq + 1
+WHERE id = 1
+RETURNING ruleset_edit_seq
+`
+
+func (q *Queries) NextRulesetEditSeq(ctx context.Context) (int64, error) {
+	row := q.db.QueryRowContext(ctx, nextRulesetEditSeq)
+	var ruleset_edit_seq int64
+	err := row.Scan(&ruleset_edit_seq)
+	return ruleset_edit_seq, err
+}
+
 const planetHistory = `-- name: PlanetHistory :many
 SELECT tick, planet_id, liberation, owner_faction, recorded_at FROM war_history
 WHERE planet_id = ?1
@@ -153,6 +167,16 @@ func (q *Queries) PlanetHistory(ctx context.Context, arg PlanetHistoryParams) ([
 		return nil, err
 	}
 	return items, nil
+}
+
+const setWarPaused = `-- name: SetWarPaused :exec
+UPDATE war_state SET paused = ?
+WHERE id = 1
+`
+
+func (q *Queries) SetWarPaused(ctx context.Context, paused bool) error {
+	_, err := q.db.ExecContext(ctx, setWarPaused, paused)
+	return err
 }
 
 const setWarRuleset = `-- name: SetWarRuleset :exec

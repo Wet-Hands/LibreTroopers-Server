@@ -82,6 +82,13 @@ func newLimiter(limit int, window time.Duration) *limiter {
 // allow records an event for key if it is within the limit. When it is
 // not, retryAfter says when the next event would be allowed.
 func (l *limiter) allow(now time.Time, key string) (ok bool, retryAfter time.Duration) {
+	return l.allowN(now, key, l.limit)
+}
+
+// allowN is allow with a limit given per call, for limits GMs can change
+// while the server runs. A limit below 1 counts as 1.
+func (l *limiter) allowN(now time.Time, key string, limit int) (ok bool, retryAfter time.Duration) {
+	limit = max(limit, 1)
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if len(l.hits) > 10000 {
@@ -92,8 +99,9 @@ func (l *limiter) allow(now time.Time, key string) (ok bool, retryAfter time.Dur
 		}
 	}
 	ts := prune(l.hits[key], now, l.window)
-	if len(ts) >= l.limit {
+	if len(ts) >= limit {
 		l.hits[key] = ts
+		ts = ts[len(ts)-limit:] // the limit may have dropped since these were recorded
 		return false, ts[0].Add(l.window).Sub(now)
 	}
 	l.hits[key] = append(ts, now)

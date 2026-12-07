@@ -9,3 +9,12 @@ UPDATE invites SET uses_left = uses_left - 1
 WHERE code = sqlc.arg(code)
   AND uses_left > 0
   AND (expires_at IS NULL OR expires_at > sqlc.arg(now));
+
+-- name: ListInvites :many
+SELECT * FROM invites
+ORDER BY created_at DESC
+LIMIT 500;
+
+-- name: DeleteInvite :execrows
+DELETE FROM invites
+WHERE code = ?;

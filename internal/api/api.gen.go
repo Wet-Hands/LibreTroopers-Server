@@ -14,6 +14,111 @@ import (
 	"github.com/oapi-codegen/runtime"
 )
 
+// Defines values for AdminOverviewRegistration.
+const (
+	AdminOverviewRegistrationApproval AdminOverviewRegistration = "approval"
+	AdminOverviewRegistrationInvite   AdminOverviewRegistration = "invite"
+	AdminOverviewRegistrationOidc     AdminOverviewRegistration = "oidc"
+	AdminOverviewRegistrationOpen     AdminOverviewRegistration = "open"
+)
+
+// Valid indicates whether the value is a known member of the AdminOverviewRegistration enum.
+func (e AdminOverviewRegistration) Valid() bool {
+	switch e {
+	case AdminOverviewRegistrationApproval:
+		return true
+	case AdminOverviewRegistrationInvite:
+		return true
+	case AdminOverviewRegistrationOidc:
+		return true
+	case AdminOverviewRegistrationOpen:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AdminPlayerRole.
+const (
+	AdminPlayerRoleGm     AdminPlayerRole = "gm"
+	AdminPlayerRolePlayer AdminPlayerRole = "player"
+)
+
+// Valid indicates whether the value is a known member of the AdminPlayerRole enum.
+func (e AdminPlayerRole) Valid() bool {
+	switch e {
+	case AdminPlayerRoleGm:
+		return true
+	case AdminPlayerRolePlayer:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AdminPlayerStatus.
+const (
+	AdminPlayerStatusActive  AdminPlayerStatus = "active"
+	AdminPlayerStatusPending AdminPlayerStatus = "pending"
+)
+
+// Valid indicates whether the value is a known member of the AdminPlayerStatus enum.
+func (e AdminPlayerStatus) Valid() bool {
+	switch e {
+	case AdminPlayerStatusActive:
+		return true
+	case AdminPlayerStatusPending:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AdminProviderKind.
+const (
+	AdminProviderKindOauth2 AdminProviderKind = "oauth2"
+	AdminProviderKindOidc   AdminProviderKind = "oidc"
+)
+
+// Valid indicates whether the value is a known member of the AdminProviderKind enum.
+func (e AdminProviderKind) Valid() bool {
+	switch e {
+	case AdminProviderKindOauth2:
+		return true
+	case AdminProviderKindOidc:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AdminSettingKind.
+const (
+	Boolean AdminSettingKind = "boolean"
+	Enum    AdminSettingKind = "enum"
+	Integer AdminSettingKind = "integer"
+	Number  AdminSettingKind = "number"
+	String  AdminSettingKind = "string"
+)
+
+// Valid indicates whether the value is a known member of the AdminSettingKind enum.
+func (e AdminSettingKind) Valid() bool {
+	switch e {
+	case Boolean:
+		return true
+	case Enum:
+		return true
+	case Integer:
+		return true
+	case Number:
+		return true
+	case String:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AuthInfoKeyTypes.
 const (
 	Ed25519 AuthInfoKeyTypes = "ed25519"
@@ -26,6 +131,54 @@ func (e AuthInfoKeyTypes) Valid() bool {
 	case Ed25519:
 		return true
 	case Rsa:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for BanCategory.
+const (
+	BanCategoryCheating   BanCategory = "cheating"
+	BanCategoryGriefing   BanCategory = "griefing"
+	BanCategoryHarassment BanCategory = "harassment"
+	BanCategoryOther      BanCategory = "other"
+)
+
+// Valid indicates whether the value is a known member of the BanCategory enum.
+func (e BanCategory) Valid() bool {
+	switch e {
+	case BanCategoryCheating:
+		return true
+	case BanCategoryGriefing:
+		return true
+	case BanCategoryHarassment:
+		return true
+	case BanCategoryOther:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for BanRequestCategory.
+const (
+	BanRequestCategoryCheating   BanRequestCategory = "cheating"
+	BanRequestCategoryGriefing   BanRequestCategory = "griefing"
+	BanRequestCategoryHarassment BanRequestCategory = "harassment"
+	BanRequestCategoryOther      BanRequestCategory = "other"
+)
+
+// Valid indicates whether the value is a known member of the BanRequestCategory enum.
+func (e BanRequestCategory) Valid() bool {
+	switch e {
+	case BanRequestCategoryCheating:
+		return true
+	case BanRequestCategoryGriefing:
+		return true
+	case BanRequestCategoryHarassment:
+		return true
+	case BanRequestCategoryOther:
 		return true
 	default:
 		return false
@@ -52,22 +205,22 @@ func (e FactionKind) Valid() bool {
 
 // Defines values for ManifestRegistration.
 const (
-	Approval ManifestRegistration = "approval"
-	Invite   ManifestRegistration = "invite"
-	Oidc     ManifestRegistration = "oidc"
-	Open     ManifestRegistration = "open"
+	ManifestRegistrationApproval ManifestRegistration = "approval"
+	ManifestRegistrationInvite   ManifestRegistration = "invite"
+	ManifestRegistrationOidc     ManifestRegistration = "oidc"
+	ManifestRegistrationOpen     ManifestRegistration = "open"
 )
 
 // Valid indicates whether the value is a known member of the ManifestRegistration enum.
 func (e ManifestRegistration) Valid() bool {
 	switch e {
-	case Approval:
+	case ManifestRegistrationApproval:
 		return true
-	case Invite:
+	case ManifestRegistrationInvite:
 		return true
-	case Oidc:
+	case ManifestRegistrationOidc:
 		return true
-	case Open:
+	case ManifestRegistrationOpen:
 		return true
 	default:
 		return false
@@ -107,8 +260,295 @@ func (e ProfileRole) Valid() bool {
 	}
 }
 
+// Defines values for ProviderInputKind.
+const (
+	ProviderInputKindOauth2 ProviderInputKind = "oauth2"
+	ProviderInputKindOidc   ProviderInputKind = "oidc"
+)
+
+// Valid indicates whether the value is a known member of the ProviderInputKind enum.
+func (e ProviderInputKind) Valid() bool {
+	switch e {
+	case ProviderInputKindOauth2:
+		return true
+	case ProviderInputKindOidc:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RoleRequestRole.
+const (
+	RoleRequestRoleGm     RoleRequestRole = "gm"
+	RoleRequestRolePlayer RoleRequestRole = "player"
+)
+
+// Valid indicates whether the value is a known member of the RoleRequestRole enum.
+func (e RoleRequestRole) Valid() bool {
+	switch e {
+	case RoleRequestRoleGm:
+		return true
+	case RoleRequestRolePlayer:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AdminListPlayersParamsStatus.
+const (
+	AdminListPlayersParamsStatusActive  AdminListPlayersParamsStatus = "active"
+	AdminListPlayersParamsStatusPending AdminListPlayersParamsStatus = "pending"
+)
+
+// Valid indicates whether the value is a known member of the AdminListPlayersParamsStatus enum.
+func (e AdminListPlayersParamsStatus) Valid() bool {
+	switch e {
+	case AdminListPlayersParamsStatusActive:
+		return true
+	case AdminListPlayersParamsStatusPending:
+		return true
+	default:
+		return false
+	}
+}
+
+// AddKeyRequest defines model for AddKeyRequest.
+type AddKeyRequest struct {
+	Nonce string `json:"nonce"`
+
+	// Replace Remove the account's other keys and end its other sessions.
+	Replace *bool `json:"replace,omitempty"`
+
+	// Signature Standard base64.
+	Signature string `json:"signature"`
+
+	// Timestamp Unix time in seconds. Must be within 5 minutes of the server's clock.
+	Timestamp int64 `json:"timestamp"`
+}
+
+// AdminAuth defines model for AdminAuth.
+type AdminAuth struct {
+	// CallbackUrl The redirect URI to register with every provider.
+	CallbackUrl string          `json:"callback_url"`
+	Passkeys    PasskeyStatus   `json:"passkeys"`
+	Providers   []AdminProvider `json:"providers"`
+}
+
+// AdminGalaxy defines model for AdminGalaxy.
+type AdminGalaxy struct {
+	Biomes       []NamedEntry     `json:"biomes"`
+	Factions     []Faction        `json:"factions"`
+	MissionTypes []NamedEntry     `json:"mission_types"`
+	Planets      []AdminPlanet    `json:"planets"`
+	Ruleset      AdminRulesetInfo `json:"ruleset"`
+	Sectors      []NamedEntry     `json:"sectors"`
+	SupplyLines  [][]string       `json:"supply_lines"`
+}
+
+// AdminIdentity defines model for AdminIdentity.
+type AdminIdentity struct {
+	// Display The name the provider gave, such as a username.
+	Display      string `json:"display"`
+	Provider     string `json:"provider"`
+	ProviderName string `json:"provider_name"`
+}
+
+// AdminKey defines model for AdminKey.
+type AdminKey struct {
+	AddedAt time.Time `json:"added_at"`
+
+	// Claimed False for a key a GM added by fingerprint that hasn't logged in yet.
+	Claimed     bool       `json:"claimed"`
+	Fingerprint string     `json:"fingerprint"`
+	LastUsedAt  *time.Time `json:"last_used_at,omitempty"`
+}
+
+// AdminOverview defines model for AdminOverview.
+type AdminOverview struct {
+	GalaxyName string      `json:"galaxy_name"`
+	Me         AdminPlayer `json:"me"`
+
+	// OverriddenSettings Settings a GM changed in the admin panel, which win over the config.
+	OverriddenSettings []string                  `json:"overridden_settings"`
+	Players            PlayerCounts              `json:"players"`
+	Registration       AdminOverviewRegistration `json:"registration"`
+	Ruleset            AdminRulesetInfo          `json:"ruleset"`
+	ServerVersion      string                    `json:"server_version"`
+	War                WarStatus                 `json:"war"`
+
+	// Warnings Things a GM should know, from the server's last start.
+	Warnings []string `json:"warnings"`
+}
+
+// AdminOverviewRegistration defines model for AdminOverview.Registration.
+type AdminOverviewRegistration string
+
+// AdminPlanet defines model for AdminPlanet.
+type AdminPlanet struct {
+	Biome       string  `json:"biome"`
+	Description *string `json:"description,omitempty"`
+	Id          string  `json:"id"`
+
+	// Liberation The current liberation in the war.
+	Liberation   float64  `json:"liberation"`
+	MissionTypes []string `json:"mission_types"`
+	Name         string   `json:"name"`
+
+	// Owner The current owner in the war.
+	Owner      string   `json:"owner"`
+	Position   Position `json:"position"`
+	Resistance float64  `json:"resistance"`
+	Sector     string   `json:"sector"`
+
+	// StartLiberation The ruleset's starting liberation, if it sets one.
+	StartLiberation *float64 `json:"start_liberation,omitempty"`
+
+	// StartOwner The ruleset's starting owner.
+	StartOwner string `json:"start_owner"`
+}
+
+// AdminPlayer defines model for AdminPlayer.
+type AdminPlayer struct {
+	Ban        *Ban            `json:"ban,omitempty"`
+	CreatedAt  time.Time       `json:"created_at"`
+	Id         string          `json:"id"`
+	Identities []AdminIdentity `json:"identities"`
+	Keys       []AdminKey      `json:"keys"`
+
+	// LoggedIn False until the player has logged in once.
+	LoggedIn          bool  `json:"logged_in"`
+	MissionsCompleted int64 `json:"missions_completed"`
+
+	// Name Empty for a GM added by fingerprint who hasn't logged in yet.
+	Name string `json:"name"`
+
+	// Passkeys How many passkeys the player has.
+	Passkeys   int               `json:"passkeys"`
+	Role       AdminPlayerRole   `json:"role"`
+	Status     AdminPlayerStatus `json:"status"`
+	TrustLevel int64             `json:"trust_level"`
+}
+
+// AdminPlayerRole defines model for AdminPlayer.Role.
+type AdminPlayerRole string
+
+// AdminPlayerStatus defines model for AdminPlayer.Status.
+type AdminPlayerStatus string
+
+// AdminPlayerList defines model for AdminPlayerList.
+type AdminPlayerList struct {
+	Players []AdminPlayer `json:"players"`
+}
+
+// AdminProvider defines model for AdminProvider.
+type AdminProvider struct {
+	// Accounts How many accounts can sign in with it.
+	Accounts    int               `json:"accounts"`
+	AuthUrl     *string           `json:"auth_url,omitempty"`
+	ClientId    string            `json:"client_id"`
+	Enabled     bool              `json:"enabled"`
+	HasSecret   bool              `json:"has_secret"`
+	Id          string            `json:"id"`
+	IdField     *string           `json:"id_field,omitempty"`
+	Issuer      *string           `json:"issuer,omitempty"`
+	Kind        AdminProviderKind `json:"kind"`
+	Name        string            `json:"name"`
+	NameField   *string           `json:"name_field,omitempty"`
+	Position    int               `json:"position"`
+	Scopes      []string          `json:"scopes"`
+	TokenUrl    *string           `json:"token_url,omitempty"`
+	UpdatedAt   time.Time         `json:"updated_at"`
+	UpdatedBy   string            `json:"updated_by"`
+	UserinfoUrl *string           `json:"userinfo_url,omitempty"`
+}
+
+// AdminProviderKind defines model for AdminProvider.Kind.
+type AdminProviderKind string
+
+// AdminRulesetInfo defines model for AdminRulesetInfo.
+type AdminRulesetInfo struct {
+	Base       *RulesetRef `json:"base,omitempty"`
+	Configured RulesetRef  `json:"configured"`
+
+	// ConfiguredChanged The configured ruleset changed since the edits started from it.
+	ConfiguredChanged *bool `json:"configured_changed,omitempty"`
+
+	// Editable False when this server can't save ruleset edits.
+	Editable bool `json:"editable"`
+
+	// Edited True when the galaxy plays a copy edited in the admin panel.
+	Edited  bool   `json:"edited"`
+	Id      string `json:"id"`
+	Name    string `json:"name"`
+	Sha256  string `json:"sha256"`
+	Version string `json:"version"`
+}
+
+// AdminSetting defines model for AdminSetting.
+type AdminSetting struct {
+	// ConfigValue The value from config.toml and the environment.
+	ConfigValue any    `json:"config_value"`
+	Help        string `json:"help"`
+
+	// Key Example: galaxy.registration
+	Key   string           `json:"key"`
+	Kind  AdminSettingKind `json:"kind"`
+	Label string           `json:"label"`
+
+	// Max Largest value, or for strings the most characters.
+	Max *float64 `json:"max,omitempty"`
+
+	// Min Smallest value, or for strings the fewest characters.
+	Min        *float64   `json:"min,omitempty"`
+	Options    *[]string  `json:"options,omitempty"`
+	Overridden bool       `json:"overridden"`
+	UpdatedAt  *time.Time `json:"updated_at,omitempty"`
+	UpdatedBy  *string    `json:"updated_by,omitempty"`
+
+	// Value The value the galaxy uses now.
+	Value any `json:"value"`
+}
+
+// AdminSettingKind defines model for AdminSetting.Kind.
+type AdminSettingKind string
+
+// AdminSettings defines model for AdminSettings.
+type AdminSettings struct {
+	// Config Config that can only be changed in config.toml or the environment, shown for reference.
+	Config   []ConfigEntry  `json:"config"`
+	Settings []AdminSetting `json:"settings"`
+}
+
+// AuditEntry defines model for AuditEntry.
+type AuditEntry struct {
+	// Action Example: player.approve
+	Action string `json:"action"`
+
+	// Actor Fingerprint of the GM, or "cli", "console" or "server".
+	Actor     string         `json:"actor"`
+	ActorName *string        `json:"actor_name,omitempty"`
+	At        time.Time      `json:"at"`
+	Details   map[string]any `json:"details"`
+	Id        int64          `json:"id"`
+}
+
+// AuditPage defines model for AuditPage.
+type AuditPage struct {
+	Entries []AuditEntry `json:"entries"`
+
+	// NextBefore Pass as `before` for the next page. Absent on the last page.
+	NextBefore *int64 `json:"next_before,omitempty"`
+}
+
 // AuthInfo defines model for AuthInfo.
 type AuthInfo struct {
+	// BrowserLogin Path of the web page for signing in through the browser.
+	//
+	// Example: /login
+	BrowserLogin string `json:"browser_login"`
+
 	// KeyTypes Accepted player key types.
 	KeyTypes []AuthInfoKeyTypes `json:"key_types"`
 
@@ -119,16 +559,47 @@ type AuthInfo struct {
 
 	// MinRsaBits Example: 2048
 	MinRsaBits int `json:"min_rsa_bits"`
+
+	// Passkeys Players can sign in with passkeys on the galaxy's website.
+	Passkeys bool `json:"passkeys"`
+
+	// Providers Sign-in providers the GM set up, for signing in on the galaxy's website.
+	Providers []ProviderRef `json:"providers"`
 }
 
 // AuthInfoKeyTypes defines model for AuthInfo.KeyTypes.
 type AuthInfoKeyTypes string
 
+// Ban defines model for Ban.
+type Ban struct {
+	Category  BanCategory `json:"category"`
+	CreatedAt time.Time   `json:"created_at"`
+	ExpiresAt *time.Time  `json:"expires_at,omitempty"`
+
+	// Reason Private to GMs.
+	Reason string `json:"reason"`
+}
+
+// BanCategory defines model for Ban.Category.
+type BanCategory string
+
+// BanRequest defines model for BanRequest.
+type BanRequest struct {
+	Category BanRequestCategory `json:"category"`
+
+	// ExpiresAt When the ban ends. Leave out for a permanent ban.
+	ExpiresAt *time.Time `json:"expires_at,omitempty"`
+	Reason    *string    `json:"reason,omitempty"`
+}
+
+// BanRequestCategory defines model for BanRequest.Category.
+type BanRequestCategory string
+
 // Challenge defines model for Challenge.
 type Challenge struct {
 	ExpiresAt time.Time `json:"expires_at"`
 
-	// Fingerprint The player's ID, the lowercase hex SHA-256 of the key's DER encoding.
+	// Fingerprint The key's fingerprint, the lowercase hex SHA-256 of its DER encoding.
 	Fingerprint string `json:"fingerprint"`
 	Nonce       string `json:"nonce"`
 }
@@ -139,6 +610,19 @@ type ChallengeRequest struct {
 	// least 2048 bits, or Ed25519. Godot's
 	// `CryptoKey.save_to_string(true)` produces this.
 	PublicKey string `json:"public_key"`
+}
+
+// ConfigEntry defines model for ConfigEntry.
+type ConfigEntry struct {
+	Key   string `json:"key"`
+	Value string `json:"value"`
+}
+
+// Credentials defines model for Credentials.
+type Credentials struct {
+	Identities []IdentityCredential `json:"identities"`
+	Keys       []KeyCredential      `json:"keys"`
+	Passkeys   []PasskeyCredential  `json:"passkeys"`
 }
 
 // DefenseEvent defines model for DefenseEvent.
@@ -178,12 +662,74 @@ type Faction struct {
 // FactionKind defines model for Faction.Kind.
 type FactionKind string
 
+// Handoff defines model for Handoff.
+type Handoff struct {
+	Code      string    `json:"code"`
+	ExpiresAt time.Time `json:"expires_at"`
+}
+
+// HandoffRequest defines model for HandoffRequest.
+type HandoffRequest struct {
+	// CodeChallenge Unpadded base64url SHA-256 of the launcher's code verifier.
+	CodeChallenge string `json:"code_challenge"`
+
+	// RedirectUri Example: http://127.0.0.1:43123/callback
+	RedirectUri string `json:"redirect_uri"`
+}
+
 // HistoryPoint defines model for HistoryPoint.
 type HistoryPoint struct {
 	Liberation float64   `json:"liberation"`
 	Owner      string    `json:"owner"`
 	RecordedAt time.Time `json:"recorded_at"`
 	Tick       int64     `json:"tick"`
+}
+
+// IdentityCredential defines model for IdentityCredential.
+type IdentityCredential struct {
+	AddedAt      time.Time  `json:"added_at"`
+	Display      string     `json:"display"`
+	Id           string     `json:"id"`
+	LastUsedAt   *time.Time `json:"last_used_at,omitempty"`
+	Provider     string     `json:"provider"`
+	ProviderName string     `json:"provider_name"`
+}
+
+// Invite defines model for Invite.
+type Invite struct {
+	// Code Example: K7QM-WX3R
+	Code      string    `json:"code"`
+	CreatedAt time.Time `json:"created_at"`
+
+	// CreatedBy Fingerprint of the GM who made it, or "cli".
+	CreatedBy string     `json:"created_by"`
+	ExpiresAt *time.Time `json:"expires_at,omitempty"`
+	UsesLeft  int64      `json:"uses_left"`
+}
+
+// InviteList defines model for InviteList.
+type InviteList struct {
+	Invites []Invite `json:"invites"`
+}
+
+// InviteRequest defines model for InviteRequest.
+type InviteRequest struct {
+	// ExpiresInHours How long the code works. 0 means forever.
+	ExpiresInHours *int `json:"expires_in_hours,omitempty"`
+	Uses           *int `json:"uses,omitempty"`
+}
+
+// KeyCredential defines model for KeyCredential.
+type KeyCredential struct {
+	AddedAt     time.Time  `json:"added_at"`
+	Fingerprint string     `json:"fingerprint"`
+	LastUsedAt  *time.Time `json:"last_used_at,omitempty"`
+}
+
+// KeyRequest defines model for KeyRequest.
+type KeyRequest struct {
+	// Fingerprint 64 lowercase hex characters, as the launcher shows it.
+	Fingerprint string `json:"fingerprint"`
 }
 
 // MajorOrder defines model for MajorOrder.
@@ -205,7 +751,9 @@ type Manifest struct {
 	Name string `json:"name"`
 
 	// PublicUrl Example: https://orion.example.net
-	PublicUrl    string               `json:"public_url"`
+	PublicUrl string `json:"public_url"`
+
+	// Registration How new players join. `oidc` means only through a sign-in provider.
 	Registration ManifestRegistration `json:"registration"`
 
 	// RequiredMods Mods a player must install to join. Always empty until mods exist.
@@ -221,7 +769,7 @@ type Manifest struct {
 	ServerVersion string `json:"server_version"`
 }
 
-// ManifestRegistration defines model for Manifest.Registration.
+// ManifestRegistration How new players join. `oidc` means only through a sign-in provider.
 type ManifestRegistration string
 
 // ModRef defines model for ModRef.
@@ -231,10 +779,71 @@ type ModRef struct {
 	Version string `json:"version"`
 }
 
+// NamedDefinition defines model for NamedDefinition.
+type NamedDefinition struct {
+	Description *string `json:"description,omitempty"`
+	Name        string  `json:"name"`
+}
+
+// NamedEntry defines model for NamedEntry.
+type NamedEntry struct {
+	Description *string `json:"description,omitempty"`
+	Id          string  `json:"id"`
+	Name        string  `json:"name"`
+}
+
+// PasskeyCredential defines model for PasskeyCredential.
+type PasskeyCredential struct {
+	AddedAt    time.Time  `json:"added_at"`
+	Id         string     `json:"id"`
+	LastUsedAt *time.Time `json:"last_used_at,omitempty"`
+	Name       string     `json:"name"`
+}
+
+// PasskeyOptions defines model for PasskeyOptions.
+type PasskeyOptions struct {
+	// Flow Send back with the browser's answer. Valid 5 minutes.
+	Flow string `json:"flow"`
+
+	// Options A `CredentialCreationOptions` or `CredentialRequestOptions` in
+	// JSON form, with binary values as base64url: its `publicKey`
+	// member suits `PublicKeyCredential.parseCreationOptionsFromJSON()`
+	// or `parseRequestOptionsFromJSON()`.
+	Options map[string]any `json:"options"`
+}
+
+// PasskeyResponse defines model for PasskeyResponse.
+type PasskeyResponse struct {
+	// Credential The browser's `PublicKeyCredential`, as its `toJSON()` gives it.
+	Credential map[string]any `json:"credential"`
+	Flow       string         `json:"flow"`
+
+	// Name A name for a new passkey, such as the device it is on.
+	Name *string `json:"name,omitempty"`
+}
+
+// PasskeyStatus defines model for PasskeyStatus.
+type PasskeyStatus struct {
+	// Enabled The `auth.passkeys` setting.
+	Enabled bool   `json:"enabled"`
+	Origin  string `json:"origin"`
+
+	// Problem Why passkeys can't work with the galaxy's public URL, if they can't.
+	Problem *string `json:"problem,omitempty"`
+
+	// RpId The domain passkeys are made for, from the galaxy's public URL. Changing it makes existing passkeys stop working.
+	RpId string `json:"rp_id"`
+}
+
+// PauseRequest defines model for PauseRequest.
+type PauseRequest struct {
+	Paused bool `json:"paused"`
+}
+
 // PendingApproval defines model for PendingApproval.
 type PendingApproval struct {
-	Fingerprint string                `json:"fingerprint"`
-	Status      PendingApprovalStatus `json:"status"`
+	PlayerId string                `json:"player_id"`
+	Status   PendingApprovalStatus `json:"status"`
 }
 
 // PendingApprovalStatus defines model for PendingApproval.Status.
@@ -256,10 +865,44 @@ type Planet struct {
 	Sector   string   `json:"sector"`
 }
 
+// PlanetDefinition defines model for PlanetDefinition.
+type PlanetDefinition struct {
+	Biome       string  `json:"biome"`
+	Description *string `json:"description,omitempty"`
+
+	// Liberation Starting liberation. Leave out for the default (100 if the player faction owns it, 0 otherwise).
+	Liberation *float64 `json:"liberation,omitempty"`
+
+	// Links Planets this one has supply lines to. Leave out to keep its supply lines as they are.
+	Links        *[]string `json:"links,omitempty"`
+	MissionTypes *[]string `json:"mission_types,omitempty"`
+	Name         string    `json:"name"`
+
+	// Owner Starting owner (a faction ID).
+	Owner      string   `json:"owner"`
+	Position   Position `json:"position"`
+	Resistance *float64 `json:"resistance,omitempty"`
+	Sector     string   `json:"sector"`
+}
+
 // PlanetHistory defines model for PlanetHistory.
 type PlanetHistory struct {
 	Planet string         `json:"planet"`
 	Points []HistoryPoint `json:"points"`
+}
+
+// PlanetStateChange defines model for PlanetStateChange.
+type PlanetStateChange struct {
+	Liberation *float64 `json:"liberation,omitempty"`
+	Owner      *string  `json:"owner,omitempty"`
+}
+
+// PlayerCounts defines model for PlayerCounts.
+type PlayerCounts struct {
+	Active  int64 `json:"active"`
+	Banned  int64 `json:"banned"`
+	Gms     int64 `json:"gms"`
+	Pending int64 `json:"pending"`
 }
 
 // Position defines model for Position.
@@ -270,10 +913,13 @@ type Position struct {
 
 // Profile defines model for Profile.
 type Profile struct {
-	CreatedAt         time.Time `json:"created_at"`
-	Fingerprint       string    `json:"fingerprint"`
-	MissionsCompleted int       `json:"missions_completed"`
-	Name              string    `json:"name"`
+	CreatedAt time.Time `json:"created_at"`
+
+	// Id The account's ID. Accounts made before accounts had IDs of
+	// their own use their first key's fingerprint.
+	Id                string `json:"id"`
+	MissionsCompleted int    `json:"missions_completed"`
+	Name              string `json:"name"`
 
 	// Probation On probation, a player can't host missions and contributes at a reduced rate.
 	Probation  bool        `json:"probation"`
@@ -293,6 +939,81 @@ type Progress struct {
 	Xp       int64    `json:"xp"`
 }
 
+// ProviderInput defines model for ProviderInput.
+type ProviderInput struct {
+	// AuthUrl oauth2 only.
+	AuthUrl      *string `json:"auth_url,omitempty"`
+	ClientId     string  `json:"client_id"`
+	ClientSecret *string `json:"client_secret,omitempty"`
+	Enabled      bool    `json:"enabled"`
+
+	// IdField oauth2 only. The user-info field with the account's stable ID.
+	IdField *string `json:"id_field,omitempty"`
+
+	// Issuer oidc only.
+	Issuer *string `json:"issuer,omitempty"`
+
+	// Kind `oidc` finds everything from the issuer. `oauth2` is for
+	// providers without OpenID Connect, such as Discord and GitHub:
+	// give the addresses and which user-info fields hold the ID and
+	// the name.
+	Kind ProviderInputKind `json:"kind"`
+
+	// Name Shown on the sign-in button.
+	Name string `json:"name"`
+
+	// NameField oauth2 only. User-info fields to take a name from, comma-separated, first non-empty wins.
+	NameField *string `json:"name_field,omitempty"`
+
+	// Position Order on the sign-in page, smallest first.
+	Position *int      `json:"position,omitempty"`
+	Scopes   *[]string `json:"scopes,omitempty"`
+
+	// TokenUrl oauth2 only.
+	TokenUrl *string `json:"token_url,omitempty"`
+
+	// UserinfoUrl oauth2 only.
+	UserinfoUrl *string `json:"userinfo_url,omitempty"`
+}
+
+// ProviderInputKind `oidc` finds everything from the issuer. `oauth2` is for
+// providers without OpenID Connect, such as Discord and GitHub:
+// give the addresses and which user-info fields hold the ID and
+// the name.
+type ProviderInputKind string
+
+// ProviderRef defines model for ProviderRef.
+type ProviderRef struct {
+	// Id Example: discord
+	Id string `json:"id"`
+
+	// Name Example: Discord
+	Name string `json:"name"`
+}
+
+// ProviderSignupRequest defines model for ProviderSignupRequest.
+type ProviderSignupRequest struct {
+	CodeVerifier string `json:"code_verifier"`
+
+	// InviteCode Required when registration is "invite".
+	InviteCode *string `json:"invite_code,omitempty"`
+
+	// Name 2 to 32 characters.
+	Name   string `json:"name"`
+	Ticket string `json:"ticket"`
+}
+
+// ProviderStart defines model for ProviderStart.
+type ProviderStart struct {
+	Url string `json:"url"`
+}
+
+// ProviderStartRequest defines model for ProviderStartRequest.
+type ProviderStartRequest struct {
+	// CodeChallenge Unpadded base64url SHA-256 of a verifier the web page keeps, to redeem the result.
+	CodeChallenge string `json:"code_challenge"`
+}
+
 // RegisterRequest defines model for RegisterRequest.
 type RegisterRequest struct {
 	// InviteCode Required when registration is "invite".
@@ -308,6 +1029,14 @@ type RegisterRequest struct {
 	// Timestamp Unix time in seconds. Must be within 5 minutes of the server's clock.
 	Timestamp int64 `json:"timestamp"`
 }
+
+// RoleRequest defines model for RoleRequest.
+type RoleRequest struct {
+	Role RoleRequestRole `json:"role"`
+}
+
+// RoleRequestRole defines model for RoleRequest.Role.
+type RoleRequestRole string
 
 // RulesetInfo defines model for RulesetInfo.
 type RulesetInfo struct {
@@ -332,6 +1061,14 @@ type RulesetInfo struct {
 	Version string `json:"version"`
 }
 
+// RulesetRef defines model for RulesetRef.
+type RulesetRef struct {
+	Id      string  `json:"id"`
+	Path    *string `json:"path,omitempty"`
+	Sha256  string  `json:"sha256"`
+	Version string  `json:"version"`
+}
+
 // Sector defines model for Sector.
 type Sector struct {
 	Id   string `json:"id"`
@@ -345,6 +1082,12 @@ type Session struct {
 
 	// Token Send as `Authorization: Bearer <token>`.
 	Token string `json:"token"`
+}
+
+// SettingValue defines model for SettingValue.
+type SettingValue struct {
+	// Value A string, number, whole number or boolean, as the setting's kind says.
+	Value any `json:"value"`
 }
 
 // SignedRequest A signature over the login message: these four lines joined with
@@ -368,6 +1111,21 @@ type SignedRequest struct {
 	Timestamp int64 `json:"timestamp"`
 }
 
+// SignupDetails defines model for SignupDetails.
+type SignupDetails struct {
+	// InviteCode Required when registration is "invite".
+	InviteCode *string `json:"invite_code,omitempty"`
+
+	// Name 2 to 32 characters.
+	Name string `json:"name"`
+}
+
+// TokenRequest defines model for TokenRequest.
+type TokenRequest struct {
+	Code         string `json:"code"`
+	CodeVerifier string `json:"code_verifier"`
+}
+
 // WarState defines model for WarState.
 type WarState struct {
 	DefenseEvents  []DefenseEvent `json:"defense_events"`
@@ -385,6 +1143,59 @@ type WarState struct {
 	TickMinutes int        `json:"tick_minutes"`
 }
 
+// WarStatus defines model for WarStatus.
+type WarStatus struct {
+	LastTickAt  *time.Time `json:"last_tick_at,omitempty"`
+	Paused      bool       `json:"paused"`
+	Planets     int        `json:"planets"`
+	Tick        int64      `json:"tick"`
+	TickMinutes int        `json:"tick_minutes"`
+}
+
+// CredentialID defines model for CredentialID.
+type CredentialID = string
+
+// KeyFingerprint defines model for KeyFingerprint.
+type KeyFingerprint = string
+
+// PlayerID defines model for PlayerID.
+type PlayerID = string
+
+// ProviderID defines model for ProviderID.
+type ProviderID = string
+
+// RulesetID defines model for RulesetID.
+type RulesetID = string
+
+// SettingKey Example: galaxy.name
+type SettingKey = string
+
+// AdminAuditLogParams defines parameters for AdminAuditLog.
+type AdminAuditLogParams struct {
+	// Before Only entries older than this ID, to page back.
+	Before *int64 `form:"before,omitempty" json:"before,omitempty"`
+
+	// Limit At most this many entries (1 to 500, default 100).
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// AdminListPlayersParams defines parameters for AdminListPlayers.
+type AdminListPlayersParams struct {
+	// Status Only players with this status.
+	Status *AdminListPlayersParamsStatus `form:"status,omitempty" json:"status,omitempty"`
+}
+
+// AdminListPlayersParamsStatus defines parameters for AdminListPlayers.
+type AdminListPlayersParamsStatus string
+
+// ProviderCallbackParams defines parameters for ProviderCallback.
+type ProviderCallbackParams struct {
+	State            *string `form:"state,omitempty" json:"state,omitempty"`
+	Code             *string `form:"code,omitempty" json:"code,omitempty"`
+	Error            *string `form:"error,omitempty" json:"error,omitempty"`
+	ErrorDescription *string `form:"error_description,omitempty" json:"error_description,omitempty"`
+}
+
 // GetWarHistoryParams defines parameters for GetWarHistory.
 type GetWarHistoryParams struct {
 	Planet string `form:"planet" json:"planet"`
@@ -396,35 +1207,242 @@ type GetWarHistoryParams struct {
 	To *time.Time `form:"to,omitempty" json:"to,omitempty"`
 }
 
+// AdminPutProviderJSONRequestBody defines body for AdminPutProvider for application/json ContentType.
+type AdminPutProviderJSONRequestBody = ProviderInput
+
+// AdminPutBiomeJSONRequestBody defines body for AdminPutBiome for application/json ContentType.
+type AdminPutBiomeJSONRequestBody = NamedDefinition
+
+// AdminPutPlanetJSONRequestBody defines body for AdminPutPlanet for application/json ContentType.
+type AdminPutPlanetJSONRequestBody = PlanetDefinition
+
+// AdminPutSectorJSONRequestBody defines body for AdminPutSector for application/json ContentType.
+type AdminPutSectorJSONRequestBody = NamedDefinition
+
+// AdminAddGMJSONRequestBody defines body for AdminAddGM for application/json ContentType.
+type AdminAddGMJSONRequestBody = KeyRequest
+
+// AdminCreateInviteJSONRequestBody defines body for AdminCreateInvite for application/json ContentType.
+type AdminCreateInviteJSONRequestBody = InviteRequest
+
+// AdminBanPlayerJSONRequestBody defines body for AdminBanPlayer for application/json ContentType.
+type AdminBanPlayerJSONRequestBody = BanRequest
+
+// AdminReplacePlayerKeyJSONRequestBody defines body for AdminReplacePlayerKey for application/json ContentType.
+type AdminReplacePlayerKeyJSONRequestBody = KeyRequest
+
+// AdminSetPlayerRoleJSONRequestBody defines body for AdminSetPlayerRole for application/json ContentType.
+type AdminSetPlayerRoleJSONRequestBody = RoleRequest
+
+// AdminSetSettingJSONRequestBody defines body for AdminSetSetting for application/json ContentType.
+type AdminSetSettingJSONRequestBody = SettingValue
+
+// AdminSetWarPausedJSONRequestBody defines body for AdminSetWarPaused for application/json ContentType.
+type AdminSetWarPausedJSONRequestBody = PauseRequest
+
+// AdminSetPlanetStateJSONRequestBody defines body for AdminSetPlanetState for application/json ContentType.
+type AdminSetPlanetStateJSONRequestBody = PlanetStateChange
+
 // CreateChallengeJSONRequestBody defines body for CreateChallenge for application/json ContentType.
 type CreateChallengeJSONRequestBody = ChallengeRequest
+
+// CreateHandoffJSONRequestBody defines body for CreateHandoff for application/json ContentType.
+type CreateHandoffJSONRequestBody = HandoffRequest
+
+// PasskeyLoginJSONRequestBody defines body for PasskeyLogin for application/json ContentType.
+type PasskeyLoginJSONRequestBody = PasskeyResponse
+
+// PasskeySignupJSONRequestBody defines body for PasskeySignup for application/json ContentType.
+type PasskeySignupJSONRequestBody = PasskeyResponse
+
+// PasskeySignupOptionsJSONRequestBody defines body for PasskeySignupOptions for application/json ContentType.
+type PasskeySignupOptionsJSONRequestBody = SignupDetails
+
+// StartProviderLoginJSONRequestBody defines body for StartProviderLogin for application/json ContentType.
+type StartProviderLoginJSONRequestBody = ProviderStartRequest
 
 // RegisterJSONRequestBody defines body for Register for application/json ContentType.
 type RegisterJSONRequestBody = RegisterRequest
 
+// ProviderSignupJSONRequestBody defines body for ProviderSignup for application/json ContentType.
+type ProviderSignupJSONRequestBody = ProviderSignupRequest
+
+// RedeemLoginCodeJSONRequestBody defines body for RedeemLoginCode for application/json ContentType.
+type RedeemLoginCodeJSONRequestBody = TokenRequest
+
 // VerifyLoginJSONRequestBody defines body for VerifyLogin for application/json ContentType.
 type VerifyLoginJSONRequestBody = SignedRequest
+
+// AddMyKeyJSONRequestBody defines body for AddMyKey for application/json ContentType.
+type AddMyKeyJSONRequestBody = AddKeyRequest
+
+// AddMyPasskeyJSONRequestBody defines body for AddMyPasskey for application/json ContentType.
+type AddMyPasskeyJSONRequestBody = PasskeyResponse
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
 	// GetManifest Galaxy manifest
 	// (GET /.well-known/libretroopers.json)
 	GetManifest(w http.ResponseWriter, r *http.Request)
+	// AdminAuditLog The audit log, newest first
+	// (GET /api/v1/admin/audit)
+	AdminAuditLog(w http.ResponseWriter, r *http.Request, params AdminAuditLogParams)
+	// AdminGetAuth Sign-in methods
+	// (GET /api/v1/admin/auth)
+	AdminGetAuth(w http.ResponseWriter, r *http.Request)
+	// AdminDeleteProvider Remove a sign-in provider
+	// (DELETE /api/v1/admin/auth/providers/{provider})
+	AdminDeleteProvider(w http.ResponseWriter, r *http.Request, provider ProviderID)
+	// AdminPutProvider Add or change a sign-in provider
+	// (PUT /api/v1/admin/auth/providers/{provider})
+	AdminPutProvider(w http.ResponseWriter, r *http.Request, provider ProviderID)
+	// AdminGetGalaxy The galaxy's definition and current state, for editing
+	// (GET /api/v1/admin/galaxy)
+	AdminGetGalaxy(w http.ResponseWriter, r *http.Request)
+	// AdminDeleteBiome Remove a biome no planet uses
+	// (DELETE /api/v1/admin/galaxy/biomes/{id})
+	AdminDeleteBiome(w http.ResponseWriter, r *http.Request, id RulesetID)
+	// AdminPutBiome Create or rename a biome
+	// (PUT /api/v1/admin/galaxy/biomes/{id})
+	AdminPutBiome(w http.ResponseWriter, r *http.Request, id RulesetID)
+	// AdminDeletePlanet Remove a planet
+	// (DELETE /api/v1/admin/galaxy/planets/{id})
+	AdminDeletePlanet(w http.ResponseWriter, r *http.Request, id RulesetID)
+	// AdminPutPlanet Create a planet, or change its definition
+	// (PUT /api/v1/admin/galaxy/planets/{id})
+	AdminPutPlanet(w http.ResponseWriter, r *http.Request, id RulesetID)
+	// AdminResetGalaxy Discard the admin panel's ruleset edits
+	// (POST /api/v1/admin/galaxy/reset)
+	AdminResetGalaxy(w http.ResponseWriter, r *http.Request)
+	// AdminDeleteSector Remove a sector with no planets
+	// (DELETE /api/v1/admin/galaxy/sectors/{id})
+	AdminDeleteSector(w http.ResponseWriter, r *http.Request, id RulesetID)
+	// AdminPutSector Create or rename a sector
+	// (PUT /api/v1/admin/galaxy/sectors/{id})
+	AdminPutSector(w http.ResponseWriter, r *http.Request, id RulesetID)
+	// AdminAddGM Make a key's owner a GM
+	// (POST /api/v1/admin/gms)
+	AdminAddGM(w http.ResponseWriter, r *http.Request)
+	// AdminListInvites Invite codes, newest first
+	// (GET /api/v1/admin/invites)
+	AdminListInvites(w http.ResponseWriter, r *http.Request)
+	// AdminCreateInvite Create an invite code
+	// (POST /api/v1/admin/invites)
+	AdminCreateInvite(w http.ResponseWriter, r *http.Request)
+	// AdminDeleteInvite Revoke an invite code
+	// (DELETE /api/v1/admin/invites/{code})
+	AdminDeleteInvite(w http.ResponseWriter, r *http.Request, code string)
+	// AdminOverview The admin panel's front page
+	// (GET /api/v1/admin/overview)
+	AdminOverview(w http.ResponseWriter, r *http.Request)
+	// AdminListPlayers Players, oldest first
+	// (GET /api/v1/admin/players)
+	AdminListPlayers(w http.ResponseWriter, r *http.Request, params AdminListPlayersParams)
+	// AdminDeletePlayer Delete an account
+	// (DELETE /api/v1/admin/players/{player})
+	AdminDeletePlayer(w http.ResponseWriter, r *http.Request, player PlayerID)
+	// AdminApprovePlayer Let a pending player in
+	// (POST /api/v1/admin/players/{player}/approve)
+	AdminApprovePlayer(w http.ResponseWriter, r *http.Request, player PlayerID)
+	// AdminUnbanPlayer Lift a player's ban
+	// (DELETE /api/v1/admin/players/{player}/ban)
+	AdminUnbanPlayer(w http.ResponseWriter, r *http.Request, player PlayerID)
+	// AdminBanPlayer Ban a player
+	// (PUT /api/v1/admin/players/{player}/ban)
+	AdminBanPlayer(w http.ResponseWriter, r *http.Request, player PlayerID)
+	// AdminReplacePlayerKey Replace a player's keys
+	// (PUT /api/v1/admin/players/{player}/key)
+	AdminReplacePlayerKey(w http.ResponseWriter, r *http.Request, player PlayerID)
+	// AdminRejectPlayer Delete a pending player's account
+	// (POST /api/v1/admin/players/{player}/reject)
+	AdminRejectPlayer(w http.ResponseWriter, r *http.Request, player PlayerID)
+	// AdminSetPlayerRole Make a player a GM, or a GM a player
+	// (PUT /api/v1/admin/players/{player}/role)
+	AdminSetPlayerRole(w http.ResponseWriter, r *http.Request, player PlayerID)
+	// AdminListSettings Settings GMs can change, and the config they can't
+	// (GET /api/v1/admin/settings)
+	AdminListSettings(w http.ResponseWriter, r *http.Request)
+	// AdminResetSetting Return a setting to the config's value
+	// (DELETE /api/v1/admin/settings/{key})
+	AdminResetSetting(w http.ResponseWriter, r *http.Request, key SettingKey)
+	// AdminSetSetting Override a setting
+	// (PUT /api/v1/admin/settings/{key})
+	AdminSetSetting(w http.ResponseWriter, r *http.Request, key SettingKey)
+	// AdminSetWarPaused Pause or resume the war
+	// (PUT /api/v1/admin/war/paused)
+	AdminSetWarPaused(w http.ResponseWriter, r *http.Request)
+	// AdminSetPlanetState Change a planet's owner or liberation in the war
+	// (PATCH /api/v1/admin/war/planets/{id})
+	AdminSetPlanetState(w http.ResponseWriter, r *http.Request, id RulesetID)
 	// CreateChallenge Start a login
 	// (POST /api/v1/auth/challenge)
 	CreateChallenge(w http.ResponseWriter, r *http.Request)
+	// CreateHandoff Make a sign-in code for a launcher
+	// (POST /api/v1/auth/handoff)
+	CreateHandoff(w http.ResponseWriter, r *http.Request)
 	// Logout End the session
 	// (POST /api/v1/auth/logout)
 	Logout(w http.ResponseWriter, r *http.Request)
+	// ProviderCallback Where providers send the browser back
+	// (GET /api/v1/auth/oidc/callback)
+	ProviderCallback(w http.ResponseWriter, r *http.Request, params ProviderCallbackParams)
+	// PasskeyLogin Finish signing in with a passkey
+	// (POST /api/v1/auth/passkey/login)
+	PasskeyLogin(w http.ResponseWriter, r *http.Request)
+	// PasskeyLoginOptions Start signing in with a passkey
+	// (POST /api/v1/auth/passkey/login/options)
+	PasskeyLoginOptions(w http.ResponseWriter, r *http.Request)
+	// PasskeySignup Finish creating an account with a passkey
+	// (POST /api/v1/auth/passkey/signup)
+	PasskeySignup(w http.ResponseWriter, r *http.Request)
+	// PasskeySignupOptions Start creating an account with a passkey
+	// (POST /api/v1/auth/passkey/signup/options)
+	PasskeySignupOptions(w http.ResponseWriter, r *http.Request)
+	// StartProviderLogin Start signing in with a provider
+	// (POST /api/v1/auth/providers/{provider}/start)
+	StartProviderLogin(w http.ResponseWriter, r *http.Request, provider ProviderID)
 	// Register Create an account
 	// (POST /api/v1/auth/register)
 	Register(w http.ResponseWriter, r *http.Request)
+	// ProviderSignup Create an account for a provider identity
+	// (POST /api/v1/auth/signup)
+	ProviderSignup(w http.ResponseWriter, r *http.Request)
+	// RedeemLoginCode Trade a sign-in code for a session
+	// (POST /api/v1/auth/token)
+	RedeemLoginCode(w http.ResponseWriter, r *http.Request)
 	// VerifyLogin Finish a login
 	// (POST /api/v1/auth/verify)
 	VerifyLogin(w http.ResponseWriter, r *http.Request)
+	// DeleteMe Delete the logged-in player's account
+	// (DELETE /api/v1/me)
+	DeleteMe(w http.ResponseWriter, r *http.Request)
 	// GetMe The logged-in player's profile and progress
 	// (GET /api/v1/me)
 	GetMe(w http.ResponseWriter, r *http.Request)
+	// ListMyCredentials The logged-in player's ways to log in
+	// (GET /api/v1/me/credentials)
+	ListMyCredentials(w http.ResponseWriter, r *http.Request)
+	// RemoveMyIdentity Unlink a provider account
+	// (DELETE /api/v1/me/identities/{credential})
+	RemoveMyIdentity(w http.ResponseWriter, r *http.Request, credential CredentialID)
+	// StartLinkProvider Start linking a provider account
+	// (POST /api/v1/me/identities/{provider}/start)
+	StartLinkProvider(w http.ResponseWriter, r *http.Request, provider ProviderID)
+	// AddMyKey Add or replace a key
+	// (POST /api/v1/me/keys)
+	AddMyKey(w http.ResponseWriter, r *http.Request)
+	// RemoveMyKey Remove a key
+	// (DELETE /api/v1/me/keys/{fingerprint})
+	RemoveMyKey(w http.ResponseWriter, r *http.Request, fingerprint KeyFingerprint)
+	// AddMyPasskey Finish adding a passkey
+	// (POST /api/v1/me/passkeys)
+	AddMyPasskey(w http.ResponseWriter, r *http.Request)
+	// MyPasskeyOptions Start adding a passkey
+	// (POST /api/v1/me/passkeys/options)
+	MyPasskeyOptions(w http.ResponseWriter, r *http.Request)
+	// RemoveMyPasskey Remove a passkey
+	// (DELETE /api/v1/me/passkeys/{credential})
+	RemoveMyPasskey(w http.ResponseWriter, r *http.Request, credential CredentialID)
 	// GetWar Full current war state
 	// (GET /api/v1/war)
 	GetWar(w http.ResponseWriter, r *http.Request)
@@ -459,11 +1477,724 @@ func (siw *ServerInterfaceWrapper) GetManifest(w http.ResponseWriter, r *http.Re
 	handler.ServeHTTP(w, r)
 }
 
+// AdminAuditLog operation middleware
+func (siw *ServerInterfaceWrapper) AdminAuditLog(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params AdminAuditLogParams
+
+	// ------------- Optional query parameter "before" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "before", r.URL.Query(), &params.Before, runtime.BindQueryParameterOptions{Type: "integer", Format: "int64"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "before"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "before", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminAuditLog(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminGetAuth operation middleware
+func (siw *ServerInterfaceWrapper) AdminGetAuth(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminGetAuth(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminDeleteProvider operation middleware
+func (siw *ServerInterfaceWrapper) AdminDeleteProvider(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "provider" -------------
+	var provider ProviderID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "provider", r.PathValue("provider"), &provider, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "provider", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminDeleteProvider(w, r, provider)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminPutProvider operation middleware
+func (siw *ServerInterfaceWrapper) AdminPutProvider(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "provider" -------------
+	var provider ProviderID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "provider", r.PathValue("provider"), &provider, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "provider", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminPutProvider(w, r, provider)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminGetGalaxy operation middleware
+func (siw *ServerInterfaceWrapper) AdminGetGalaxy(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminGetGalaxy(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminDeleteBiome operation middleware
+func (siw *ServerInterfaceWrapper) AdminDeleteBiome(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id RulesetID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminDeleteBiome(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminPutBiome operation middleware
+func (siw *ServerInterfaceWrapper) AdminPutBiome(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id RulesetID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminPutBiome(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminDeletePlanet operation middleware
+func (siw *ServerInterfaceWrapper) AdminDeletePlanet(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id RulesetID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminDeletePlanet(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminPutPlanet operation middleware
+func (siw *ServerInterfaceWrapper) AdminPutPlanet(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id RulesetID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminPutPlanet(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminResetGalaxy operation middleware
+func (siw *ServerInterfaceWrapper) AdminResetGalaxy(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminResetGalaxy(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminDeleteSector operation middleware
+func (siw *ServerInterfaceWrapper) AdminDeleteSector(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id RulesetID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminDeleteSector(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminPutSector operation middleware
+func (siw *ServerInterfaceWrapper) AdminPutSector(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id RulesetID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminPutSector(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminAddGM operation middleware
+func (siw *ServerInterfaceWrapper) AdminAddGM(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminAddGM(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminListInvites operation middleware
+func (siw *ServerInterfaceWrapper) AdminListInvites(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminListInvites(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminCreateInvite operation middleware
+func (siw *ServerInterfaceWrapper) AdminCreateInvite(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminCreateInvite(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminDeleteInvite operation middleware
+func (siw *ServerInterfaceWrapper) AdminDeleteInvite(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "code" -------------
+	var code string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "code", r.PathValue("code"), &code, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "code", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminDeleteInvite(w, r, code)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminOverview operation middleware
+func (siw *ServerInterfaceWrapper) AdminOverview(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminOverview(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminListPlayers operation middleware
+func (siw *ServerInterfaceWrapper) AdminListPlayers(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params AdminListPlayersParams
+
+	// ------------- Optional query parameter "status" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "status", r.URL.Query(), &params.Status, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "status"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "status", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminListPlayers(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminDeletePlayer operation middleware
+func (siw *ServerInterfaceWrapper) AdminDeletePlayer(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "player" -------------
+	var player PlayerID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "player", r.PathValue("player"), &player, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "player", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminDeletePlayer(w, r, player)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminApprovePlayer operation middleware
+func (siw *ServerInterfaceWrapper) AdminApprovePlayer(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "player" -------------
+	var player PlayerID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "player", r.PathValue("player"), &player, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "player", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminApprovePlayer(w, r, player)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminUnbanPlayer operation middleware
+func (siw *ServerInterfaceWrapper) AdminUnbanPlayer(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "player" -------------
+	var player PlayerID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "player", r.PathValue("player"), &player, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "player", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminUnbanPlayer(w, r, player)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminBanPlayer operation middleware
+func (siw *ServerInterfaceWrapper) AdminBanPlayer(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "player" -------------
+	var player PlayerID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "player", r.PathValue("player"), &player, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "player", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminBanPlayer(w, r, player)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminReplacePlayerKey operation middleware
+func (siw *ServerInterfaceWrapper) AdminReplacePlayerKey(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "player" -------------
+	var player PlayerID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "player", r.PathValue("player"), &player, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "player", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminReplacePlayerKey(w, r, player)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminRejectPlayer operation middleware
+func (siw *ServerInterfaceWrapper) AdminRejectPlayer(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "player" -------------
+	var player PlayerID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "player", r.PathValue("player"), &player, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "player", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminRejectPlayer(w, r, player)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminSetPlayerRole operation middleware
+func (siw *ServerInterfaceWrapper) AdminSetPlayerRole(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "player" -------------
+	var player PlayerID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "player", r.PathValue("player"), &player, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "player", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminSetPlayerRole(w, r, player)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminListSettings operation middleware
+func (siw *ServerInterfaceWrapper) AdminListSettings(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminListSettings(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminResetSetting operation middleware
+func (siw *ServerInterfaceWrapper) AdminResetSetting(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "key" -------------
+	var key SettingKey
+
+	err = runtime.BindStyledParameterWithOptions("simple", "key", r.PathValue("key"), &key, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminResetSetting(w, r, key)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminSetSetting operation middleware
+func (siw *ServerInterfaceWrapper) AdminSetSetting(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "key" -------------
+	var key SettingKey
+
+	err = runtime.BindStyledParameterWithOptions("simple", "key", r.PathValue("key"), &key, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminSetSetting(w, r, key)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminSetWarPaused operation middleware
+func (siw *ServerInterfaceWrapper) AdminSetWarPaused(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminSetWarPaused(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminSetPlanetState operation middleware
+func (siw *ServerInterfaceWrapper) AdminSetPlanetState(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id RulesetID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminSetPlanetState(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // CreateChallenge operation middleware
 func (siw *ServerInterfaceWrapper) CreateChallenge(w http.ResponseWriter, r *http.Request) {
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CreateChallenge(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateHandoff operation middleware
+func (siw *ServerInterfaceWrapper) CreateHandoff(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateHandoff(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -487,11 +2218,193 @@ func (siw *ServerInterfaceWrapper) Logout(w http.ResponseWriter, r *http.Request
 	handler.ServeHTTP(w, r)
 }
 
+// ProviderCallback operation middleware
+func (siw *ServerInterfaceWrapper) ProviderCallback(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ProviderCallbackParams
+
+	// ------------- Optional query parameter "state" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "state", r.URL.Query(), &params.State, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "state"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "state", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "code" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "code", r.URL.Query(), &params.Code, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "code"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "code", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "error" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "error", r.URL.Query(), &params.Error, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "error"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "error", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "error_description" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "error_description", r.URL.Query(), &params.ErrorDescription, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "error_description"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "error_description", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ProviderCallback(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PasskeyLogin operation middleware
+func (siw *ServerInterfaceWrapper) PasskeyLogin(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PasskeyLogin(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PasskeyLoginOptions operation middleware
+func (siw *ServerInterfaceWrapper) PasskeyLoginOptions(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PasskeyLoginOptions(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PasskeySignup operation middleware
+func (siw *ServerInterfaceWrapper) PasskeySignup(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PasskeySignup(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PasskeySignupOptions operation middleware
+func (siw *ServerInterfaceWrapper) PasskeySignupOptions(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PasskeySignupOptions(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StartProviderLogin operation middleware
+func (siw *ServerInterfaceWrapper) StartProviderLogin(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "provider" -------------
+	var provider ProviderID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "provider", r.PathValue("provider"), &provider, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "provider", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StartProviderLogin(w, r, provider)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // Register operation middleware
 func (siw *ServerInterfaceWrapper) Register(w http.ResponseWriter, r *http.Request) {
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.Register(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ProviderSignup operation middleware
+func (siw *ServerInterfaceWrapper) ProviderSignup(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ProviderSignup(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RedeemLoginCode operation middleware
+func (siw *ServerInterfaceWrapper) RedeemLoginCode(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RedeemLoginCode(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -515,11 +2428,185 @@ func (siw *ServerInterfaceWrapper) VerifyLogin(w http.ResponseWriter, r *http.Re
 	handler.ServeHTTP(w, r)
 }
 
+// DeleteMe operation middleware
+func (siw *ServerInterfaceWrapper) DeleteMe(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteMe(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetMe operation middleware
 func (siw *ServerInterfaceWrapper) GetMe(w http.ResponseWriter, r *http.Request) {
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetMe(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListMyCredentials operation middleware
+func (siw *ServerInterfaceWrapper) ListMyCredentials(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListMyCredentials(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RemoveMyIdentity operation middleware
+func (siw *ServerInterfaceWrapper) RemoveMyIdentity(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "credential" -------------
+	var credential CredentialID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "credential", r.PathValue("credential"), &credential, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "credential", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RemoveMyIdentity(w, r, credential)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StartLinkProvider operation middleware
+func (siw *ServerInterfaceWrapper) StartLinkProvider(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "provider" -------------
+	var provider ProviderID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "provider", r.PathValue("provider"), &provider, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "provider", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StartLinkProvider(w, r, provider)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AddMyKey operation middleware
+func (siw *ServerInterfaceWrapper) AddMyKey(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AddMyKey(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RemoveMyKey operation middleware
+func (siw *ServerInterfaceWrapper) RemoveMyKey(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "fingerprint" -------------
+	var fingerprint KeyFingerprint
+
+	err = runtime.BindStyledParameterWithOptions("simple", "fingerprint", r.PathValue("fingerprint"), &fingerprint, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "fingerprint", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RemoveMyKey(w, r, fingerprint)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AddMyPasskey operation middleware
+func (siw *ServerInterfaceWrapper) AddMyPasskey(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AddMyPasskey(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// MyPasskeyOptions operation middleware
+func (siw *ServerInterfaceWrapper) MyPasskeyOptions(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.MyPasskeyOptions(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RemoveMyPasskey operation middleware
+func (siw *ServerInterfaceWrapper) RemoveMyPasskey(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "credential" -------------
+	var credential CredentialID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "credential", r.PathValue("credential"), &credential, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "credential", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RemoveMyPasskey(w, r, credential)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -754,9 +2841,57 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/auth/verify", wrapper.VerifyLogin)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/auth/register", wrapper.Register)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/auth/logout", wrapper.Logout)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/auth/token", wrapper.RedeemLoginCode)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/auth/handoff", wrapper.CreateHandoff)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/auth/signup", wrapper.ProviderSignup)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/auth/providers/{provider}/start", wrapper.StartProviderLogin)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/auth/oidc/callback", wrapper.ProviderCallback)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/auth/passkey/login/options", wrapper.PasskeyLoginOptions)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/auth/passkey/login", wrapper.PasskeyLogin)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/auth/passkey/signup/options", wrapper.PasskeySignupOptions)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/auth/passkey/signup", wrapper.PasskeySignup)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/v1/me", wrapper.DeleteMe)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/me", wrapper.GetMe)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/me/credentials", wrapper.ListMyCredentials)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/me/keys", wrapper.AddMyKey)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/v1/me/keys/{fingerprint}", wrapper.RemoveMyKey)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/me/passkeys/options", wrapper.MyPasskeyOptions)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/me/passkeys", wrapper.AddMyPasskey)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/v1/me/passkeys/{credential}", wrapper.RemoveMyPasskey)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/me/identities/{provider}/start", wrapper.StartLinkProvider)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/v1/me/identities/{credential}", wrapper.RemoveMyIdentity)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/war", wrapper.GetWar)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/war/history", wrapper.GetWarHistory)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/admin/overview", wrapper.AdminOverview)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/admin/players", wrapper.AdminListPlayers)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/admin/players/{player}/approve", wrapper.AdminApprovePlayer)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/admin/players/{player}/reject", wrapper.AdminRejectPlayer)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1/admin/players/{player}/role", wrapper.AdminSetPlayerRole)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/v1/admin/players/{player}/ban", wrapper.AdminUnbanPlayer)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1/admin/players/{player}/ban", wrapper.AdminBanPlayer)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/v1/admin/players/{player}", wrapper.AdminDeletePlayer)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1/admin/players/{player}/key", wrapper.AdminReplacePlayerKey)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/admin/gms", wrapper.AdminAddGM)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/admin/auth", wrapper.AdminGetAuth)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/v1/admin/auth/providers/{provider}", wrapper.AdminDeleteProvider)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1/admin/auth/providers/{provider}", wrapper.AdminPutProvider)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/admin/invites", wrapper.AdminListInvites)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/admin/invites", wrapper.AdminCreateInvite)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/v1/admin/invites/{code}", wrapper.AdminDeleteInvite)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/admin/galaxy", wrapper.AdminGetGalaxy)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/admin/galaxy/reset", wrapper.AdminResetGalaxy)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/v1/admin/galaxy/planets/{id}", wrapper.AdminDeletePlanet)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1/admin/galaxy/planets/{id}", wrapper.AdminPutPlanet)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/v1/admin/galaxy/sectors/{id}", wrapper.AdminDeleteSector)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1/admin/galaxy/sectors/{id}", wrapper.AdminPutSector)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/v1/admin/galaxy/biomes/{id}", wrapper.AdminDeleteBiome)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1/admin/galaxy/biomes/{id}", wrapper.AdminPutBiome)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/v1/admin/war/planets/{id}", wrapper.AdminSetPlanetState)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1/admin/war/paused", wrapper.AdminSetWarPaused)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/admin/settings", wrapper.AdminListSettings)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/v1/admin/settings/{key}", wrapper.AdminResetSetting)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1/admin/settings/{key}", wrapper.AdminSetSetting)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/admin/audit", wrapper.AdminAuditLog)
 
 	return m
 }

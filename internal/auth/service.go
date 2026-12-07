@@ -46,19 +46,28 @@ func fail(status int, code, format string, args ...any) *Error {
 // Service handles logins, registration and sessions.
 type Service struct {
 	store     *store.Store
-	cfg       config.Config
+	cfg       func() config.Config
 	serverKey string
 	now       func() time.Time
 
 	challenges     *challenges
 	challengeLimit *limiter
 	registerLimit  *limiter
+
+	codes         *flows[loginCode]
+	tickets       *flows[signupTicket]
+	providerFlows *flows[providerFlow]
+	passkeyFlows  *flows[passkeyFlow]
+	oidc          *discovery
+	// http talks to sign-in providers.
+	http   *http.Client
+	logger *slog.Logger
 }
 
-// New returns an auth service. serverKey is the galaxy's public key as
-// the manifest shows it; it is part of every signed login message.
-func New(st *store.Store, cfg config.Config, serverKey string) *Service {
-	registrations := max(cfg.Auth.RegistrationsPerHour, 1)
+// New returns an auth service. cfg returns the live config, which GMs
+// can change while the server runs. serverKey is the galaxy's public key
+// as the manifest shows it; it is part of every signed login message.
+func New(st *store.Store, cfg func() config.Config, serverKey string) *Service {
 	return &Service{
 		store:          st,
 		cfg:            cfg,
@@ -66,8 +75,27 @@ func New(st *store.Store, cfg config.Config, serverKey string) *Service {
 		now:            func() time.Time { return time.Now().UTC() },
 		challenges:     newChallenges(MaxPendingLogins, ChallengeTTL),
 		challengeLimit: newLimiter(ChallengesPerIP, ChallengeWindow),
-		registerLimit:  newLimiter(registrations, RegistrationWindow),
+		registerLimit:  newLimiter(0, RegistrationWindow),
+		codes:          newFlows[loginCode](CodeTTL),
+		tickets:        newFlows[signupTicket](TicketTTL),
+		providerFlows:  newFlows[providerFlow](ProviderTTL),
+		passkeyFlows:   newFlows[passkeyFlow](PasskeyTTL),
+		oidc:           &discovery{m: map[string]discovered{}},
+		http:           &http.Client{Timeout: 15 * time.Second},
 	}
+}
+
+// SetHTTPClient sets the client used to talk to sign-in providers.
+func (s *Service) SetHTTPClient(c *http.Client) { s.http = c }
+
+// SetLogger sets where the service logs.
+func (s *Service) SetLogger(l *slog.Logger) { s.logger = l }
+
+func (s *Service) log() *slog.Logger {
+	if s.logger == nil {
+		return slog.Default()
+	}
+	return s.logger
 }
 
 // Challenge is a nonce for the player to sign.
@@ -126,9 +154,10 @@ func (s *Service) verify(now time.Time, sg Signed) (PublicKey, error) {
 	return pending.key, nil
 }
 
-// checkBan fails if the fingerprint is banned.
-func (s *Service) checkBan(ctx context.Context, q *db.Queries, now time.Time, fingerprint string) error {
-	ban, err := q.ActiveBan(ctx, db.ActiveBanParams{Fingerprint: fingerprint, Now: sql.NullTime{Time: now, Valid: true}})
+// checkBan fails if any of the subjects (an account ID, a key
+// fingerprint, a provider identity) is banned.
+func (s *Service) checkBan(ctx context.Context, q *db.Queries, now time.Time, subjects ...string) error {
+	ban, err := q.ActiveBan(ctx, db.ActiveBanParams{Subjects: subjects, Now: sql.NullTime{Time: now, Valid: true}})
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}
@@ -139,22 +168,47 @@ func (s *Service) checkBan(ctx context.Context, q *db.Queries, now time.Time, fi
 	if ban.ExpiresAt.Valid {
 		details["expires_at"] = ban.ExpiresAt.Time.UTC().Format(time.RFC3339)
 	}
-	e := fail(http.StatusForbidden, "banned", "this key is banned from the galaxy")
+	e := fail(http.StatusForbidden, "banned", "this account is banned from the galaxy")
 	if ban.Source != "local" {
-		e.Message = "this key is banned by a ban list the galaxy subscribes to; appeal to " + ban.Source
+		e.Message = "this account is banned by a ban list the galaxy subscribes to; appeal to " + ban.Source
 	}
 	e.Details = details
 	return e
 }
 
-// Session is a logged-in session.
+// Session is a logged-in session. A Session for an account waiting for
+// approval has only PlayerID set.
 type Session struct {
-	Token       string
-	ExpiresAt   time.Time
-	Fingerprint string
+	Token     string
+	ExpiresAt time.Time
+	PlayerID  string
 }
 
-// Login completes a login for an existing player.
+// notRegistered is the error for a way to log in that has no account.
+func (s *Service) notRegistered(what string) *Error {
+	e := fail(http.StatusNotFound, "not_registered", "no account for this %s; register first", what)
+	e.Details = map[string]any{"registration": s.cfg().Galaxy.Registration}
+	return e
+}
+
+// loginPlayer finishes a login once a way to log in has led to an
+// account: it checks bans on the account and on subjects (the way used),
+// that the account is approved, and issues a session.
+func (s *Service) loginPlayer(ctx context.Context, q *db.Queries, now time.Time, playerID string, subjects ...string) (Session, error) {
+	if err := s.checkBan(ctx, q, now, append(subjects, playerID)...); err != nil {
+		return Session{}, err
+	}
+	p, err := q.GetPlayer(ctx, playerID)
+	if err != nil {
+		return Session{}, err
+	}
+	if p.Status == players.StatusPending {
+		return Session{}, fail(http.StatusForbidden, "pending_approval", "your account is waiting for a GM to approve it")
+	}
+	return s.issue(ctx, q, now, playerID)
+}
+
+// Login completes a login with a key.
 func (s *Service) Login(ctx context.Context, sg Signed) (Session, error) {
 	now := s.now()
 	key, err := s.verify(now, sg)
@@ -168,31 +222,34 @@ func (s *Service) Login(ctx context.Context, sg Signed) (Session, error) {
 		if err := s.checkBan(ctx, q, now, fp); err != nil {
 			return err
 		}
-		p, err := q.GetPlayer(ctx, fp)
+		k, err := q.GetKey(ctx, fp)
 		if errors.Is(err, sql.ErrNoRows) {
-			e := fail(http.StatusNotFound, "not_registered", "no account for this key; register first")
-			e.Details = map[string]any{"registration": s.cfg.Galaxy.Registration}
-			return e
+			return s.notRegistered("key")
 		}
 		if err != nil {
 			return err
 		}
-		if p.PublicKey == nil {
-			// Added by fingerprint with `gm add`; this is their first login.
-			if err := q.ClaimPlayer(ctx, db.ClaimPlayerParams{PublicKey: key.DER, Fingerprint: fp}); err != nil {
-				return err
-			}
-			if err := q.CreateProgress(ctx, fp); err != nil {
-				return err
-			}
+		if err := s.useKey(ctx, q, now, k, key); err != nil {
+			return err
 		}
-		if p.Status == players.StatusPending {
-			return fail(http.StatusForbidden, "pending_approval", "your account is waiting for a GM to approve it")
-		}
-		session, err = s.issue(ctx, q, now, fp)
+		session, err = s.loginPlayer(ctx, q, now, k.PlayerID, fp)
 		return err
 	})
 	return session, err
+}
+
+// useKey records a key's use, and its public key if it was added by
+// fingerprint and this is its first login.
+func (s *Service) useKey(ctx context.Context, q *db.Queries, now time.Time, k db.PlayerKey, key PublicKey) error {
+	if k.PublicKey == nil {
+		if err := q.ClaimKey(ctx, db.ClaimKeyParams{PublicKey: key.DER, Fingerprint: k.Fingerprint}); err != nil {
+			return err
+		}
+		if err := q.CreateProgress(ctx, k.PlayerID); err != nil {
+			return err
+		}
+	}
+	return q.TouchKey(ctx, db.TouchKeyParams{LastUsedAt: sql.NullTime{Time: now, Valid: true}, Fingerprint: k.Fingerprint})
 }
 
 // Registration is a request to create an account.
@@ -202,9 +259,79 @@ type Registration struct {
 	InviteCode string
 }
 
+// Ways to create an account, for the registration rules.
+const (
+	MethodKey      = "key"
+	MethodPasskey  = "passkey"
+	MethodProvider = "provider"
+)
+
+// signupAllowed checks that the galaxy takes new accounts made with
+// method: the "oidc" mode only accepts providers.
+func (s *Service) signupAllowed(method string) error {
+	cfg := s.cfg()
+	mode := cfg.Galaxy.Registration
+	if mode == config.RegistrationOIDC && method != MethodProvider {
+		e := fail(http.StatusForbidden, "provider_required", "new accounts on this galaxy sign up through a sign-in provider")
+		e.Details = map[string]any{"registration": mode}
+		return e
+	}
+	if cfg.Auth.RegistrationsPerHour == 0 {
+		return fail(http.StatusForbidden, "registration_closed", "this galaxy is not accepting new players")
+	}
+	return nil
+}
+
+// newAccount creates an account under the galaxy's registration rules:
+// the mode, the hourly limit per address, invites and approval. method
+// is how the player signs up. id is the account's ID, or "" for a new
+// random one. The caller adds the way to log in.
+func (s *Service) newAccount(ctx context.Context, q *db.Queries, now time.Time, ip, method, id, rawName, invite string) (string, bool, error) {
+	name, err := players.CleanName(rawName)
+	if err != nil {
+		return "", false, fail(http.StatusBadRequest, "invalid_name", "%v", err)
+	}
+	if err := s.signupAllowed(method); err != nil {
+		return "", false, err
+	}
+	cfg := s.cfg()
+	mode := cfg.Galaxy.Registration
+	if ok, wait := s.registerLimit.allowN(now, ip, cfg.Auth.RegistrationsPerHour); !ok {
+		return "", false, &Error{Status: http.StatusTooManyRequests, Code: "rate_limited", Message: "too many registrations from this address; try again later", RetryAfter: wait}
+	}
+
+	status := players.StatusActive
+	switch mode {
+	case config.RegistrationInvite:
+		code := strings.TrimSpace(invite)
+		if code == "" {
+			return "", false, fail(http.StatusForbidden, "invite_required", "this galaxy needs an invite code to join")
+		}
+		n, err := q.UseInvite(ctx, db.UseInviteParams{Code: code, Now: sql.NullTime{Time: now, Valid: true}})
+		if err != nil {
+			return "", false, err
+		}
+		if n == 0 {
+			return "", false, fail(http.StatusForbidden, "invite_invalid", "the invite code is unknown, used up or expired")
+		}
+	case config.RegistrationApproval:
+		status = players.StatusPending
+	}
+	id, err = players.Create(ctx, q, players.NewPlayer{ID: id, Name: name, Status: status, Now: now})
+	return id, status == players.StatusPending, err
+}
+
+// finishSignup issues the session for a new account, unless it waits for
+// approval.
+func (s *Service) finishSignup(ctx context.Context, q *db.Queries, now time.Time, id string, pending bool) (Session, error) {
+	if pending {
+		return Session{PlayerID: id}, nil // no token until a GM approves
+	}
+	return s.issue(ctx, q, now, id)
+}
+
 // Register creates an account for the signing key. If the galaxy needs
-// GM approval, it returns pending=true and a Session with only the
-// Fingerprint set.
+// GM approval, it returns pending=true and a Session with only PlayerID.
 func (s *Service) Register(ctx context.Context, ip string, reg Registration) (session Session, pending bool, err error) {
 	now := s.now()
 	key, err := s.verify(now, reg.Signed)
@@ -212,71 +339,49 @@ func (s *Service) Register(ctx context.Context, ip string, reg Registration) (se
 		return Session{}, false, err
 	}
 	fp := key.Fingerprint()
-	name, err := players.CleanName(reg.Name)
-	if err != nil {
-		return Session{}, false, fail(http.StatusBadRequest, "invalid_name", "%v", err)
-	}
 
 	err = s.store.InTx(ctx, func(q *db.Queries) error {
 		if err := s.checkBan(ctx, q, now, fp); err != nil {
 			return err
 		}
-		existing, err := q.GetPlayer(ctx, fp)
+		existing, err := q.GetKey(ctx, fp)
 		switch {
 		case err == nil && existing.PublicKey != nil:
 			return fail(http.StatusConflict, "already_registered", "this key already has an account; log in instead")
 		case err == nil:
-			// A GM added by fingerprint: claim the row, skipping the registration rules.
-			if err := q.ClaimPlayer(ctx, db.ClaimPlayerParams{PublicKey: key.DER, Name: name, Fingerprint: fp}); err != nil {
+			// A GM gave this key to an account by fingerprint: claim it,
+			// skipping the registration rules.
+			if err := s.useKey(ctx, q, now, existing, key); err != nil {
 				return err
 			}
-			if err := q.CreateProgress(ctx, fp); err != nil {
+			p, err := q.GetPlayer(ctx, existing.PlayerID)
+			if err != nil {
 				return err
 			}
-			session, err = s.issue(ctx, q, now, fp)
+			if p.Name == "" {
+				name, err := players.CleanName(reg.Name)
+				if err != nil {
+					return fail(http.StatusBadRequest, "invalid_name", "%v", err)
+				}
+				if err := q.SetPlayerName(ctx, db.SetPlayerNameParams{Name: name, ID: p.ID}); err != nil {
+					return err
+				}
+			}
+			session, err = s.loginPlayer(ctx, q, now, existing.PlayerID, fp)
 			return err
 		case !errors.Is(err, sql.ErrNoRows):
 			return err
 		}
 
-		mode := s.cfg.Galaxy.Registration
-		if mode == config.RegistrationOIDC {
-			return fail(http.StatusNotImplemented, "not_implemented", "OpenID Connect registration is not available yet")
-		}
-		if s.cfg.Auth.RegistrationsPerHour == 0 {
-			return fail(http.StatusForbidden, "registration_closed", "this galaxy is not accepting new players")
-		}
-		if ok, wait := s.registerLimit.allow(now, ip); !ok {
-			return &Error{Status: http.StatusTooManyRequests, Code: "rate_limited", Message: "too many registrations from this address; try again later", RetryAfter: wait}
-		}
-
-		status := players.StatusActive
-		switch mode {
-		case config.RegistrationInvite:
-			code := strings.TrimSpace(reg.InviteCode)
-			if code == "" {
-				return fail(http.StatusForbidden, "invite_required", "this galaxy needs an invite code to join")
-			}
-			n, err := q.UseInvite(ctx, db.UseInviteParams{Code: code, Now: sql.NullTime{Time: now, Valid: true}})
-			if err != nil {
-				return err
-			}
-			if n == 0 {
-				return fail(http.StatusForbidden, "invite_invalid", "the invite code is unknown, used up or expired")
-			}
-		case config.RegistrationApproval:
-			status = players.StatusPending
-		}
-
-		if err := players.Create(ctx, q, fp, key.DER, name, status, now); err != nil {
+		id, isPending, err := s.newAccount(ctx, q, now, ip, MethodKey, "", reg.Name, reg.InviteCode)
+		if err != nil {
 			return err
 		}
-		if status == players.StatusPending {
-			pending = true
-			session = Session{Fingerprint: fp} // no token until a GM approves
-			return nil
+		if err := q.AddKey(ctx, db.AddKeyParams{Fingerprint: fp, PlayerID: id, PublicKey: key.DER, AddedAt: now}); err != nil {
+			return err
 		}
-		session, err = s.issue(ctx, q, now, fp)
+		pending = isPending
+		session, err = s.finishSignup(ctx, q, now, id, isPending)
 		return err
 	})
 	if err != nil {
@@ -285,22 +390,54 @@ func (s *Service) Register(ctx context.Context, ip string, reg Registration) (se
 	return session, pending, nil
 }
 
+// IssueGMSession creates a session for an active GM without a login,
+// lasting ttl. The command line uses it for admin panel login links.
+func (s *Service) IssueGMSession(ctx context.Context, playerID string, ttl time.Duration) (Session, error) {
+	if ttl <= 0 {
+		return Session{}, errors.New("a session needs a positive lifetime")
+	}
+	var session Session
+	err := s.store.InTx(ctx, func(q *db.Queries) error {
+		p, err := q.GetPlayer(ctx, playerID)
+		if errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("no player with ID %s", playerID)
+		}
+		if err != nil {
+			return err
+		}
+		if p.Role != players.RoleGM || p.Status != players.StatusActive {
+			return fmt.Errorf("%s is not an active GM", playerID)
+		}
+		now := s.now()
+		if err := s.checkBan(ctx, q, now, playerID); err != nil {
+			return err
+		}
+		session, err = s.issueFor(ctx, q, now, playerID, ttl)
+		return err
+	})
+	return session, err
+}
+
 // issue creates a session token. Only its hash is stored.
-func (s *Service) issue(ctx context.Context, q *db.Queries, now time.Time, fp string) (Session, error) {
+func (s *Service) issue(ctx context.Context, q *db.Queries, now time.Time, playerID string) (Session, error) {
+	return s.issueFor(ctx, q, now, playerID, time.Duration(s.cfg().Auth.SessionHours)*time.Hour)
+}
+
+func (s *Service) issueFor(ctx context.Context, q *db.Queries, now time.Time, playerID string, ttl time.Duration) (Session, error) {
 	token, err := randomToken(32)
 	if err != nil {
 		return Session{}, err
 	}
-	expires := now.Add(time.Duration(s.cfg.Auth.SessionHours) * time.Hour)
+	expires := now.Add(ttl)
 	if err := q.CreateSession(ctx, db.CreateSessionParams{
-		TokenHash:   hashToken(token),
-		Fingerprint: fp,
-		CreatedAt:   now,
-		ExpiresAt:   expires,
+		TokenHash: hashToken(token),
+		PlayerID:  playerID,
+		CreatedAt: now,
+		ExpiresAt: expires,
 	}); err != nil {
 		return Session{}, err
 	}
-	return Session{Token: token, ExpiresAt: expires, Fingerprint: fp}, nil
+	return Session{Token: token, ExpiresAt: expires, PlayerID: playerID}, nil
 }
 
 func hashToken(token string) []byte {
@@ -310,8 +447,10 @@ func hashToken(token string) []byte {
 
 // Principal is an authenticated player.
 type Principal struct {
-	Fingerprint string
-	Role        string
+	PlayerID string
+	Role     string
+	// session is the hash of the session's token.
+	session []byte
 }
 
 // IsGM reports whether the player is a GM.
@@ -331,21 +470,21 @@ func (s *Service) Authenticate(ctx context.Context, token string) (Principal, er
 	if err != nil {
 		return Principal{}, err
 	}
-	p, err := s.store.GetPlayer(ctx, sess.Fingerprint)
+	p, err := s.store.GetPlayer(ctx, sess.PlayerID)
 	if err != nil {
 		return Principal{}, err
 	}
 	if p.Status != players.StatusActive {
 		return Principal{}, unauthorized
 	}
-	if err := s.checkBan(ctx, s.store.Queries, now, p.Fingerprint); err != nil {
-		// A ban ends every session the key holds.
-		if delErr := s.store.DeletePlayerSessions(ctx, p.Fingerprint); delErr != nil {
+	if err := s.checkBan(ctx, s.store.Queries, now, p.ID); err != nil {
+		// A ban ends every session the account holds.
+		if delErr := s.store.DeletePlayerSessions(ctx, p.ID); delErr != nil {
 			return Principal{}, delErr
 		}
 		return Principal{}, err
 	}
-	return Principal{Fingerprint: p.Fingerprint, Role: p.Role}, nil
+	return Principal{PlayerID: p.ID, Role: p.Role, session: sess.TokenHash}, nil
 }
 
 // Logout ends the session.

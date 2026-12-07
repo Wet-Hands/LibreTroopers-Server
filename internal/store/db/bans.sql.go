@@ -8,13 +8,14 @@ package db
 import (
 	"context"
 	"database/sql"
+	"strings"
 	"time"
 )
 
 const activeBan = `-- name: ActiveBan :one
-SELECT bans.fingerprint, bans.source, bans.category, bans.reason, bans.expires_at, bans.created_at FROM bans
+SELECT bans.subject, bans.source, bans.category, bans.reason, bans.expires_at, bans.created_at FROM bans
 LEFT JOIN ban_list_subscriptions s ON s.list_url = bans.source
-WHERE bans.fingerprint = ?1
+WHERE bans.subject IN (/*SLICE:subjects*/?)
   AND (bans.expires_at IS NULL OR bans.expires_at > ?2)
   AND (bans.source = 'local' OR s.policy = 'block')
 ORDER BY bans.source = 'local' DESC
@@ -22,18 +23,30 @@ LIMIT 1
 `
 
 type ActiveBanParams struct {
-	Fingerprint string       `json:"fingerprint"`
-	Now         sql.NullTime `json:"now"`
+	Subjects []string     `json:"subjects"`
+	Now      sql.NullTime `json:"now"`
 }
 
-// ActiveBan returns the ban that blocks a fingerprint from logging in:
-// a local ban, or one from a subscribed list whose policy is "block".
-// Local bans come first, so their reason is the one shown.
+// ActiveBan returns the ban that blocks any of the subjects (an account
+// ID, a key fingerprint, an OpenID identity): a local ban, or one from a
+// subscribed list whose policy is "block". Local bans come first, so
+// their reason is the one shown.
 func (q *Queries) ActiveBan(ctx context.Context, arg ActiveBanParams) (Ban, error) {
-	row := q.db.QueryRowContext(ctx, activeBan, arg.Fingerprint, arg.Now)
+	query := activeBan
+	var queryParams []interface{}
+	if len(arg.Subjects) > 0 {
+		for _, v := range arg.Subjects {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:subjects*/?", strings.Repeat(",?", len(arg.Subjects))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:subjects*/?", "NULL", 1)
+	}
+	queryParams = append(queryParams, arg.Now)
+	row := q.db.QueryRowContext(ctx, query, queryParams...)
 	var i Ban
 	err := row.Scan(
-		&i.Fingerprint,
+		&i.Subject,
 		&i.Source,
 		&i.Category,
 		&i.Reason,
@@ -44,26 +57,26 @@ func (q *Queries) ActiveBan(ctx context.Context, arg ActiveBanParams) (Ban, erro
 }
 
 const createBan = `-- name: CreateBan :exec
-INSERT INTO bans (fingerprint, source, category, reason, expires_at, created_at)
+INSERT INTO bans (subject, source, category, reason, expires_at, created_at)
 VALUES (?, ?, ?, ?, ?, ?)
-ON CONFLICT (fingerprint, source) DO UPDATE SET
+ON CONFLICT (subject, source) DO UPDATE SET
     category = excluded.category,
     reason = excluded.reason,
     expires_at = excluded.expires_at
 `
 
 type CreateBanParams struct {
-	Fingerprint string       `json:"fingerprint"`
-	Source      string       `json:"source"`
-	Category    string       `json:"category"`
-	Reason      string       `json:"reason"`
-	ExpiresAt   sql.NullTime `json:"expires_at"`
-	CreatedAt   time.Time    `json:"created_at"`
+	Subject   string       `json:"subject"`
+	Source    string       `json:"source"`
+	Category  string       `json:"category"`
+	Reason    string       `json:"reason"`
+	ExpiresAt sql.NullTime `json:"expires_at"`
+	CreatedAt time.Time    `json:"created_at"`
 }
 
 func (q *Queries) CreateBan(ctx context.Context, arg CreateBanParams) error {
 	_, err := q.db.ExecContext(ctx, createBan,
-		arg.Fingerprint,
+		arg.Subject,
 		arg.Source,
 		arg.Category,
 		arg.Reason,
@@ -71,4 +84,53 @@ func (q *Queries) CreateBan(ctx context.Context, arg CreateBanParams) error {
 		arg.CreatedAt,
 	)
 	return err
+}
+
+const deleteLocalBan = `-- name: DeleteLocalBan :execrows
+DELETE FROM bans
+WHERE subject = ? AND source = 'local'
+`
+
+func (q *Queries) DeleteLocalBan(ctx context.Context, subject string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteLocalBan, subject)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const listLocalBans = `-- name: ListLocalBans :many
+SELECT subject, source, category, reason, expires_at, created_at FROM bans
+WHERE source = 'local'
+ORDER BY created_at DESC
+`
+
+func (q *Queries) ListLocalBans(ctx context.Context) ([]Ban, error) {
+	rows, err := q.db.QueryContext(ctx, listLocalBans)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Ban{}
+	for rows.Next() {
+		var i Ban
+		if err := rows.Scan(
+			&i.Subject,
+			&i.Source,
+			&i.Category,
+			&i.Reason,
+			&i.ExpiresAt,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

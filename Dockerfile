@@ -3,9 +3,13 @@
 # Multi-arch: the web and build stages run on the build machine's own
 # platform and Go cross-compiles for the target, so `docker buildx build
 # --platform linux/amd64,linux/arm64` needs no emulation.
+#
+# The ${BUILDPLATFORM:-linux/amd64} default is for Docker's legacy builder
+# (used by docker-compose v1), which doesn't set BUILDPLATFORM. It only
+# works on amd64 machines; anywhere else, build with BuildKit.
 
 # Web UI (platform independent output)
-FROM --platform=$BUILDPLATFORM node:22-alpine AS web
+FROM --platform=${BUILDPLATFORM:-linux/amd64} node:22-alpine AS web
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci
@@ -13,7 +17,7 @@ COPY web/ ./
 RUN npm run build
 
 # Server
-FROM --platform=$BUILDPLATFORM golang:1.26 AS build
+FROM --platform=${BUILDPLATFORM:-linux/amd64} golang:1.26 AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download

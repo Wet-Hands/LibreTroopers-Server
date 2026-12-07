@@ -4,7 +4,7 @@ Free and Open Source server for the LibreTroopers ecosystem. This is what the cl
 
 A GM runs one `libretroopers-server` binary to host a galaxy. It owns the war, the players, matchmaking and the web UI (a public war map plus a GM admin panel). It never carries mission gameplay traffic: squads connect to each other directly, and the server only matches them, relays connection setup and checks the results they report.
 
-> **Status:** early. A launcher can join a galaxy: read its manifest, download and verify its ruleset, register and log in with a key pair, and read the player's profile and the war map. The war simulation, WebSocket, lobbies, missions and the admin panel are still to be built. See [docs/launcher-integration.md](docs/launcher-integration.md).
+> **Status:** early. A launcher can join a galaxy: read its manifest, download and verify its ruleset, register and log in with a key pair, and read the player's profile and the war map. GMs run the galaxy from the admin panel. The war simulation, WebSocket, lobbies and missions are still to be built. See [docs/launcher-integration.md](docs/launcher-integration.md).
 
 ## Quick start
 
@@ -23,33 +23,69 @@ Make yourself the first GM (your key fingerprint comes from the launcher):
 ./bin/libretroopers-server gm add <fingerprint>
 ```
 
+## Admin panel
+
+GMs run the galaxy at `<public_url>/admin`:
+
+- **Players:** approve or reject new accounts, make and remove GMs (also by fingerprint, before someone's first login), ban and unban, replace the key of a player who lost theirs, delete accounts.
+- **Invites:** create and revoke invite codes.
+- **Galaxy:** add, edit and remove planets on a map, with their sector, biome, position, starting owner and liberation, resistance, missions and supply lines; add, rename and remove sectors and biomes; set a planet's current owner and liberation in the war.
+- **Settings:** galaxy name, registration mode, registration rate limit, login length, tick length, war speed and expected players. A setting changed here takes effect at once and wins over the config file until it is reset.
+- **Sign-in:** let players sign in on the website with passkeys, or with sign-in providers (OpenID Connect or OAuth2: presets for Discord, GitHub, Google and GitLab, or any other provider). See [Signing in](#signing-in).
+- **War:** pause and resume.
+- **Audit log:** everything GMs, the command line and the server changed.
+
+Log in with a passkey or provider you set up, or with your launcher's key file (`identity.key`). The browser signs the login itself; the key is never uploaded. You need a secure connection (HTTPS, or `localhost`).
+
+If you run the server, you can also log in without a key file:
+
+```bash
+./bin/libretroopers-server admin link
+```
+
+It prints a link that logs you in as the server console for an hour (`-hours` changes that). Anyone with the link can use it until then, so treat it like a password.
+
+**How galaxy edits work.** The configured ruleset folder is never changed. The first edit copies it to `<data_dir>/ruleset`, and every edit saves a new version there, named after the original (`0.1.0-gm.1`, `0.1.0-gm.2`, ...). Launchers download the new version the next time they join. A planet removed in the panel is retired like one removed from a ruleset: players stop seeing it and its war history is kept. **Reset to configured ruleset** throws the edited copy away. If you change the configured ruleset while an edited copy exists, the galaxy keeps playing the edited copy, and the panel tells you so; reset to switch.
+
+## Signing in
+
+Every player has a key the launcher made for them. A galaxy can also offer, on its website:
+
+- **Passkeys**, turned on in the admin panel's Sign-in page (or `auth.passkeys = true`). They're tied to the domain in `galaxy.public_url`, which must be HTTPS (or `localhost`), not an IP address. If the galaxy moves to another domain, existing passkeys stop working.
+- **Sign-in providers**, added on the same page. Register the galaxy with the provider as a web app, give it the redirect URI the page shows (`<public_url>/api/v1/auth/oidc/callback`), and paste its client ID and secret. OpenID Connect providers only need their issuer URL; for plain OAuth2 ones (Discord, GitHub) you give the authorize, token and user info URLs and which user info field is the account ID.
+
+Players sign in at `<public_url>/login`, and manage their keys, passkeys and linked accounts, or delete their account, at `<public_url>/account`. The launcher can sign in through the same page ([how](docs/launcher-integration.md#6-signing-in-through-the-browser)). Set the registration mode to `oidc` to make new players sign up with a provider.
+
 ## Commands
 
 | Command | What it does |
 | --- | --- |
 | `serve` | Run the server |
 | `migrate` | Bring the database schema up to date and exit (`serve` does this too) |
-| `backup [-o dir]` | Write a consistent database snapshot, the server key and the config to `dir` (default `<data_dir>/backups/<time>`) |
+| `backup [-o dir]` | Write a consistent database snapshot, the server key, the edited ruleset and the config to `dir` (default `<data_dir>/backups/<time>`) |
 | `healthcheck [-url u]` | Exit 0 if the running server answers `/healthz` (for container health checks) |
-| `ruleset check [folder]` | Validate a ruleset and print its hash |
-| `gm add <fingerprint>` | Make a player a GM. The first GM can only be created this way |
+| `ruleset check [folder]` | Validate a ruleset and print its hash (default: the one the galaxy plays) |
+| `admin link [-hours n] [-player id]` | Print a link that logs in to the admin panel, as the server console or as a GM |
+| `gm add <fingerprint>` | Make a key's owner a GM, or make a GM account for the key. The first GM is made this way (or with `admin link`) |
 | `player list [-pending]` | List players |
-| `player approve <fingerprint>` | Approve an account (registration mode `approval`) |
+| `player approve <player>` | Approve an account (registration mode `approval`) |
+| `player replace-key <player> <fingerprint>` | Give a player who lost their key a new one: their keys are removed and their sessions end |
+| `player delete [-yes] <player>` | Delete an account and its progress |
 | `invite create [-uses n] [-expires d]` | Create an invite code (registration mode `invite`) |
 | `planet set <id> [-owner f] [-liberation n]` | Set a planet's owner or liberation |
 | `version` | Print the version |
 
-Commands take `-config <file>` (default `config.toml`) before their other arguments. The player, invite and planet commands stand in for the admin panel until it exists; each writes to the audit log.
+`<player>` is an account ID or a key fingerprint, as `player list` shows them. Commands take `-config <file>` (default `config.toml`) before their other arguments. The player, invite and planet commands do the same as the admin panel, and each writes to the audit log.
 
 ## Rulesets
 
 A ruleset is a folder of data files that defines the galaxy: factions, the map (biomes, sectors, planets, supply lines) and missions (difficulty levels, mission types). Its format is defined by the JSON Schemas in [`schemas/ruleset/v1`](schemas/ruleset/v1), and [`rulesets/example`](rulesets/example) is a small working one. Players download it as a zip whose SHA-256 is in the galaxy manifest.
 
-Rulesets are data only: the server refuses any file that isn't `.json`, `.md` or `.txt`. When a ruleset changes, existing planets keep their owner and liberation; planets that were removed are retired, with their history kept.
+Rulesets are data only: the server refuses any file that isn't `.json`, `.md` or `.txt`. When a ruleset changes, existing planets keep their owner and liberation; planets that were removed are retired, with their history kept. GMs can also edit the galaxy in the [admin panel](#admin-panel).
 
 ## Configuration
 
-One TOML file (see [`config.example.toml`](config.example.toml)). Registration defaults to `approval`. Any key can be overridden with an environment variable named `LIBRETROOPERS_<SECTION>_<KEY>`, for example `LIBRETROOPERS_WAR_TICK_MINUTES=10`. Lists are comma-separated.
+One TOML file (see [`config.example.toml`](config.example.toml)). Registration defaults to `approval`. Any key can be overridden with an environment variable named `LIBRETROOPERS_<SECTION>_<KEY>`, for example `LIBRETROOPERS_WAR_TICK_MINUTES=10`. Lists are comma-separated. Settings changed in the admin panel win over both; the panel shows which ones are changed and can reset them.
 
 SQLite is the only database for now. `database.driver` exists so that others can be added later without changing the config format.
 
@@ -68,7 +104,7 @@ docker run -p 8080:8080 \
   libretroopers-server
 ```
 
-Settings come from `LIBRETROOPERS_*` variables, or from a `config.toml` mounted at `/var/lib/libretroopers/config.toml`. Keep `/var/lib/libretroopers/data` on a volume: it holds the database, the server key and backups. The image is distroless and runs as uid 65532. It has no shell, so run admin commands through the binary, for example `docker exec <container> libretroopers-server gm add <fingerprint>`. Docker's health check uses the `healthcheck` command.
+Settings come from `LIBRETROOPERS_*` variables, or from a `config.toml` mounted at `/var/lib/libretroopers/config.toml`. Keep `/var/lib/libretroopers/data` on a volume: it holds the database, the server key, the edited ruleset and backups. The image is distroless and runs as uid 65532. It has no shell, so run admin commands through the binary, for example `docker exec <container> libretroopers-server gm add <fingerprint>`. Docker's health check uses the `healthcheck` command.
 
 [`deploy/`](deploy) has a Compose setup that puts the server behind Caddy for HTTPS, with backup, restore and upgrade steps. The design calls for a separate deploy repository; `deploy/` can move there once it exists.
 
@@ -83,6 +119,9 @@ docs/                       launcher integration guide and example GDScript clie
 deploy/                     Docker Compose setup (server + Caddy)
 internal/
   api/          REST handlers (implements the generated interface)
+  admin/        GM actions on players, bans and invites
+  settings/     settings GMs change in the admin panel
+  rulesetstore/ the ruleset copy GMs edit in the admin panel
   ws/           WebSocket hub: sessions, subscriptions, fan-out
   auth/         challenges, tokens, registration modes, OIDC
   players/      profiles, progression, probation

@@ -35,6 +35,54 @@ func (q *Queries) CreateInvite(ctx context.Context, arg CreateInviteParams) erro
 	return err
 }
 
+const deleteInvite = `-- name: DeleteInvite :execrows
+DELETE FROM invites
+WHERE code = ?
+`
+
+func (q *Queries) DeleteInvite(ctx context.Context, code string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteInvite, code)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const listInvites = `-- name: ListInvites :many
+SELECT code, created_by, uses_left, expires_at, created_at FROM invites
+ORDER BY created_at DESC
+LIMIT 500
+`
+
+func (q *Queries) ListInvites(ctx context.Context) ([]Invite, error) {
+	rows, err := q.db.QueryContext(ctx, listInvites)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Invite{}
+	for rows.Next() {
+		var i Invite
+		if err := rows.Scan(
+			&i.Code,
+			&i.CreatedBy,
+			&i.UsesLeft,
+			&i.ExpiresAt,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const useInvite = `-- name: UseInvite :execrows
 UPDATE invites SET uses_left = uses_left - 1
 WHERE code = ?1

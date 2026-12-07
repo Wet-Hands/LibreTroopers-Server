@@ -1,16 +1,15 @@
-// Mirrors the Manifest schema in api/openapi.yaml. Replace with generated
-// types once the web UI has more than a handful of endpoints.
-export interface Manifest {
-	name: string;
-	public_url: string;
-	server_version: string;
-	api_versions: string[];
-	server_key: string;
-	registration: 'open' | 'invite' | 'approval' | 'oidc';
-}
+import type { Manifest } from './types.ts';
 
-export async function fetchManifest(fetch: typeof globalThis.fetch): Promise<Manifest> {
-	const res = await fetch('/.well-known/libretroopers.json');
-	if (!res.ok) throw new Error(`manifest: HTTP ${res.status}`);
-	return res.json();
+export type { Manifest };
+
+let cached: Promise<Manifest> | undefined;
+
+/** The galaxy's manifest. Fetched once per page load. */
+export function fetchManifest(fetch: typeof globalThis.fetch = globalThis.fetch): Promise<Manifest> {
+	cached ??= fetch('/.well-known/libretroopers.json').then((res) => {
+		if (!res.ok) throw new Error(`Can't read the galaxy's manifest (HTTP ${res.status}).`);
+		return res.json();
+	});
+	cached.catch(() => (cached = undefined));
+	return cached;
 }

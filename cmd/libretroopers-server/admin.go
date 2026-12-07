@@ -2,21 +2,72 @@ package main
 
 import (
 	"context"
-	"crypto/rand"
 	"database/sql"
 	"errors"
 	"flag"
 	"fmt"
-	"math/big"
+	"net/url"
 	"os"
 	"strconv"
+	"strings"
 	"text/tabwriter"
 	"time"
 
+	"github.com/wet-hands/libretroopers-server/internal/admin"
+	"github.com/wet-hands/libretroopers-server/internal/auth"
 	"github.com/wet-hands/libretroopers-server/internal/players"
-	"github.com/wet-hands/libretroopers-server/internal/store/db"
+	"github.com/wet-hands/libretroopers-server/internal/settings"
+	"github.com/wet-hands/libretroopers-server/internal/store"
 	"github.com/wet-hands/libretroopers-server/internal/war"
 )
+
+// cliActor is who command-line actions are recorded as in the audit log.
+const cliActor = "cli"
+
+func cmdAdminLink(args []string) error {
+	c := newCommon("admin link")
+	hours := c.fset.Float64("hours", 1, "how long the link's session lasts")
+	as := c.fset.String("player", "", "log in as this GM (account ID or key fingerprint) instead of the server console account")
+	if err := c.parse(args); err != nil {
+		return err
+	}
+	if *hours <= 0 || *hours > 24*30 {
+		return errors.New("-hours must be more than 0 and at most 720")
+	}
+
+	ctx := context.Background()
+	st, err := c.openStore(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = st.Close() }()
+
+	settingsSvc, _, err := settings.New(ctx, st, c.cfg)
+	if err != nil {
+		return err
+	}
+	cfg := settingsSvc.Config()
+
+	id := admin.ConsoleID
+	if *as != "" {
+		if id, err = resolvePlayer(ctx, st, *as); err != nil {
+			return err
+		}
+	} else if err := admin.New(st).EnsureConsole(ctx); err != nil {
+		return err
+	}
+	// The server key isn't needed to issue a session.
+	authSvc := auth.New(st, settingsSvc.Config, "")
+	sess, err := authSvc.IssueGMSession(ctx, id, time.Duration(*hours*float64(time.Hour)))
+	if err != nil {
+		return err
+	}
+	link := strings.TrimRight(cfg.Galaxy.PublicURL, "/") + "/admin#token=" + url.QueryEscape(sess.Token)
+	fmt.Println(link)
+	fmt.Fprintf(os.Stderr, "The link logs you in to the admin panel until %s. Anyone with it can, so don't share it.\n",
+		sess.ExpiresAt.Local().Format(time.DateTime))
+	return nil
+}
 
 func cmdGMAdd(args []string) error {
 	c := newCommon("gm add")
@@ -26,7 +77,10 @@ func cmdGMAdd(args []string) error {
 	if c.fset.NArg() != 1 {
 		return errors.New("usage: libretroopers-server gm add [-config file] <fingerprint>")
 	}
-	fingerprint := c.fset.Arg(0)
+	fingerprint := strings.ToLower(strings.TrimSpace(c.fset.Arg(0)))
+	if !admin.ValidFingerprint(fingerprint) {
+		return errors.New("a fingerprint is 64 characters of 0-9 and a-f (the launcher shows yours)")
+	}
 
 	ctx := context.Background()
 	st, err := c.openStore(ctx)
@@ -35,17 +89,54 @@ func cmdGMAdd(args []string) error {
 	}
 	defer func() { _ = st.Close() }()
 
-	err = st.InTx(ctx, func(q *db.Queries) error {
-		if err := q.UpsertGM(ctx, fingerprint); err != nil {
-			return err
-		}
-		return audit(ctx, q, "gm.add", map[string]any{"fingerprint": fingerprint})
-	})
+	p, err := admin.New(st).AddGM(ctx, cliActor, fingerprint)
 	if err != nil {
 		return err
 	}
-	fmt.Printf("%s is now a GM\n", fingerprint)
+	fmt.Printf("account %s is now a GM\n", p.ID)
 	return nil
+}
+
+// resolvePlayer finds an account by its ID or one of its keys'
+// fingerprints.
+func resolvePlayer(ctx context.Context, st *store.Store, ref string) (string, error) {
+	ref = strings.TrimSpace(ref)
+	if _, err := st.GetPlayer(ctx, ref); err == nil {
+		return ref, nil
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		return "", err
+	}
+	k, err := st.GetKey(ctx, strings.ToLower(ref))
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", fmt.Errorf("no account with ID or key fingerprint %s", ref)
+	}
+	if err != nil {
+		return "", err
+	}
+	return k.PlayerID, nil
+}
+
+// signInSummary describes an account's ways to log in, for the player
+// list.
+func signInSummary(p admin.Player) string {
+	var parts []string
+	plural := func(n int, one string) {
+		switch {
+		case n == 1:
+			parts = append(parts, "1 "+one)
+		case n > 1:
+			parts = append(parts, fmt.Sprintf("%d %ss", n, one))
+		}
+	}
+	plural(len(p.Credentials.Keys), "key")
+	plural(len(p.Credentials.Passkeys), "passkey")
+	for _, i := range p.Credentials.Identities {
+		parts = append(parts, i.Provider)
+	}
+	if len(parts) == 0 {
+		return "-"
+	}
+	return strings.Join(parts, ", ")
 }
 
 func cmdPlayerList(args []string) error {
@@ -61,21 +152,26 @@ func cmdPlayerList(args []string) error {
 	}
 	defer func() { _ = st.Close() }()
 
-	list, err := st.ListPlayers(ctx)
+	status := ""
+	if *pendingOnly {
+		status = players.StatusPending
+	}
+	list, err := admin.New(st).ListPlayers(ctx, status)
 	if err != nil {
 		return err
 	}
 	tw := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
-	_, _ = fmt.Fprintln(tw, "FINGERPRINT\tNAME\tROLE\tSTATUS\tTRUST\tCREATED")
+	_, _ = fmt.Fprintln(tw, "ID\tNAME\tROLE\tSTATUS\tTRUST\tSIGN-IN\tCREATED")
 	for _, p := range list {
-		if *pendingOnly && p.Status != players.StatusPending {
-			continue
-		}
 		name := p.Name
-		if p.PublicKey == nil {
+		if !p.LoggedIn() {
 			name = "(not logged in yet)"
 		}
-		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%d\t%s\n", p.Fingerprint, name, p.Role, p.Status, p.TrustLevel, p.CreatedAt.UTC().Format(time.DateTime))
+		status := p.Status
+		if p.Ban != nil {
+			status += ", banned"
+		}
+		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%d\t%s\t%s\n", p.ID, name, p.Role, status, p.TrustLevel, signInSummary(p), p.CreatedAt.UTC().Format(time.DateTime))
 	}
 	return tw.Flush()
 }
@@ -86,9 +182,8 @@ func cmdPlayerApprove(args []string) error {
 		return err
 	}
 	if c.fset.NArg() != 1 {
-		return errors.New("usage: libretroopers-server player approve [-config file] <fingerprint>")
+		return errors.New("usage: libretroopers-server player approve [-config file] <id or fingerprint>")
 	}
-	fingerprint := c.fset.Arg(0)
 
 	ctx := context.Background()
 	st, err := c.openStore(ctx)
@@ -97,27 +192,96 @@ func cmdPlayerApprove(args []string) error {
 	}
 	defer func() { _ = st.Close() }()
 
-	err = st.InTx(ctx, func(q *db.Queries) error {
-		p, err := q.GetPlayer(ctx, fingerprint)
-		if errors.Is(err, sql.ErrNoRows) {
-			return fmt.Errorf("no player with fingerprint %s", fingerprint)
-		}
-		if err != nil {
-			return err
-		}
-		if p.Status != players.StatusPending {
-			return fmt.Errorf("%s is not waiting for approval (status %s)", fingerprint, p.Status)
-		}
-		if _, err := q.SetPlayerStatus(ctx, db.SetPlayerStatusParams{Status: players.StatusActive, Fingerprint: fingerprint}); err != nil {
-			return err
-		}
-		return audit(ctx, q, "player.approve", map[string]any{"fingerprint": fingerprint, "name": p.Name})
-	})
+	id, err := resolvePlayer(ctx, st, c.fset.Arg(0))
 	if err != nil {
 		return err
 	}
-	fmt.Printf("%s approved\n", fingerprint)
+	p, err := admin.New(st).Approve(ctx, cliActor, id)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("%s (%s) approved\n", p.Name, p.ID)
 	return nil
+}
+
+func cmdPlayerDelete(args []string) error {
+	c := newCommon("player delete")
+	yes := c.fset.Bool("yes", false, "don't ask for confirmation")
+	if err := c.parse(args); err != nil {
+		return err
+	}
+	if c.fset.NArg() != 1 {
+		return errors.New("usage: libretroopers-server player delete [-config file] [-yes] <id or fingerprint>")
+	}
+
+	ctx := context.Background()
+	st, err := c.openStore(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = st.Close() }()
+
+	id, err := resolvePlayer(ctx, st, c.fset.Arg(0))
+	if err != nil {
+		return err
+	}
+	svc := admin.New(st)
+	p, err := svc.GetPlayer(ctx, id)
+	if err != nil {
+		return err
+	}
+	if !*yes && !confirm(fmt.Sprintf("Delete %s's account (%s) and all their progress?", displayOr(p.Name, "(no name)"), p.ID)) {
+		return errors.New("not deleted")
+	}
+	if err := svc.DeleteAccount(ctx, cliActor, id); err != nil {
+		return err
+	}
+	fmt.Printf("deleted %s\n", p.ID)
+	return nil
+}
+
+func cmdPlayerReplaceKey(args []string) error {
+	c := newCommon("player replace-key")
+	if err := c.parse(args); err != nil {
+		return err
+	}
+	if c.fset.NArg() != 2 {
+		return errors.New("usage: libretroopers-server player replace-key [-config file] <id or old fingerprint> <new fingerprint>")
+	}
+
+	ctx := context.Background()
+	st, err := c.openStore(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = st.Close() }()
+
+	id, err := resolvePlayer(ctx, st, c.fset.Arg(0))
+	if err != nil {
+		return err
+	}
+	p, err := admin.New(st).ReplaceKey(ctx, cliActor, id, c.fset.Arg(1))
+	if err != nil {
+		return err
+	}
+	fmt.Printf("%s's account now logs in with key %s\n", displayOr(p.Name, p.ID), strings.ToLower(strings.TrimSpace(c.fset.Arg(1))))
+	return nil
+}
+
+func displayOr(s, fallback string) string {
+	if s == "" {
+		return fallback
+	}
+	return s
+}
+
+// confirm asks a yes/no question on the terminal.
+func confirm(question string) bool {
+	fmt.Fprintf(os.Stderr, "%s [y/N] ", question)
+	var answer string
+	_, _ = fmt.Fscanln(os.Stdin, &answer)
+	answer = strings.ToLower(strings.TrimSpace(answer))
+	return answer == "y" || answer == "yes"
 }
 
 func cmdInviteCreate(args []string) error {
@@ -127,13 +291,6 @@ func cmdInviteCreate(args []string) error {
 	if err := c.parse(args); err != nil {
 		return err
 	}
-	if *uses < 1 {
-		return errors.New("-uses must be at least 1")
-	}
-	code, err := inviteCode()
-	if err != nil {
-		return err
-	}
 
 	ctx := context.Background()
 	st, err := c.openStore(ctx)
@@ -142,43 +299,12 @@ func cmdInviteCreate(args []string) error {
 	}
 	defer func() { _ = st.Close() }()
 
-	now := time.Now().UTC()
-	var exp sql.NullTime
-	if *expires > 0 {
-		exp = sql.NullTime{Time: now.Add(*expires), Valid: true}
-	}
-	err = st.InTx(ctx, func(q *db.Queries) error {
-		if err := q.CreateInvite(ctx, db.CreateInviteParams{Code: code, CreatedBy: "cli", UsesLeft: int64(*uses), ExpiresAt: exp, CreatedAt: now}); err != nil {
-			return err
-		}
-		details := map[string]any{"code": code, "uses": *uses}
-		if exp.Valid {
-			details["expires_at"] = exp.Time.Format(time.RFC3339)
-		}
-		return audit(ctx, q, "invite.create", details)
-	})
+	inv, err := admin.New(st).CreateInvite(ctx, cliActor, *uses, *expires)
 	if err != nil {
 		return err
 	}
-	fmt.Println(code)
+	fmt.Println(inv.Code)
 	return nil
-}
-
-// inviteCode makes a code like K7QM-WX3R, avoiding look-alike characters.
-func inviteCode() (string, error) {
-	const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
-	b := make([]byte, 0, 9)
-	for i := range 8 {
-		if i == 4 {
-			b = append(b, '-')
-		}
-		n, err := rand.Int(rand.Reader, big.NewInt(int64(len(alphabet))))
-		if err != nil {
-			return "", err
-		}
-		b = append(b, alphabet[n.Int64()])
-	}
-	return string(b), nil
 }
 
 func cmdPlanetSet(args []string) error {
@@ -213,7 +339,7 @@ func cmdPlanetSet(args []string) error {
 		return errors.New("nothing to change: give -owner and/or -liberation")
 	}
 
-	rs, err := c.loadRuleset()
+	_, rs, _, err := c.openRuleset()
 	if err != nil {
 		return err
 	}
@@ -224,7 +350,7 @@ func cmdPlanetSet(args []string) error {
 	}
 	defer func() { _ = st.Close() }()
 
-	p, err := war.New(st, rs).SetPlanet(ctx, "cli", planetID, change)
+	p, err := war.New(st, rs).SetPlanet(ctx, cliActor, planetID, change)
 	if err != nil {
 		return err
 	}

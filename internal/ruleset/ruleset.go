@@ -55,6 +55,9 @@ type Ruleset struct {
 	// Archive is the zip players download, and SHA256 its hex digest.
 	Archive []byte
 	SHA256  string
+	// Files are the ruleset's files by slash-separated path, as loaded.
+	// Treat them as read-only.
+	Files map[string][]byte
 
 	factions     map[string]*Faction
 	planets      map[string]*Planet
@@ -155,7 +158,7 @@ func Load(dir string) (*Ruleset, error) {
 	if err != nil {
 		return nil, err
 	}
-	rs, err := parse(files)
+	rs, err := Parse(files)
 	if err != nil {
 		return nil, fmt.Errorf("ruleset %s: %w", dir, err)
 	}

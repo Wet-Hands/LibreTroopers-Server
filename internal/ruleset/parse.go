@@ -77,9 +77,10 @@ func compileSchemas() (map[string]*jsonschema.Schema, error) {
 	return compiled, compileErr
 }
 
-// parse validates the files against the schemas and each other, then
-// builds the archive.
-func parse(files map[string][]byte) (*Ruleset, error) {
+// Parse validates files (keyed by slash-separated path) against the
+// schemas and each other, then builds the archive. Load reads a folder
+// and calls it; the admin panel's editor calls it on edited files.
+func Parse(files map[string][]byte) (*Ruleset, error) {
 	sch, err := compileSchemas()
 	if err != nil {
 		return nil, fmt.Errorf("compile schemas: %w", err)
@@ -145,6 +146,7 @@ func parse(files map[string][]byte) (*Ruleset, error) {
 		return nil, err
 	}
 
+	rs.Files = files
 	rs.Archive, err = buildArchive(files)
 	if err != nil {
 		return nil, err

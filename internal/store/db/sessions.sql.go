@@ -11,21 +11,21 @@ import (
 )
 
 const createSession = `-- name: CreateSession :exec
-INSERT INTO sessions (token_hash, fingerprint, created_at, expires_at)
+INSERT INTO sessions (token_hash, player_id, created_at, expires_at)
 VALUES (?, ?, ?, ?)
 `
 
 type CreateSessionParams struct {
-	TokenHash   []byte    `json:"token_hash"`
-	Fingerprint string    `json:"fingerprint"`
-	CreatedAt   time.Time `json:"created_at"`
-	ExpiresAt   time.Time `json:"expires_at"`
+	TokenHash []byte    `json:"token_hash"`
+	PlayerID  string    `json:"player_id"`
+	CreatedAt time.Time `json:"created_at"`
+	ExpiresAt time.Time `json:"expires_at"`
 }
 
 func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) error {
 	_, err := q.db.ExecContext(ctx, createSession,
 		arg.TokenHash,
-		arg.Fingerprint,
+		arg.PlayerID,
 		arg.CreatedAt,
 		arg.ExpiresAt,
 	)
@@ -45,13 +45,28 @@ func (q *Queries) DeleteExpiredSessions(ctx context.Context, now time.Time) (int
 	return result.RowsAffected()
 }
 
-const deletePlayerSessions = `-- name: DeletePlayerSessions :exec
+const deleteOtherSessions = `-- name: DeleteOtherSessions :exec
 DELETE FROM sessions
-WHERE fingerprint = ?
+WHERE player_id = ? AND token_hash != ?2
 `
 
-func (q *Queries) DeletePlayerSessions(ctx context.Context, fingerprint string) error {
-	_, err := q.db.ExecContext(ctx, deletePlayerSessions, fingerprint)
+type DeleteOtherSessionsParams struct {
+	PlayerID string `json:"player_id"`
+	Keep     []byte `json:"keep"`
+}
+
+func (q *Queries) DeleteOtherSessions(ctx context.Context, arg DeleteOtherSessionsParams) error {
+	_, err := q.db.ExecContext(ctx, deleteOtherSessions, arg.PlayerID, arg.Keep)
+	return err
+}
+
+const deletePlayerSessions = `-- name: DeletePlayerSessions :exec
+DELETE FROM sessions
+WHERE player_id = ?
+`
+
+func (q *Queries) DeletePlayerSessions(ctx context.Context, playerID string) error {
+	_, err := q.db.ExecContext(ctx, deletePlayerSessions, playerID)
 	return err
 }
 
@@ -66,7 +81,7 @@ func (q *Queries) DeleteSession(ctx context.Context, tokenHash []byte) error {
 }
 
 const getSession = `-- name: GetSession :one
-SELECT token_hash, fingerprint, created_at, expires_at FROM sessions
+SELECT token_hash, player_id, created_at, expires_at FROM sessions
 WHERE token_hash = ? AND expires_at > ?2
 `
 
@@ -80,7 +95,7 @@ func (q *Queries) GetSession(ctx context.Context, arg GetSessionParams) (Session
 	var i Session
 	err := row.Scan(
 		&i.TokenHash,
-		&i.Fingerprint,
+		&i.PlayerID,
 		&i.CreatedAt,
 		&i.ExpiresAt,
 	)

@@ -19,13 +19,15 @@ That serves the example galaxy at http://localhost:8080 with registration set to
 LIBRETROOPERS_GALAXY_REGISTRATION=open ./bin/libretroopers-server serve
 ```
 
-Commands that help while the admin panel doesn't exist (run them in another terminal while the server is running):
+The admin panel at http://localhost:8080/admin does all of this (log in with `libretroopers-server admin link`). The same things from the command line, in another terminal while the server is running:
 
 | To test | Run |
 | --- | --- |
 | Invite mode | `libretroopers-server invite create -uses 5` prints a code |
-| Approval mode | `libretroopers-server player list -pending`, then `player approve <fingerprint>` |
+| Approval mode | `libretroopers-server player list -pending`, then `player approve <id or fingerprint>` |
 | A GM account | `libretroopers-server gm add <fingerprint>` |
+| A lost key | `libretroopers-server player replace-key <player> <new fingerprint>` |
+| Browser sign-in | Turn on passkeys or add a provider on the admin panel's Sign-in page |
 | The map updating | `libretroopers-server planet set ochre -liberation 60` or `-owner coalition` |
 | Your own galaxy | `libretroopers-server ruleset check <folder>`, then set `ruleset.path` |
 
@@ -42,6 +44,7 @@ launcher                                   war server
    │  POST /api/v1/auth/verify  (signed)      │
    │─────────────────────────────────────────▶│  session token (24 h)
    │      └ 404 not_registered: new challenge, then POST /api/v1/auth/register
+   │  or: browser /login → loopback → POST /api/v1/auth/token
    │  GET /api/v1/me, GET /api/v1/war         │
    │─────────────────────────────────────────▶│  Authorization: Bearer <token>
 ```
@@ -58,6 +61,8 @@ Cache rulesets by their `sha256`. If the manifest's hash isn't cached, download 
 
 The archive holds `ruleset.json`, `factions.json`, `galaxy.json` and `missions.json`, plus any other data files the GM added. It never contains code.
 
+The ruleset can change while a galaxy runs: a GM editing planets in the admin panel publishes a new version named after the original, such as `0.1.0-gm.3`. Read the manifest every time the player joins rather than assuming the version is fixed.
+
 ### 3. Identity
 
 A player's identity is a key pair the launcher generates once:
@@ -69,7 +74,7 @@ key.save("user://identity.key")
 
 The server accepts RSA keys of at least 2048 bits (what Godot's built-in `Crypto` class supports) and Ed25519 keys, sent as a PEM `PUBLIC KEY` block. `key.save_to_string(true)` produces one.
 
-The player's fingerprint, their ID on every galaxy, is the lowercase hex SHA-256 of the public key's DER bytes (the base64 body of the PEM block). The challenge response includes it too.
+The key's fingerprint is the lowercase hex SHA-256 of the public key's DER bytes (the base64 body of the PEM block). The challenge response includes it too. The fingerprint names the key, not the player: an account can have several keys, and keeps its own ID (`id` in the profile) when its keys change.
 
 ### 4. Login
 
@@ -107,11 +112,29 @@ If verify answers `404 not_registered`, `details.registration` says how this gal
 | `open` | `200` with a session |
 | `invite` | `200` with a session if the code is valid |
 | `approval` | `202 pending_approval`: log in again once a GM has approved the account |
-| `oidc` | `501 not_implemented` for now |
+| `oidc` | `403 provider_required`: the player signs up through the browser (step 6) |
 
 New accounts start on probation (`probation: true` in the profile).
 
-### 6. Using the session
+### 6. Signing in through the browser
+
+A galaxy can also let players sign in with a passkey or a sign-in provider such as Discord or GitHub, which the GM sets up. The manifest lists them in `auth.passkeys` and `auth.providers`. These sign-ins happen in the browser, so the launcher hands off to it the way desktop apps sign in with OAuth:
+
+1. Make a random `code_verifier` (43 to 128 characters of `A-Z a-z 0-9 - . _ ~`) and its `code_challenge`: the SHA-256 of the verifier in base64url without padding. Make a random `state` too.
+2. Listen on a port on `127.0.0.1` and open the browser at `<galaxy URL><auth.browser_login>?redirect_uri=http://127.0.0.1:<port>/callback&code_challenge=<challenge>&state=<state>`.
+3. The player signs in (or signs up) and agrees to sign in the launcher. The browser then requests `redirect_uri?code=<code>&state=<state>`. Check that `state` matches, and answer with a page telling the player to go back to the launcher.
+4. `POST /api/v1/auth/token` with `{"code", "code_verifier"}` within 2 minutes. The answer is a session, as from verify.
+5. Offer to add the launcher's key to the account (step 7), so later logins need no browser.
+
+The redirect only goes to a loopback address, and the code is useless without the verifier, so another program that sees the redirect can't use it. `sign_in_with_browser()` in the GDScript client does all of this.
+
+### 7. Keys on more than one computer
+
+A signed-in launcher can add its key to the account: get a challenge for the key, sign the login message as for a login, and `POST /api/v1/me/keys` with the signed fields. With `"replace": true` the account's other keys are removed and its other sessions end, for a player whose old key was lost or stolen. A key that belongs to another account answers `409 key_in_use`.
+
+Players can also manage keys, passkeys and linked accounts on the galaxy's `/account` page, and delete their account there. A GM can replace a player's key from the admin panel when the player can't sign in at all.
+
+### 8. Using the session
 
 Send `Authorization: Bearer <token>` on authenticated requests. Sessions last 24 hours; when a request answers `401 unauthorized`, log in again. `POST /api/v1/auth/logout` ends the session.
 
@@ -123,7 +146,7 @@ Send `Authorization: Bearer <token>` on authenticated requests. Sessions last 24
 
 The war changes once per tick (`tick_minutes` in the war state, 5 by default), so polling `/api/v1/war` more often gains nothing. Live updates over a WebSocket come later.
 
-### 7. Launching the game
+### 9. Launching the game
 
 The design has the launcher start the game with the galaxy URL and the session token, for example `OS.create_process(game_path, ["--galaxy", url, "--token", token])`. Other users on the same machine can see command-line arguments, so a later version may hand the token over differently.
 
@@ -144,16 +167,16 @@ Every error is JSON: `{"error": "<code>", "message": "<for people>", "details": 
 | `pending_approval` | 403 | A GM hasn't approved the account yet. |
 | `invite_required`, `invite_invalid` | 403 | Ask for an invite code, or a different one. |
 | `registration_closed` | 403 | The galaxy isn't accepting new players. |
+| `provider_required` | 403 | The galaxy only takes new players through a sign-in provider. Sign up through the browser. |
+| `invalid_code` | 400 | The browser sign-in code is unknown, used, expired, or doesn't match the verifier. Sign in again. |
 | `not_registered` | 404 | Register first; `details.registration` is the mode. |
 | `not_found` | 404 | Unknown planet or ruleset version. |
 | `already_registered` | 409 | Log in instead. |
+| `key_in_use` | 409 | The key belongs to another account. |
 | `rate_limited` | 429 | Wait for the `Retry-After` header's seconds. |
-| `not_implemented` | 501 | OpenID Connect registration isn't available yet. |
 | `busy` | 503 | Too many logins in progress; retry shortly. |
 
 ## Not built yet
 
 - WebSocket live updates (`/api/v1/ws`), lobbies, mission tickets: the client's side of the protocol.
-- The one-time admin panel login link the launcher opens for GMs.
-- OpenID Connect registration.
 - Mods (`required_mods` is always empty).
