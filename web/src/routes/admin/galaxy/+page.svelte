@@ -4,6 +4,7 @@
 	import { factionColors } from '#lib/colors.ts';
 	import { act } from '#lib/admin/format.ts';
 	import GalaxyMap from '#lib/GalaxyMap.svelte';
+	import FactionList from '#lib/admin/FactionList.svelte';
 	import MapEditor from '#lib/admin/MapEditor.svelte';
 	import NamedList from '#lib/admin/NamedList.svelte';
 	import PlanetEditor from '#lib/admin/PlanetEditor.svelte';
@@ -15,7 +16,7 @@
 
 	let galaxy = $state<AdminGalaxy | null>(null);
 	let layout = $state<MapLayout | null>(null);
-	let tab = $state<'planets' | 'sectors' | 'biomes' | 'map'>('planets');
+	let tab = $state<'planets' | 'factions' | 'sectors' | 'biomes' | 'map'>('planets');
 	let selected = $state('');
 	// Bumped after each save, so the editor starts again from the saved planet.
 	let saves = $state(0);
@@ -159,6 +160,7 @@
 
 	<div class="tabs" role="tablist">
 		<button role="tab" aria-selected={tab === 'planets'} class:active={tab === 'planets'} onclick={() => (tab = 'planets')}>Planets <span class="badge">{galaxy.planets.length}</span></button>
+		<button role="tab" aria-selected={tab === 'factions'} class:active={tab === 'factions'} onclick={() => (tab = 'factions')}>Factions <span class="badge">{galaxy.factions.length}</span></button>
 		<button role="tab" aria-selected={tab === 'sectors'} class:active={tab === 'sectors'} onclick={() => (tab = 'sectors')}>Sectors <span class="badge">{galaxy.sectors.length}</span></button>
 		<button role="tab" aria-selected={tab === 'biomes'} class:active={tab === 'biomes'} onclick={() => (tab = 'biomes')}>Biomes <span class="badge">{galaxy.biomes.length}</span></button>
 		<button role="tab" aria-selected={tab === 'map'} class:active={tab === 'map'} onclick={() => (tab = 'map')}>Map</button>
@@ -224,6 +226,8 @@
 				{/key}
 			{/if}
 		</div>
+	{:else if tab === 'factions'}
+		<FactionList {galaxy} {colors} editable={rs.editable} onchanged={(g) => changed(g)} />
 	{:else if tab === 'sectors'}
 		<div class="sector-tools">
 			{#if shape?.mode === 'label'}

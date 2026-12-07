@@ -171,3 +171,50 @@ func TestBuildRejectsBrokenEdits(t *testing.T) {
 		}
 	}
 }
+
+func TestFactions(t *testing.T) {
+	rs := loadExample(t)
+	doc, _ := rs.Edit()
+
+	// Unchanged factions keep factions.json byte for byte.
+	out, err := doc.Build()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(out.Files["factions.json"]) != string(rs.Files["factions.json"]) {
+		t.Error("factions.json changed without a faction edit")
+	}
+
+	if doc.PutFaction(Faction{ID: "brood", Name: "The Swarm", Kind: KindEnemy, Aggression: 0.8, Color: "#aa5500"}) {
+		t.Error("brood should exist")
+	}
+	if !doc.PutFaction(Faction{ID: "pirates", Name: "Void Pirates", Kind: KindEnemy, Description: "Raiders."}) {
+		t.Error("pirates should be new")
+	}
+	out, err = doc.Build()
+	if err != nil {
+		t.Fatal(err)
+	}
+	brood, _ := out.Faction("brood")
+	pirates, _ := out.Faction("pirates")
+	if brood.Name != "The Swarm" || brood.Aggression != 0.8 || brood.Color != "#aa5500" || brood.Description != "" || pirates.Description != "Raiders." {
+		t.Errorf("brood %+v, pirates %+v", brood, pirates)
+	}
+
+	var inUse *InUseError
+	if err := doc.DeleteFaction("brood"); !errors.As(err, &inUse) || !strings.Contains(err.Error(), "planet ochre") || !strings.Contains(err.Error(), "mission type clear-nests") {
+		t.Errorf("deleting brood: %v", err)
+	}
+	if err := doc.DeleteFaction("pirates"); err != nil {
+		t.Fatal(err)
+	}
+	if err := doc.DeleteFaction("pirates"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("deleting twice: %v", err)
+	}
+
+	// The ruleset still needs exactly one player faction.
+	doc.PutFaction(Faction{ID: "coalition", Name: "Coalition", Kind: KindEnemy})
+	if _, err := doc.Build(); err == nil || !strings.Contains(err.Error(), "exactly one faction") {
+		t.Errorf("no player faction: %v", err)
+	}
+}

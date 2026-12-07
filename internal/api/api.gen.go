@@ -14,6 +14,24 @@ import (
 	"github.com/oapi-codegen/runtime"
 )
 
+// Defines values for AdminFactionKind.
+const (
+	AdminFactionKindEnemy  AdminFactionKind = "enemy"
+	AdminFactionKindPlayer AdminFactionKind = "player"
+)
+
+// Valid indicates whether the value is a known member of the AdminFactionKind enum.
+func (e AdminFactionKind) Valid() bool {
+	switch e {
+	case AdminFactionKindEnemy:
+		return true
+	case AdminFactionKindPlayer:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AdminOverviewRegistration.
 const (
 	AdminOverviewRegistrationApproval AdminOverviewRegistration = "approval"
@@ -224,6 +242,24 @@ func (e FactionKind) Valid() bool {
 	}
 }
 
+// Defines values for FactionDefinitionKind.
+const (
+	FactionDefinitionKindEnemy  FactionDefinitionKind = "enemy"
+	FactionDefinitionKindPlayer FactionDefinitionKind = "player"
+)
+
+// Valid indicates whether the value is a known member of the FactionDefinitionKind enum.
+func (e FactionDefinitionKind) Valid() bool {
+	switch e {
+	case FactionDefinitionKindEnemy:
+		return true
+	case FactionDefinitionKindPlayer:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ManifestRegistration.
 const (
 	ManifestRegistrationApproval ManifestRegistration = "approval"
@@ -399,10 +435,24 @@ type AdminAuth struct {
 	Providers   []AdminProvider `json:"providers"`
 }
 
+// AdminFaction defines model for AdminFaction.
+type AdminFaction struct {
+	// Aggression Enemy factions only, 0 to 1.
+	Aggression  *float64         `json:"aggression,omitempty"`
+	Color       *string          `json:"color,omitempty"`
+	Description *string          `json:"description,omitempty"`
+	Id          string           `json:"id"`
+	Kind        AdminFactionKind `json:"kind"`
+	Name        string           `json:"name"`
+}
+
+// AdminFactionKind defines model for AdminFaction.Kind.
+type AdminFactionKind string
+
 // AdminGalaxy defines model for AdminGalaxy.
 type AdminGalaxy struct {
-	Biomes   []Biome   `json:"biomes"`
-	Factions []Faction `json:"factions"`
+	Biomes   []Biome        `json:"biomes"`
+	Factions []AdminFaction `json:"factions"`
 
 	// Map The ruleset's map settings, as written. Every field is optional.
 	Map          MapSettings      `json:"map"`
@@ -779,6 +829,23 @@ type Faction struct {
 
 // FactionKind defines model for Faction.Kind.
 type FactionKind string
+
+// FactionDefinition defines model for FactionDefinition.
+type FactionDefinition struct {
+	// Aggression Enemy factions only - how readily they attack, from 0 (never) to 1.
+	Aggression *float64 `json:"aggression,omitempty"`
+
+	// Color Leave out for a colour picked automatically.
+	Color       *string `json:"color,omitempty"`
+	Description *string `json:"description,omitempty"`
+
+	// Kind Exactly one faction is the players'.
+	Kind FactionDefinitionKind `json:"kind"`
+	Name string                `json:"name"`
+}
+
+// FactionDefinitionKind Exactly one faction is the players'.
+type FactionDefinitionKind string
 
 // Handoff defines model for Handoff.
 type Handoff struct {
@@ -1589,6 +1656,9 @@ type AdminPutProviderJSONRequestBody = ProviderInput
 // AdminPutBiomeJSONRequestBody defines body for AdminPutBiome for application/json ContentType.
 type AdminPutBiomeJSONRequestBody = BiomeDefinition
 
+// AdminPutFactionJSONRequestBody defines body for AdminPutFaction for application/json ContentType.
+type AdminPutFactionJSONRequestBody = FactionDefinition
+
 // AdminPutMapJSONRequestBody defines body for AdminPutMap for application/json ContentType.
 type AdminPutMapJSONRequestBody = MapSettings
 
@@ -1684,6 +1754,12 @@ type ServerInterface interface {
 	// AdminPutBiome Create a biome, or change its definition
 	// (PUT /api/v1/admin/galaxy/biomes/{id})
 	AdminPutBiome(w http.ResponseWriter, r *http.Request, id RulesetID)
+	// AdminDeleteFaction Remove a faction
+	// (DELETE /api/v1/admin/galaxy/factions/{id})
+	AdminDeleteFaction(w http.ResponseWriter, r *http.Request, id RulesetID)
+	// AdminPutFaction Create a faction, or change its definition
+	// (PUT /api/v1/admin/galaxy/factions/{id})
+	AdminPutFaction(w http.ResponseWriter, r *http.Request, id RulesetID)
 	// AdminPutMap Change the map's settings
 	// (PUT /api/v1/admin/galaxy/map)
 	AdminPutMap(w http.ResponseWriter, r *http.Request)
@@ -2055,6 +2131,58 @@ func (siw *ServerInterfaceWrapper) AdminPutBiome(w http.ResponseWriter, r *http.
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.AdminPutBiome(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminDeleteFaction operation middleware
+func (siw *ServerInterfaceWrapper) AdminDeleteFaction(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id RulesetID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminDeleteFaction(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminPutFaction operation middleware
+func (siw *ServerInterfaceWrapper) AdminPutFaction(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id RulesetID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminPutFaction(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3464,6 +3592,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1/admin/galaxy/map", wrapper.AdminPutMap)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/v1/admin/galaxy/map/background", wrapper.AdminDeleteMapBackground)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1/admin/galaxy/map/background", wrapper.AdminPutMapBackground)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/v1/admin/galaxy/factions/{id}", wrapper.AdminDeleteFaction)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1/admin/galaxy/factions/{id}", wrapper.AdminPutFaction)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/v1/admin/galaxy/sectors/{id}", wrapper.AdminDeleteSector)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1/admin/galaxy/sectors/{id}", wrapper.AdminPutSector)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/v1/admin/galaxy/biomes/{id}", wrapper.AdminDeleteBiome)

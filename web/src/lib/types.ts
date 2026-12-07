@@ -205,10 +205,15 @@ export interface MapLayout {
 	sectors: SectorTerritory[];
 }
 
+export interface AdminFaction extends Faction {
+	/** Enemy factions only, 0 to 1. */
+	aggression?: number;
+}
+
 export interface AdminGalaxy {
 	ruleset: AdminRulesetInfo;
 	map: MapSettings;
-	factions: Faction[];
+	factions: AdminFaction[];
 	sectors: AdminSector[];
 	biomes: Biome[];
 	mission_types: NamedEntry[];

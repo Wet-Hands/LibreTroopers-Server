@@ -29,7 +29,7 @@ GMs run the galaxy at `<public_url>/admin`:
 
 - **Players:** approve or reject new accounts, make and remove GMs (also by fingerprint, before someone's first login), ban and unban, replace the key of a player who lost theirs, delete accounts.
 - **Invites:** create and revoke invite codes.
-- **Galaxy:** add, edit and remove planets on a map, with their sector, biome, position, starting owner and liberation, resistance, missions, supply lines, size on the map, and whether they're hidden from players; add, rename and remove sectors and biomes; set a planet's current owner and liberation in the war.
+- **Galaxy:** add, edit and remove planets on a map, with their sector, biome, position, starting owner and liberation, resistance, missions, supply lines, size on the map, and whether they're hidden from players; add, rename and remove sectors and biomes; add, rename, recolour and remove factions (and set enemies' aggression); set a planet's current owner and liberation in the war.
 - **Map:** see [The galaxy map](#the-galaxy-map).
 - **Settings:** galaxy name, registration mode, registration rate limit, login length, tick length, war speed and expected players. A setting changed here takes effect at once and wins over the config file until it is reset. The website's look is set here too: see [The website's look](#the-websites-look).
 - **Sign-in:** let players sign in on the website with passkeys, or with sign-in providers (OpenID Connect or OAuth2: presets for Discord, GitHub, Google and GitLab, or any other provider). See [Signing in](#signing-in).

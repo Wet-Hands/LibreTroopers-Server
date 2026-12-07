@@ -28,8 +28,9 @@ func (e *InUseError) Error() string {
 // this server doesn't model (such as "client") survive an edit.
 type object map[string]json.RawMessage
 
-// Doc is an editable copy of a ruleset. Edits change galaxy.json (and
-// ruleset.json's version); every other file is kept byte for byte.
+// Doc is an editable copy of a ruleset. Edits change galaxy.json,
+// factions.json (only when a faction is edited) and ruleset.json's
+// version; every other file is kept byte for byte.
 // Build checks the result exactly like a ruleset loaded from disk.
 type Doc struct {
 	files map[string][]byte
@@ -40,6 +41,10 @@ type Doc struct {
 	sectors     []object
 	planets     []object
 	supplyLines [][2]string
+	// factionsTop holds factions.json's keys other than the list.
+	factionsTop     object
+	factions        []object
+	factionsChanged bool
 }
 
 // Edit starts an edit of rs.
@@ -67,7 +72,74 @@ func (rs *Ruleset) Edit() (*Doc, error) {
 		delete(d.top, k)
 	}
 	d.biomes, d.sectors, d.planets, d.supplyLines = g.Biomes, g.Sectors, g.Planets, g.SupplyLines
+
+	var f struct {
+		Factions []object `json:"factions"`
+	}
+	if err := json.Unmarshal(rs.Files["factions.json"], &f); err != nil {
+		return nil, fmt.Errorf("factions.json: %w", err)
+	}
+	if err := json.Unmarshal(rs.Files["factions.json"], &d.factionsTop); err != nil {
+		return nil, fmt.Errorf("factions.json: %w", err)
+	}
+	delete(d.factionsTop, "factions")
+	d.factions = f.Factions
 	return d, nil
+}
+
+// PutFaction adds a faction or replaces an existing one's definition, and
+// reports whether it was new. Its ID can't change: the war stores it.
+func (d *Doc) PutFaction(f Faction) (created bool) {
+	i := indexOf(d.factions, f.ID)
+	entry := object{}
+	if i >= 0 {
+		entry = d.factions[i]
+	}
+	entry["id"] = mustJSON(f.ID)
+	entry["name"] = mustJSON(f.Name)
+	entry["kind"] = mustJSON(f.Kind)
+	setOptional(entry, "aggression", f.Aggression, f.Kind != KindEnemy || f.Aggression == 0)
+	setOptional(entry, "color", f.Color, f.Color == "")
+	setOptional(entry, "description", f.Description, f.Description == "")
+	if i < 0 {
+		d.factions = append(d.factions, entry)
+	}
+	d.factionsChanged = true
+	return i < 0
+}
+
+// DeleteFaction removes a faction that no planet starts with and no
+// mission type names.
+func (d *Doc) DeleteFaction(id string) error {
+	i := indexOf(d.factions, id)
+	if i < 0 {
+		return ErrNotFound
+	}
+	var users []string
+	for _, p := range d.planets {
+		if field(p, "owner") == id {
+			users = append(users, "planet "+field(p, "id"))
+		}
+	}
+	var missions struct {
+		MissionTypes []struct {
+			ID       string                     `json:"id"`
+			MaxKills map[string]json.RawMessage `json:"max_kills"`
+		} `json:"mission_types"`
+	}
+	if err := json.Unmarshal(d.files["missions.json"], &missions); err == nil {
+		for _, m := range missions.MissionTypes {
+			if _, ok := m.MaxKills[id]; ok {
+				users = append(users, "mission type "+m.ID)
+			}
+		}
+	}
+	if len(users) > 0 {
+		return &InUseError{What: "faction", ID: id, UsedBy: users}
+	}
+	d.factions = slices.Delete(d.factions, i, i+1)
+	d.factionsChanged = true
+	return nil
 }
 
 // SetVersion sets ruleset.json's version.
@@ -252,15 +324,19 @@ func (d *Doc) Build() (*Ruleset, error) {
 	}
 	files["ruleset.json"] = encodeInfo(d.info)
 	files["galaxy.json"] = d.encodeGalaxy()
+	if d.factionsChanged {
+		files["factions.json"] = d.encodeFactions()
+	}
 	return Parse(files)
 }
 
 // Key orders for the files the editor writes. Keys not listed follow,
 // sorted.
 var (
-	infoOrder   = []string{"$schema", "format", "id", "name", "version", "description", "authors", "license", "squad_size"}
-	entryOrder  = []string{"id", "name", "sector", "biome", "position", "owner", "liberation", "resistance", "mission_types", "size", "hidden", "color", "label_position", "border", "description"}
-	galaxyLists = []string{"biomes", "sectors", "planets"}
+	infoOrder    = []string{"$schema", "format", "id", "name", "version", "description", "authors", "license", "squad_size"}
+	entryOrder   = []string{"id", "name", "sector", "biome", "position", "owner", "liberation", "resistance", "mission_types", "size", "hidden", "color", "label_position", "border", "description"}
+	galaxyLists  = []string{"biomes", "sectors", "planets"}
+	factionOrder = []string{"id", "name", "kind", "aggression", "color", "description"}
 )
 
 func encodeInfo(info object) []byte {
@@ -309,6 +385,28 @@ func (d *Doc) encodeGalaxy() []byte {
 		fmt.Fprintf(&b, "\n    [%s, %s]", mustJSON(l[0]), mustJSON(l[1]))
 	}
 	if len(d.supplyLines) > 0 {
+		b.WriteString("\n  ")
+	}
+	b.WriteString("]\n}\n")
+	return b.Bytes()
+}
+
+// encodeFactions writes factions.json with one faction per line.
+func (d *Doc) encodeFactions() []byte {
+	var b bytes.Buffer
+	b.WriteString("{\n")
+	for _, k := range orderedKeys(d.factionsTop, nil) {
+		fmt.Fprintf(&b, "  %s: %s,\n", mustJSON(k), compact(d.factionsTop[k]))
+	}
+	b.WriteString(`  "factions": [`)
+	for i, e := range d.factions {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		b.WriteString("\n    ")
+		b.Write(encodeObject(e, factionOrder))
+	}
+	if len(d.factions) > 0 {
 		b.WriteString("\n  ")
 	}
 	b.WriteString("]\n}\n")

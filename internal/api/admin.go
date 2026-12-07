@@ -480,7 +480,7 @@ func (s *Server) writeGalaxy(w http.ResponseWriter, r *http.Request) {
 	g := AdminGalaxy{
 		Ruleset:      s.rulesetInfo(),
 		Map:          mapSettings(rs.Map),
-		Factions:     make([]Faction, len(rs.Factions)),
+		Factions:     make([]AdminFaction, len(rs.Factions)),
 		Biomes:       make([]Biome, len(rs.Biomes)),
 		Sectors:      make([]AdminSector, len(rs.Sectors)),
 		MissionTypes: make([]NamedEntry, len(rs.MissionTypes)),
@@ -488,10 +488,10 @@ func (s *Server) writeGalaxy(w http.ResponseWriter, r *http.Request) {
 		SupplyLines:  make([][]string, len(rs.SupplyLines)),
 	}
 	for i, f := range rs.Factions {
-		g.Factions[i] = Faction{Id: f.ID, Name: f.Name, Kind: FactionKind(f.Kind)}
-		if f.Color != "" {
-			c := f.Color
-			g.Factions[i].Color = &c
+		g.Factions[i] = AdminFaction{Id: f.ID, Name: f.Name, Kind: AdminFactionKind(f.Kind), Color: optional(f.Color), Description: optional(f.Description)}
+		if f.Aggression != 0 {
+			a := f.Aggression
+			g.Factions[i].Aggression = &a
 		}
 	}
 	for i, b := range rs.Biomes {

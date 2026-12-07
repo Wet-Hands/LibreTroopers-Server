@@ -1412,6 +1412,63 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /api/v1/admin/galaxy/factions/{id}:
+    put:
+      operationId: adminPutFaction
+      summary: Create a faction, or change its definition
+      description: A faction's ID can't change once a galaxy has started; the war stores it.
+      tags: [admin]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/RulesetID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FactionDefinition"
+      responses:
+        "200":
+          description: The galaxy after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminGalaxy"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: adminDeleteFaction
+      summary: Remove a faction
+      description: |
+        Only a faction that holds no planets, starts with none, attacks
+        none and no mission type names (`in_use`, 409).
+      tags: [admin]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/RulesetID"
+      responses:
+        "200":
+          description: The galaxy after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminGalaxy"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
   /api/v1/admin/galaxy/sectors/{id}:
     put:
       operationId: adminPutSector
@@ -2469,7 +2526,7 @@ components:
         factions:
           type: array
           items:
-            $ref: "#/components/schemas/Faction"
+            $ref: "#/components/schemas/AdminFaction"
         biomes:
           type: array
           items:
@@ -2504,6 +2561,47 @@ components:
           type: string
         description:
           type: string
+    AdminFaction:
+      type: object
+      required: [id, name, kind]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        kind:
+          type: string
+          enum: [player, enemy]
+        color:
+          type: string
+        description:
+          type: string
+        aggression:
+          type: number
+          format: double
+          description: Enemy factions only, 0 to 1.
+    FactionDefinition:
+      type: object
+      required: [name, kind]
+      properties:
+        name:
+          type: string
+        kind:
+          type: string
+          enum: [player, enemy]
+          description: Exactly one faction is the players'.
+        color:
+          type: string
+          pattern: "^#[0-9a-fA-F]{6}$"
+          description: Leave out for a colour picked automatically.
+        description:
+          type: string
+        aggression:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1
+          description: Enemy factions only - how readily they attack, from 0 (never) to 1.
     Biome:
       type: object
       required: [id, name]
