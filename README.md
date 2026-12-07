@@ -29,7 +29,7 @@ GMs run the galaxy at `<public_url>/admin`:
 
 - **Players:** approve or reject new accounts, make and remove GMs (also by fingerprint, before someone's first login), ban and unban, replace the key of a player who lost theirs, delete accounts.
 - **Invites:** create and revoke invite codes.
-- **Galaxy:** add, edit and remove planets on a map, with their sector, biome, position, starting owner and liberation, resistance, missions, supply lines, size on the map, and whether they're hidden from players; add, rename and remove sectors and biomes; add, rename, recolour and remove factions (and set enemies' aggression); set a planet's current owner and liberation in the war.
+- **Galaxy:** add, edit and remove planets on a map, with their sector, biome, position, starting owner and liberation, resistance, missions, supply lines, size on the map, and whether they're hidden from players; add, rename and remove sectors and biomes; add, rename, recolor and remove factions (and set enemies' aggression); set a planet's current owner and liberation in the war.
 - **Map:** see [The galaxy map](#the-galaxy-map).
 - **Settings:** galaxy name, registration mode, registration rate limit, login length, tick length, war speed and expected players. A setting changed here takes effect at once and wins over the config file until it is reset. The website's look is set here too: see [The website's look](#the-websites-look).
 - **Sign-in:** let players sign in on the website with passkeys, or with sign-in providers (OpenID Connect or OAuth2: presets for Discord, GitHub, Google and GitLab, or any other provider). See [Signing in](#signing-in).
@@ -83,21 +83,21 @@ Players sign in at `<public_url>/login`, and manage their keys, passkeys and lin
 The admin panel's Settings page also sets how the galaxy's website looks. Every change applies at once, and each setting, or a whole group, can be put back to its default.
 
 - **Identity:** the website's title, a logo, the browser tab icon, footer links, and the text and image shown when the address is shared in Discord or on social media. The server puts these in each page's HTML, so link previews work without JavaScript.
-- **Colours:** a dark or light scheme, or each visitor's device setting, and all ten colours of each scheme. A preview shows the colours before you save them, with a warning for any text that would be hard to read.
+- **Colors:** a dark or light scheme, or each visitor's device setting, and all ten colors of each scheme. A preview shows the colors before you save them, with a warning for any text that would be hard to read.
 - **Fonts:** for text, headings and codes, from 13 bundled fonts (under the SIL Open Font License, served by this server, so visitors' browsers contact nobody else), the system's fonts, or an uploaded WOFF2 file; the text size; and whether sector names are in capitals.
-- **Names:** what the website calls planets, sectors, factions, players, turns, supply lines, major orders and missions (singular and plural), and words such as "liberated" and "under attack".
+- **Names:** what the website calls planets, sectors, factions, players, turns, supply lines, objectives and missions (singular and plural), and words such as "controlled" and "under attack". The defaults avoid names tied to any one game.
 - **Home page:** which sections show and in what order, whether the number of players shows, the join box's text, the navigation links' names, and the date and number format and clock.
 - **Advanced:** custom CSS. It stays out of the admin panel unless you allow it, so a mistake in it can't lock GMs out.
 
-Uploaded images and fonts are kept in `<data_dir>/site-assets` (included in backups). Launchers can read the names and colours from `GET /api/v1/site`.
+Uploaded images and fonts are kept in `<data_dir>/site-assets` (included in backups). Launchers can read the names and colors from `GET /api/v1/site`.
 
 ## The galaxy map
 
 The war map shows each sector as a territory: the area nearer to its planets than to any other planet, out to a set distance from them. The server works territories out whenever the ruleset changes, so the website and launchers draw the same map. In the admin panel's Galaxy page, GMs can change:
 
-- **Map tab:** background colour and image (PNG, JPEG or WebP, saved in the ruleset), colours of supply lines, borders, sector names, liberation rings, attacks and the selected planet, how strongly sectors are tinted, the map's area, a grid, planet size, how far territories reach, which layers show when the map opens (sectors, sector names, supply lines, planet names, liberation, grid), where it starts and how far it zooms.
-- **Sectors tab:** a sector's colour, where its name goes, and a hand-drawn border in place of the worked-out territory.
-- **Biomes tab:** a colour, drawn as the outline of the biome's planets.
+- **Map tab:** background color and image (PNG, JPEG or WebP, saved in the ruleset), colors of supply lines, borders, sector names, liberation rings, attacks and the selected planet, how strongly sectors are tinted, the map's area, a grid, planet size, how far territories reach, which layers show when the map opens (sectors, sector names, supply lines, planet names, liberation, grid), where it starts and how far it zooms.
+- **Sectors tab:** where a sector's name goes, and a hand-drawn border in place of the worked-out territory. A sector takes the color of the faction holding most of its planets, and is gray while two or more factions hold the same number.
+- **Biomes tab:** a color, drawn as the outline of the biome's planets.
 - **Planets:** a planet's size, and hiding it: hidden planets stay in the war but are left off the public map and war state.
 
 All of it is stored in the ruleset's `galaxy.json` (a `map` section, and fields on sectors, biomes and planets), so it can be written there by hand too. Visitors zoom with the buttons, Ctrl + scroll or a pinch, drag to move around, and turn layers on and off under the map.

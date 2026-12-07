@@ -46,8 +46,8 @@ func TestWarMap(t *testing.T) {
 		t.Fatalf("map: %d %+v", resp.StatusCode, m)
 	}
 	for _, s := range m.Sectors {
-		if len(s.Cells) == 0 || len(s.Borders) == 0 || s.Color == "" || s.Drawn {
-			t.Errorf("sector %s = %d cells, %d borders, colour %q", s.Id, len(s.Cells), len(s.Borders), s.Color)
+		if len(s.Cells) == 0 || len(s.Borders) == 0 || s.Drawn {
+			t.Errorf("sector %s = %d cells, %d borders", s.Id, len(s.Cells), len(s.Borders))
 		}
 	}
 	if !m.Layers.Sectors || m.View.Zoom != 1 || m.MaxZoom != ruleset.DefaultMaxZoom {
@@ -152,14 +152,13 @@ func TestAdminSectorShapesAndHiddenPlanets(t *testing.T) {
 	ts := newTestServer(t, config.RegistrationOpen)
 	gm := ts.consoleToken(t)
 
-	color := "#336699"
 	border := []Position{{X: -90, Y: -30}, {X: 90, Y: -30}, {X: 90, Y: 80}, {X: -90, Y: 80}}
 	var g AdminGalaxy
-	def := SectorDefinition{Name: "Haven Reach", Color: &color, LabelPosition: &Position{X: 1, Y: 2}, Border: &border}
+	def := SectorDefinition{Name: "Haven Reach", LabelPosition: &Position{X: 1, Y: 2}, Border: &border}
 	if resp := ts.call(t, "PUT", "/api/v1/admin/galaxy/sectors/haven", gm, def, &g); resp.StatusCode != http.StatusOK {
 		t.Fatalf("put sector: %d", resp.StatusCode)
 	}
-	if s := g.Sectors[0]; deref(s.Color) != color || s.Border == nil || len(*s.Border) != 4 || *s.LabelPosition != (Position{X: 1, Y: 2}) {
+	if s := g.Sectors[0]; s.Border == nil || len(*s.Border) != 4 || *s.LabelPosition != (Position{X: 1, Y: 2}) {
 		t.Errorf("sector = %+v", s)
 	}
 	short := border[:2]
@@ -198,14 +197,14 @@ func TestAdminSectorShapesAndHiddenPlanets(t *testing.T) {
 		}
 	}
 	if deref(ws.Biomes[2].Color) != biomeColor {
-		t.Errorf("biome colour missing from the war state: %+v", ws.Biomes[2])
+		t.Errorf("biome color missing from the war state: %+v", ws.Biomes[2])
 	}
 	if r := ts.call(t, "GET", "/api/v1/war/history?planet=tessaly", "", nil, nil); r.StatusCode != http.StatusNotFound {
 		t.Errorf("hidden planet's history: %d", r.StatusCode)
 	}
 	var m MapLayout
 	ts.call(t, "GET", "/api/v1/war/map", "", nil, &m)
-	if h := m.Sectors[0]; !h.Drawn || len(h.Cells) != 1 || h.Color != color {
+	if h := m.Sectors[0]; !h.Drawn || len(h.Cells) != 1 {
 		t.Errorf("haven territory = %+v", h)
 	}
 	// Admins still see it.

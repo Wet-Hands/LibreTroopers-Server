@@ -174,8 +174,8 @@
 	<form class="card settings" onsubmit={save}>
 		<h2>Background</h2>
 		<div class="row">
-			<label class="check"><input type="checkbox" bind:checked={form.bgCustom} /> Own colour</label>
-			<input type="color" bind:value={form.bgColor} disabled={!form.bgCustom} aria-label="Background colour" />
+			<label class="check"><input type="checkbox" bind:checked={form.bgCustom} /> Own color</label>
+			<input type="color" bind:value={form.bgColor} disabled={!form.bgCustom} aria-label="Background color" />
 		</div>
 		<div class="field">
 			<span>Image</span>
@@ -224,13 +224,13 @@
 		</div>
 		{#if !form.radiusCustom}<small class="muted">Automatic: {Math.round(layout.territory_radius)} map units.</small>{/if}
 
-		<h2>Colours</h2>
-		<p class="muted small">Colours left automatic follow the website's theme (liberation rings: the players' faction).</p>
+		<h2>Colors</h2>
+		<p class="muted small">Colors left automatic follow the website's theme (liberation rings: the players' faction).</p>
 		{#each COLOR_FIELDS as [k, label] (k)}
 			<div class="row">
 				<label class="check"><input type="checkbox" bind:checked={form.colors[k].custom} /> {label}</label>
 				<span class="spacer"></span>
-				<input type="color" bind:value={form.colors[k].value} disabled={!form.colors[k].custom} aria-label="{label} colour" />
+				<input type="color" bind:value={form.colors[k].value} disabled={!form.colors[k].custom} aria-label="{label} color" />
 			</div>
 		{/each}
 		<label class="field">
@@ -252,7 +252,7 @@
 			<label><input type="radio" name="view" value={true} bind:group={form.viewCustom} /> Start zoomed in</label>
 		</div>
 		{#if form.viewCustom}
-			<p class="muted small">Centre {round(form.view.center.x)}, {round(form.view.center.y)} at {round(Number(form.view.zoom))}×</p>
+			<p class="muted small">Center {round(form.view.center.x)}, {round(form.view.center.y)} at {round(Number(form.view.zoom))}×</p>
 		{/if}
 		<button type="button" class="small" onclick={useView} disabled={!seen}>Start where the preview is</button>
 		<label class="field">

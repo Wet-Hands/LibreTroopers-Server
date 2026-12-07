@@ -36,7 +36,7 @@ func TestAdminFactions(t *testing.T) {
 		t.Errorf("two player factions: %d", resp.StatusCode)
 	}
 	if resp := ts.call(t, "PUT", "/api/v1/admin/galaxy/factions/pirates", gm, FactionDefinition{Name: "Void Pirates", Kind: "enemy", Color: str("red")}, nil); resp.StatusCode != http.StatusBadRequest && resp.StatusCode != http.StatusUnprocessableEntity {
-		t.Errorf("bad colour: %d", resp.StatusCode)
+		t.Errorf("bad color: %d", resp.StatusCode)
 	}
 
 	// Factions in use stay.

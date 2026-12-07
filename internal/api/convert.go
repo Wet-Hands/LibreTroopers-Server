@@ -43,7 +43,7 @@ func (s *Server) writeSession(w http.ResponseWriter, r *http.Request, status int
 }
 
 // warState converts a war snapshot to the API shape. Display data the
-// database doesn't hold (faction names and colours, mission types) comes
+// database doesn't hold (faction names and colors, mission types) comes
 // from the ruleset.
 func (s *Server) warState(snap war.Snapshot, enlisted int) WarState {
 	rs := s.deps.War.Ruleset()
@@ -120,6 +120,10 @@ func (s *Server) warState(snap war.Snapshot, enlisted int) WarState {
 			Size:         size,
 		})
 	}
+	owners := sectorOwners(ws.Planets)
+	for i := range ws.Sectors {
+		ws.Sectors[i].Owner = optional(owners[ws.Sectors[i].Id])
+	}
 	for _, l := range snap.SupplyLines {
 		if !hidden[l.PlanetA] && !hidden[l.PlanetB] {
 			ws.SupplyLines = append(ws.SupplyLines, []string{l.PlanetA, l.PlanetB})
@@ -150,4 +154,33 @@ func (s *Server) warState(snap war.Snapshot, enlisted int) WarState {
 
 func biome(b ruleset.Biome) Biome {
 	return Biome{Id: b.ID, Name: b.Name, Description: optional(b.Description), Color: optional(b.Color)}
+}
+
+// sectorOwners gives each sector the faction holding most of its planets.
+// A sector where two or more factions hold the same number has none. The
+// web map works this out the same way (GalaxyMap.svelte).
+func sectorOwners(planets []Planet) map[string]string {
+	counts := map[string]map[string]int{}
+	for _, p := range planets {
+		if counts[p.Sector] == nil {
+			counts[p.Sector] = map[string]int{}
+		}
+		counts[p.Sector][p.Owner]++
+	}
+	out := map[string]string{}
+	for sector, byOwner := range counts {
+		best, tied := "", false
+		for owner, n := range byOwner {
+			switch {
+			case best == "" || n > byOwner[best]:
+				best, tied = owner, false
+			case n == byOwner[best]:
+				tied = true
+			}
+		}
+		if !tied {
+			out[sector] = best
+		}
+	}
+	return out
 }

@@ -187,7 +187,7 @@ func TestAdminSettingsListGroups(t *testing.T) {
 			t.Error("galaxy.name listed as a site setting")
 		}
 	}
-	for _, g := range []string{"Galaxy", "Sign-in", "War", "Identity", "Colours", "Dark colours", "Light colours", "Fonts", "Names", "Home page", "Advanced"} {
+	for _, g := range []string{"Galaxy", "Sign-in", "War", "Identity", "Colors", "Dark colors", "Light colors", "Fonts", "Names", "Home page", "Advanced"} {
 		if groups[g] == 0 {
 			t.Errorf("no settings in group %s", g)
 		}

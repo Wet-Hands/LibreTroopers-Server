@@ -24,10 +24,6 @@ export function ago(iso: string | undefined | null): string {
 	return future ? `in ${text}` : `${text} ago`;
 }
 
-export function shortFingerprint(fp: string): string {
-	return fp.length > 16 ? `${fp.slice(0, 8)}…${fp.slice(-6)}` : fp;
-}
-
 export type Outcome<T> = { ok: true; value: T } | { ok: false; value?: undefined };
 
 /** Runs an admin action, reporting success or failure as a toast. */

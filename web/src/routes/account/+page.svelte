@@ -1,9 +1,10 @@
 <script lang="ts">
+	import Blurred from '#lib/Blurred.svelte';
 	import { cap, site, term } from '#lib/site.svelte.ts';
 	import '#lib/app.css';
 	import { onMount } from 'svelte';
 	import { api, errorMessage } from '#lib/api.ts';
-	import { act, ago, copy, shortFingerprint, when } from '#lib/admin/format.ts';
+	import { act, ago, when } from '#lib/admin/format.ts';
 	import { notify } from '#lib/admin/state.svelte.ts';
 	import Toasts from '#lib/admin/Toasts.svelte';
 	import KeyFile from '#lib/KeyFile.svelte';
@@ -135,7 +136,7 @@
 					<h1>{me.name}</h1>
 					<p class="muted">
 						{me.role === 'gm' ? 'GM' : 'Player'} on {manifest?.name} since {when(me.created_at)}
-						· ID <button class="link mono" title="Copy your account ID" onclick={() => copy(me!.id, 'Account ID copied')}>{shortFingerprint(me.id)}</button>
+						· ID <Blurred value={me.id} what="Account ID" />
 					</p>
 				</div>
 				<div class="row">
@@ -153,7 +154,7 @@
 						<tbody>
 							{#each creds.keys as k (k.fingerprint)}
 								<tr>
-									<td><button class="link mono" title="Copy {k.fingerprint}" onclick={() => copy(k.fingerprint, 'Fingerprint copied')}>{shortFingerprint(k.fingerprint)}</button></td>
+									<td><Blurred value={k.fingerprint} /></td>
 									<td title={when(k.added_at)}>{ago(k.added_at)}</td>
 									<td title={when(k.last_used_at)}>{k.last_used_at ? ago(k.last_used_at) : 'Never'}</td>
 									<td class="actions">

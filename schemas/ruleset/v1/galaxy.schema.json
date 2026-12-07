@@ -80,7 +80,7 @@
           "$ref": "urn:libretroopers:ruleset:v1:common#/$defs/client"
         },
         "color": {
-          "description": "Colour of the planet's outline on the map.",
+          "description": "Color of the planet's outline on the map.",
           "$ref": "urn:libretroopers:ruleset:v1:common#/$defs/color"
         }
       }
@@ -103,7 +103,7 @@
           "$ref": "urn:libretroopers:ruleset:v1:common#/$defs/description"
         },
         "color": {
-          "description": "Tint of the sector's territory on the map. Defaults to a muted colour picked by the sector's position in this list.",
+          "description": "Not used: a sector takes the color of the faction holding most of its planets. Accepted so older rulesets still load.",
           "$ref": "urn:libretroopers:ruleset:v1:common#/$defs/color"
         },
         "label_position": {
@@ -249,7 +249,7 @@
           "additionalProperties": false,
           "properties": {
             "color": {
-              "description": "Defaults to the website's background colour.",
+              "description": "Defaults to the website's background color.",
               "$ref": "urn:libretroopers:ruleset:v1:common#/$defs/color"
             },
             "image": {
@@ -287,7 +287,7 @@
           "default": 1
         },
         "territory_radius": {
-          "description": "How far a sector's territory reaches from its planets, in map units. Defaults to a little less than the usual distance between neighbouring planets.",
+          "description": "How far a sector's territory reaches from its planets, in map units. Defaults to a little less than the usual distance between neighboring planets.",
           "type": "number",
           "exclusiveMinimum": 0
         },
@@ -343,7 +343,7 @@
           "default": 6
         },
         "colors": {
-          "description": "Map colours. Each one left out follows the website's theme (or, for liberation, the players' faction).",
+          "description": "Map colors. Each one left out follows the website's theme (or, for liberation, the players' faction).",
           "type": "object",
           "additionalProperties": false,
           "properties": {
@@ -368,7 +368,7 @@
           }
         },
         "territory_opacity": {
-          "description": "How strongly sector colours tint the map, 0 to 1.",
+          "description": "How strongly sector colors tint the map, 0 to 1.",
           "type": "number",
           "minimum": 0,
           "maximum": 1,

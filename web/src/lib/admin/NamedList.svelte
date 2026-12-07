@@ -4,15 +4,15 @@
 	import { act } from './format.ts';
 	import type { AdminGalaxy, AdminSector } from '../types.ts';
 
-	/** A sector or biome: biomes only use id, name, description and color. */
-	type Entry = AdminSector;
+	/** A sector or biome. */
+	type Entry = AdminSector & { color?: string };
 
 	let {
 		kind,
 		entries,
 		usage,
 		autoColors = {},
-		colorHelp,
+		colorHelp = '',
 		actions,
 		onchanged
 	}: {
@@ -20,10 +20,10 @@
 		entries: Entry[];
 		/** How many planets use each entry. */
 		usage: Record<string, number>;
-		/** The colour an entry without its own gets, if any. */
+		/** The color an entry without its own gets, if any. */
 		autoColors?: Record<string, string>;
-		/** What the colour is for. */
-		colorHelp: string;
+		/** What the color is for; none means entries have no color. */
+		colorHelp?: string;
 		/** Extra buttons for an entry's row. */
 		actions?: Snippet<[Entry]>;
 		onchanged: (g: AdminGalaxy) => void;
@@ -60,7 +60,8 @@
 
 	async function saveEdit(ev: SubmitEvent, e: Entry) {
 		ev.preventDefault();
-		if (await save(e, { name: edit.name, description: edit.description, color: edit.custom ? edit.color : undefined }, `${edit.name} saved`)) editing = '';
+		const color = colorHelp && edit.custom ? edit.color : undefined;
+		if (await save(e, { name: edit.name, description: edit.description, color }, `${edit.name} saved`)) editing = '';
 	}
 
 	async function create(e: SubmitEvent) {
@@ -80,22 +81,24 @@
 <div class="table-wrap">
 	<table>
 		<thead>
-			<tr><th>ID</th><th>Name</th><th title={colorHelp}>Colour</th><th>Description</th><th>Planets</th><th></th></tr>
+			<tr><th>ID</th><th>Name</th>{#if colorHelp}<th title={colorHelp}>Color</th>{/if}<th>Description</th><th>Planets</th><th></th></tr>
 		</thead>
 		<tbody>
 			{#each entries as e (e.id)}
 				{#if editing === e.id}
 					<tr>
 						<td><code>{e.id}</code></td>
-						<td colspan="5">
+						<td colspan={colorHelp ? 5 : 4}>
 							<form class="inline" onsubmit={(ev) => saveEdit(ev, e)}>
 								<input required maxlength="80" bind:value={edit.name} aria-label="Name" />
 								<input maxlength="2000" bind:value={edit.description} placeholder="Description" aria-label="Description" />
-								<label class="color-choice" title={colorHelp}>
-									<input type="checkbox" bind:checked={edit.custom} />
-									Own colour
-									<input type="color" bind:value={edit.color} disabled={!edit.custom} aria-label="Colour" />
-								</label>
+								{#if colorHelp}
+									<label class="color-choice" title={colorHelp}>
+										<input type="checkbox" bind:checked={edit.custom} />
+										Own color
+										<input type="color" bind:value={edit.color} disabled={!edit.custom} aria-label="Color" />
+									</label>
+								{/if}
 								<button type="submit" class="small primary">Save</button>
 								<button type="button" class="small" onclick={() => (editing = '')}>Cancel</button>
 							</form>
@@ -105,14 +108,16 @@
 					<tr>
 						<td><code>{e.id}</code></td>
 						<td>{e.name}</td>
-						<td>
-							{#if e.color || autoColors[e.id]}
-								<span class="swatch" style="background: {e.color ?? autoColors[e.id]}"></span>
-								<span class="muted small">{e.color ? e.color : 'auto'}</span>
-							{:else}
-								<span class="muted small">none</span>
-							{/if}
-						</td>
+						{#if colorHelp}
+							<td>
+								{#if e.color || autoColors[e.id]}
+									<span class="swatch" style="background: {e.color ?? autoColors[e.id]}"></span>
+									<span class="muted small">{e.color ? e.color : 'auto'}</span>
+								{:else}
+									<span class="muted small">none</span>
+								{/if}
+							</td>
+						{/if}
 						<td class="muted">{e.description ?? ''}</td>
 						<td>{usage[e.id] ?? 0}</td>
 						<td class="actions">

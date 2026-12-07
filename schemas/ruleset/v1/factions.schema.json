@@ -30,7 +30,7 @@
           "maximum": 1
         },
         "color": {
-          "description": "Map colour as #rrggbb.",
+          "description": "Map color as #rrggbb.",
           "type": "string",
           "pattern": "^#[0-9a-fA-F]{6}$"
         },

@@ -400,7 +400,7 @@ func (s *Server) AdminPutSector(w http.ResponseWriter, r *http.Request, id Rules
 	if !s.decode(w, r, &req) {
 		return
 	}
-	sec := ruleset.Sector{ID: id, Name: strings.TrimSpace(req.Name), Description: strings.TrimSpace(deref(req.Description)), Color: deref(req.Color)}
+	sec := ruleset.Sector{ID: id, Name: strings.TrimSpace(req.Name), Description: strings.TrimSpace(deref(req.Description))}
 	if req.LabelPosition != nil {
 		sec.LabelPosition = &ruleset.Position{X: req.LabelPosition.X, Y: req.LabelPosition.Y}
 	}
@@ -498,7 +498,7 @@ func (s *Server) writeGalaxy(w http.ResponseWriter, r *http.Request) {
 		g.Biomes[i] = biome(b)
 	}
 	for i, sec := range rs.Sectors {
-		g.Sectors[i] = AdminSector{Id: sec.ID, Name: sec.Name, Description: optional(sec.Description), Color: optional(sec.Color)}
+		g.Sectors[i] = AdminSector{Id: sec.ID, Name: sec.Name, Description: optional(sec.Description)}
 		if sec.LabelPosition != nil {
 			g.Sectors[i].LabelPosition = &Position{X: sec.LabelPosition.X, Y: sec.LabelPosition.Y}
 		}

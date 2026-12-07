@@ -350,6 +350,30 @@ func TestWar(t *testing.T) {
 			t.Errorf("faction %s has no description", f.Id)
 		}
 	}
+	// Each sector belongs to the faction holding most of its planets;
+	// a tie leaves it without one.
+	owners := map[string]string{}
+	for _, sec := range ws.Sectors {
+		owners[sec.Id] = deref(sec.Owner)
+	}
+	if owners["haven"] != "coalition" || owners["dustway"] != "brood" || owners["cinder"] != "lattice" {
+		t.Errorf("sector owners = %v", owners)
+	}
+	coalition := "coalition"
+	if _, err := ts.war.SetPlanet(ctx, "test", "rime", war.PlanetChange{Owner: &coalition}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ts.war.SetPlanet(ctx, "test", "kiln", war.PlanetChange{Owner: &coalition}); err != nil {
+		t.Fatal(err)
+	}
+	var tied WarState
+	ts.call(t, "GET", "/api/v1/war", "", nil, &tied)
+	for _, sec := range tied.Sectors {
+		if sec.Id == "cinder" && sec.Owner != nil {
+			t.Errorf("cinder is 2–2, but has owner %s", *sec.Owner)
+		}
+	}
+
 	ts.register(t, newPlayer(t), "Rookie", "")
 	ts.call(t, "GET", "/api/v1/war", "", nil, &ws)
 	if ws.Enlisted != 1 {

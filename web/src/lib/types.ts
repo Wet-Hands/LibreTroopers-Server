@@ -135,7 +135,6 @@ export interface Biome extends NamedEntry {
 }
 
 export interface AdminSector extends NamedEntry {
-	color?: string;
 	label_position?: Position;
 	border?: Position[];
 }
@@ -169,7 +168,7 @@ export interface MapSettings {
 	territory_opacity?: number;
 }
 
-/** Map colours; each one left out follows the website's theme. */
+/** Map colors; each one left out follows the website's theme. */
 export interface MapColors {
 	supply_lines?: string;
 	borders?: string;
@@ -181,7 +180,6 @@ export interface MapColors {
 
 export interface SectorTerritory {
 	id: string;
-	color: string;
 	label_position: Position;
 	drawn: boolean;
 	cells: [number, number][][];
@@ -391,6 +389,7 @@ export interface MapPlanet {
 	owner: string;
 	liberation: number;
 	position: Position;
+	sector?: string;
 	biome?: string;
 	size?: number;
 	hidden?: boolean;

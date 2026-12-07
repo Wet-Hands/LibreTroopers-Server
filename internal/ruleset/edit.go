@@ -220,7 +220,9 @@ func (d *Doc) DeletePlanet(id string) error {
 // reports whether it was new.
 func (d *Doc) PutSector(s Sector) (created bool) {
 	entry, created := putNamed(&d.sectors, s.ID, s.Name, s.Description)
-	setOptional(entry, "color", s.Color, s.Color == "")
+	// Sectors take the color of the faction holding most of their planets;
+	// rulesets from before that may still set one.
+	delete(entry, "color")
 	setOptional(entry, "label_position", s.LabelPosition, s.LabelPosition == nil)
 	setOptional(entry, "border", s.Border, len(s.Border) == 0)
 	return created

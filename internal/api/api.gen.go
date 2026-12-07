@@ -611,7 +611,6 @@ type AdminRulesetInfo struct {
 // AdminSector defines model for AdminSector.
 type AdminSector struct {
 	Border        *[]Position `json:"border,omitempty"`
-	Color         *string     `json:"color,omitempty"`
 	Description   *string     `json:"description,omitempty"`
 	Id            string      `json:"id"`
 	LabelPosition *Position   `json:"label_position,omitempty"`
@@ -835,7 +834,7 @@ type FactionDefinition struct {
 	// Aggression Enemy factions only - how readily they attack, from 0 (never) to 1.
 	Aggression *float64 `json:"aggression,omitempty"`
 
-	// Color Leave out for a colour picked automatically.
+	// Color Leave out for a color picked automatically.
 	Color       *string `json:"color,omitempty"`
 	Description *string `json:"description,omitempty"`
 
@@ -959,7 +958,7 @@ type ManifestRegistration string
 
 // MapBackground defines model for MapBackground.
 type MapBackground struct {
-	// Color Left out to use the website's background colour.
+	// Color Left out to use the website's background color.
 	Color        *string `json:"color,omitempty"`
 	ImageOpacity float64 `json:"image_opacity"`
 
@@ -976,7 +975,7 @@ type MapBackgroundSettings struct {
 	ImageOpacity *float64 `json:"image_opacity,omitempty"`
 }
 
-// MapColors Map colours as "#rrggbb". Each one left out follows the website's theme (or, for liberation, the players' faction).
+// MapColors Map colors as "#rrggbb". Each one left out follows the website's theme (or, for liberation, the players' faction).
 type MapColors struct {
 	Attack       *string `json:"attack,omitempty"`
 	Borders      *string `json:"borders,omitempty"`
@@ -1016,7 +1015,7 @@ type MapLayout struct {
 	Background MapBackground `json:"background"`
 	Bounds     MapRect       `json:"bounds"`
 
-	// Colors Map colours as "#rrggbb". Each one left out follows the website's theme (or, for liberation, the players' faction).
+	// Colors Map colors as "#rrggbb". Each one left out follows the website's theme (or, for liberation, the players' faction).
 	Colors MapColors `json:"colors"`
 
 	// GridSpacing Map units between grid lines; 0 for no grid.
@@ -1027,7 +1026,7 @@ type MapLayout struct {
 	RulesetVersion string            `json:"ruleset_version"`
 	Sectors        []SectorTerritory `json:"sectors"`
 
-	// TerritoryOpacity How strongly sector colours tint the map, 0 to 1.
+	// TerritoryOpacity How strongly sector colors tint the map, 0 to 1.
 	TerritoryOpacity float64      `json:"territory_opacity"`
 	TerritoryRadius  float64      `json:"territory_radius"`
 	View             MapStartView `json:"view"`
@@ -1049,7 +1048,7 @@ type MapSettings struct {
 	Background *MapBackgroundSettings `json:"background,omitempty"`
 	Bounds     *MapRect               `json:"bounds,omitempty"`
 
-	// Colors Map colours as "#rrggbb". Each one left out follows the website's theme (or, for liberation, the players' faction).
+	// Colors Map colors as "#rrggbb". Each one left out follows the website's theme (or, for liberation, the players' faction).
 	Colors           *MapColors        `json:"colors,omitempty"`
 	Grid             *MapGrid          `json:"grid,omitempty"`
 	Layers           *MapLayerSettings `json:"layers,omitempty"`
@@ -1380,30 +1379,29 @@ type Sector struct {
 	Description *string `json:"description,omitempty"`
 	Id          string  `json:"id"`
 	Name        string  `json:"name"`
+
+	// Owner The faction holding most of the sector's planets, which the map
+	// colors it with. Left out when two or more factions hold the
+	// same number, or the sector has no planets.
+	Owner *string `json:"owner,omitempty"`
 }
 
 // SectorDefinition defines model for SectorDefinition.
 type SectorDefinition struct {
 	// Border A hand-drawn territory, at least 3 corners. Leave out to work it out from the planets.
-	Border *[]Position `json:"border,omitempty"`
-
-	// Color Leave out for a colour picked automatically.
-	Color         *string   `json:"color,omitempty"`
-	Description   *string   `json:"description,omitempty"`
-	LabelPosition *Position `json:"label_position,omitempty"`
-	Name          string    `json:"name"`
+	Border        *[]Position `json:"border,omitempty"`
+	Description   *string     `json:"description,omitempty"`
+	LabelPosition *Position   `json:"label_position,omitempty"`
+	Name          string      `json:"name"`
 }
 
-// SectorTerritory defines model for SectorTerritory.
+// SectorTerritory A sector's territory. Its color is the color of the faction that holds it (the war state's sector owner).
 type SectorTerritory struct {
 	// Borders Edges facing another sector or empty space, as [x1, y1, x2, y2]. An edge two sectors share is listed once.
 	Borders [][]float64 `json:"borders"`
 
 	// Cells Polygons that together make up the territory (one per planet, or the hand-drawn border).
 	Cells [][]MapPoint `json:"cells"`
-
-	// Color #rrggbb: the ruleset's, or one picked automatically.
-	Color string `json:"color"`
 
 	// Drawn A GM drew the territory by hand.
 	Drawn         bool     `json:"drawn"`
@@ -1504,7 +1502,7 @@ type Site struct {
 	Scheme                SiteScheme `json:"scheme"`
 	SectorLabelsUppercase bool       `json:"sector_labels_uppercase"`
 
-	// Terms Names of things, singular and plural, by key (galaxy, planet, sector, faction, player, enlisted, turn, supply_line, major_order, mission).
+	// Terms Names of things, singular and plural, by key (galaxy, planet, sector, faction, player, enlisted, turn, supply_line, objective, mission).
 	Terms       map[string]SiteTerm `json:"terms"`
 	ThemeCssUrl string              `json:"theme_css_url"`
 

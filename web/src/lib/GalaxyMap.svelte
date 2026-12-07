@@ -243,7 +243,7 @@
 		return ls.filter(([a, b]) => pos.has(a) && pos.has(b));
 	});
 
-	// The layout's colours, or the website theme's.
+	// The layout's colors, or the website theme's.
 	let mapStyle = $derived.by(() => {
 		const c = layout?.colors ?? {};
 		const vars: [string, string | undefined][] = [
@@ -260,6 +260,26 @@
 			.map(([k, v]) => `${k}: ${v}`)
 			.join('; ');
 	});
+
+	// Each sector takes the color of the faction holding most of its
+	// planets; with a tie it has none. The server works out the war state's
+	// sector owners the same way (sectorOwners in internal/api).
+	let sectorOwner = $derived.by(() => {
+		const counts = new Map<string, Map<string, number>>();
+		for (const p of planets) {
+			if (p.hidden || !p.sector) continue;
+			const byOwner = counts.get(p.sector) ?? new Map<string, number>();
+			byOwner.set(p.owner, (byOwner.get(p.owner) ?? 0) + 1);
+			counts.set(p.sector, byOwner);
+		}
+		const out: Record<string, string> = {};
+		for (const [sector, byOwner] of counts) {
+			const sorted = [...byOwner].sort((a, b) => b[1] - a[1]);
+			if (sorted.length === 1 || sorted[0][1] > sorted[1][1]) out[sector] = sorted[0][0];
+		}
+		return out;
+	});
+	const sectorFill = (id: string) => colors[sectorOwner[id]] ?? 'var(--muted)';
 
 	const cellsPath = (cells: [number, number][][]) => cells.map((c) => 'M' + c.map(([x, y]) => `${x} ${y}`).join('L') + 'Z').join('');
 	let bordersPath = $derived((layout?.sectors ?? []).flatMap((s) => s.borders.map(([a, b, c, d]) => `M${a} ${b}L${c} ${d}`)).join(''));
@@ -323,7 +343,7 @@
 		{#if layout && shown.sectors}
 			<g class="territories">
 				{#each layout.sectors as s (s.id)}
-					<path d={cellsPath(s.cells)} fill={s.color} stroke={s.color} />
+					<path d={cellsPath(s.cells)} style="fill: {sectorFill(s.id)}; stroke: {sectorFill(s.id)}" />
 				{/each}
 			</g>
 			<path class="borders" d={bordersPath} />

@@ -188,7 +188,7 @@ func (s *Server) themeCSS() string {
 	return b.String()
 }
 
-// onColor is the text colour that reads best on a background colour:
+// onColor is the text color that reads best on a background color:
 // near-black or white, whichever has more contrast.
 func onColor(hex string) string {
 	l := luminance(hex)
@@ -199,7 +199,7 @@ func onColor(hex string) string {
 	return "#ffffff"
 }
 
-// luminance is a #rrggbb colour's relative luminance (WCAG 2).
+// luminance is a #rrggbb color's relative luminance (WCAG 2).
 func luminance(hex string) float64 {
 	if len(hex) != 7 {
 		return 0

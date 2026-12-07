@@ -25,7 +25,7 @@
       "type": "object"
     },
     "color": {
-      "description": "A colour as #rrggbb.",
+      "description": "A color as #rrggbb.",
       "type": "string",
       "pattern": "^#[0-9a-fA-F]{6}$"
     }

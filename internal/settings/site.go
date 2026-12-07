@@ -69,7 +69,7 @@ var FontStacks = map[string]string{
 // order.
 var HomeSections = []string{"control", "fronts", "join", "sectors", "factions"}
 
-// Palette names the colours of one colour scheme, in the order the
+// Palette names the colors of one color scheme, in the order the
 // settings page shows them, with their labels.
 var Palette = []struct{ Name, Label, Help string }{
 	{"background", "Page background", ""},
@@ -84,7 +84,7 @@ var Palette = []struct{ Name, Label, Help string }{
 	{"bad", "Bad", "Errors, bans and planets under attack."},
 }
 
-// Default colours of each scheme.
+// Default colors of each scheme.
 var (
 	DarkColors = map[string]string{
 		"background": "#0b0e14", "panel": "#121821", "panel_raised": "#1a2230", "line": "#222a36", "text": "#e6e6e6",
@@ -112,13 +112,13 @@ var (
 		{"enlisted", "Player count", Term{"player", "players"}, `The word after the number of players, as in "37 players".`},
 		{"turn", "Turn", Term{"turn", "turns"}, `"Turn 2,016", "last turn".`},
 		{"supply_line", "Supply line", Term{"supply line", "supply lines"}, ""},
-		{"major_order", "Major order", Term{"major order", "major orders"}, ""},
+		{"objective", "Objective", Term{"objective", "objectives"}, "A galaxy-wide goal GMs set for the players."},
 		{"mission", "Mission", Term{"mission", "missions"}, ""},
 	}
 	WordTerms = []struct{ Key, Label, Default, Help string }{
 		{"war", "War", "war", `"War map", "War paused".`},
-		{"liberation", "Liberation", "liberation", ""},
-		{"liberated", "Liberated", "liberated", `As in "63% liberated".`},
+		{"liberation", "Control", "control", `How much of a planet the players hold, as in "Control 63%".`},
+		{"liberated", "Controlled", "controlled", `As in "63% controlled".`},
 		{"under_attack", "Under attack", "under attack", ""},
 		{"defended", "Defended", "defended", `As in "41% defended".`},
 		{"fronts", "Fronts", "Fronts", "The heading of the list of planets being fought over."},
@@ -143,14 +143,14 @@ func buildSiteDefs() []Def {
 		{Key: "site.footer_links", Group: "Identity", Label: "Footer links", Kind: KindLinks, Max: 8, Default: []Link{},
 			Help: "Links at the bottom of every page, such as a Discord server or the rules."},
 
-		// Colours.
-		{Key: "theme.scheme", Group: "Colours", Label: "Colour scheme", Kind: KindEnum, Options: []string{"dark", "light", "auto"}, Default: "dark",
+		// Colors.
+		{Key: "theme.scheme", Group: "Colors", Label: "Color scheme", Kind: KindEnum, Options: []string{"dark", "light", "auto"}, Default: "dark",
 			Help: "auto follows each visitor's device setting."},
 	}
 	for _, scheme := range []struct {
 		name, group string
 		colors      map[string]string
-	}{{"dark", "Dark colours", DarkColors}, {"light", "Light colours", LightColors}} {
+	}{{"dark", "Dark colors", DarkColors}, {"light", "Light colors", LightColors}} {
 		for _, c := range Palette {
 			defs = append(defs, Def{Key: "theme." + scheme.name + "." + c.Name, Group: scheme.group, Label: c.Label, Help: c.Help, Kind: KindColor, Default: scheme.colors[c.Name]})
 		}
@@ -203,13 +203,13 @@ func (d Def) parseSite(raw json.RawMessage) (any, error) {
 	case KindColor:
 		var v string
 		if err := json.Unmarshal(raw, &v); err != nil {
-			return nil, errors.New("want a colour as #rrggbb")
+			return nil, errors.New("want a color as #rrggbb")
 		}
 		if v == "" && d.Optional {
 			return v, nil
 		}
 		if !colorRE.MatchString(v) {
-			return nil, errors.New("want a colour as #rrggbb")
+			return nil, errors.New("want a color as #rrggbb")
 		}
 		return strings.ToLower(v), nil
 	case KindFont:

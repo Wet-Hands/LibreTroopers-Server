@@ -14,13 +14,13 @@ const TERMS: Record<string, [string, string]> = {
 	enlisted: ['player', 'players'],
 	turn: ['turn', 'turns'],
 	supply_line: ['supply line', 'supply lines'],
-	major_order: ['major order', 'major orders'],
+	objective: ['objective', 'objectives'],
 	mission: ['mission', 'missions']
 };
 const WORDS: Record<string, string> = {
 	war: 'war',
-	liberation: 'liberation',
-	liberated: 'liberated',
+	liberation: 'control',
+	liberated: 'controlled',
 	under_attack: 'under attack',
 	defended: 'defended',
 	fronts: 'Fronts'

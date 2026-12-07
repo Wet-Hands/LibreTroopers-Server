@@ -38,7 +38,6 @@
 	let factionName = $derived(Object.fromEntries((galaxy?.factions ?? []).map((f) => [f.id, f.name])));
 	let sectorName = $derived(Object.fromEntries((galaxy?.sectors ?? []).map((s) => [s.id, s.name])));
 	let biomeColors = $derived(Object.fromEntries((galaxy?.biomes ?? []).filter((b) => b.color).map((b) => [b.id, b.color!])));
-	let autoSectorColors = $derived(Object.fromEntries((layout?.sectors ?? []).map((s) => [s.id, s.color])));
 
 	// The map always draws the galaxy as last saved.
 	$effect(() => {
@@ -79,7 +78,7 @@
 		if (!galaxy) return;
 		selected = id;
 		if (id === NEW) {
-			draft = { id: '', position: centre(), links: [], picking: true };
+			draft = { id: '', position: center(), links: [], picking: true };
 			return;
 		}
 		const p = galaxy.planets.find((p) => p.id === id);
@@ -88,7 +87,7 @@
 		draft = { id, position: { ...p.position }, links, picking: false };
 	}
 
-	function centre(): Position {
+	function center(): Position {
 		const ps = galaxy?.planets ?? [];
 		if (!ps.length) return { x: 0, y: 0 };
 		return {
@@ -239,7 +238,7 @@
 				<button class="small primary" disabled={shape.points.length < 3} onclick={finishBorder}>Save border</button>
 				<button class="small" onclick={() => (shape = null)}>Cancel</button>
 			{:else}
-				<p class="muted">Territories are worked out from where each sector's planets are. You can move a sector's name, or draw its border yourself.</p>
+				<p class="muted">Territories are worked out from where each sector's planets are, and take the color of the faction holding most of them. You can move a sector's name, or draw its border yourself.</p>
 			{/if}
 		</div>
 		<GalaxyMap
@@ -261,8 +260,6 @@
 				kind="sectors"
 				entries={galaxy.sectors}
 				usage={usage.sectors}
-				autoColors={autoSectorColors}
-				colorHelp="The tint of the sector's territory on the map"
 				onchanged={(g) => changed(g)}
 			>
 				{#snippet actions(s)}

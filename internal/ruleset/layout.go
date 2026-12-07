@@ -16,7 +16,7 @@ type Layout struct {
 	GridSpacing     float64 // 0 means no grid
 	PlanetScale     float64
 	TerritoryRadius float64
-	// TerritoryOpacity is how strongly sector colours tint the map.
+	// TerritoryOpacity is how strongly sector colors tint the map.
 	TerritoryOpacity float64
 	Colors           MapColors
 	Layers           LayoutLayers
@@ -41,7 +41,6 @@ type LayoutLayers struct {
 // SectorLayout is one sector's territory on the map.
 type SectorLayout struct {
 	ID    string
-	Color string
 	Label Position
 	// Drawn is true when a GM drew the territory by hand.
 	Drawn bool
@@ -60,11 +59,6 @@ const (
 	DefaultTerritoryOpacity = 0.17
 	circleSides             = 32
 )
-
-// SectorPalette colours sectors that don't set their own, by their
-// position in the ruleset. The colours are muted so that they don't
-// compete with faction colours on the map.
-var SectorPalette = []string{"#5b7fbf", "#9a72b8", "#4f9e82", "#b89548", "#b86a74", "#4f9cb0", "#7f86c4", "#a87a9c", "#78994f", "#b0805a"}
 
 // Layout returns the map layout, computing it on first use.
 func (rs *Ruleset) Layout() *Layout {
@@ -165,7 +159,7 @@ func computeLayout(rs *Ruleset) *Layout {
 }
 
 // defaultRadius is a little less than the usual distance between
-// neighbouring planets, so neighbours' territories meet and planets at
+// neighboring planets, so neighbors' territories meet and planets at
 // the edge get a margin of about the same size.
 func defaultRadius(sites []site) float64 {
 	if len(sites) < 2 {
@@ -220,10 +214,7 @@ func fitBounds(rs *Ruleset, sites []site, radius float64) Rect {
 func territories(rs *Ruleset, sites []site, bounds Rect, radius, q float64) []SectorLayout {
 	out := make([]SectorLayout, len(rs.Sectors))
 	for i, s := range rs.Sectors {
-		out[i] = SectorLayout{ID: s.ID, Color: s.Color, Cells: [][]Position{}, Borders: [][2]Position{}}
-		if out[i].Color == "" {
-			out[i].Color = SectorPalette[i%len(SectorPalette)]
-		}
+		out[i] = SectorLayout{ID: s.ID, Cells: [][]Position{}, Borders: [][2]Position{}}
 		if len(s.Border) >= 3 {
 			out[i].Drawn = true
 			ring := roundAll(s.Border, q)
@@ -362,7 +353,7 @@ const (
 	planetLabelUnits = 1.35  // planet names' baseline below the planet's edge
 )
 
-// box is an axis-aligned rectangle by its centre and half sizes.
+// box is an axis-aligned rectangle by its center and half sizes.
 type box struct{ cx, cy, hw, hh float64 }
 
 // gap is how far apart two boxes are; negative when they overlap, by how

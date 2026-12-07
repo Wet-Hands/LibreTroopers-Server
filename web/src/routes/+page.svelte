@@ -92,7 +92,7 @@
 	let bySector = $derived(
 		(war?.sectors ?? []).map((s) => ({ ...s, planets: war!.planets.filter((p) => p.sector === s.id) })).filter((s) => s.planets.length)
 	);
-	let neighbours = $derived.by(() => {
+	let neighbors = $derived.by(() => {
 		const out = new Map<string, string[]>();
 		for (const [a, b] of war?.supply_lines ?? []) {
 			out.set(a, [...(out.get(a) ?? []), b]);
@@ -109,11 +109,11 @@
 		const id = planet?.id;
 		void war?.tick;
 		if (!id) return;
-		let cancelled = false;
+		let canceled = false;
 		get<PlanetHistory>(`/api/v1/war/history?planet=${encodeURIComponent(id)}`)
-			.then((h) => !cancelled && (history = { planet: id, points: h.points }))
-			.catch(() => !cancelled && (history = { planet: id, points: [] }));
-		return () => (cancelled = true);
+			.then((h) => !canceled && (history = { planet: id, points: h.points }))
+			.catch(() => !canceled && (history = { planet: id, points: [] }));
+		return () => (canceled = true);
 	});
 
 	async function select(id: string, scroll = false) {
@@ -184,7 +184,7 @@
 		<section class="card">
 			<h2>{word('fronts')}</h2>
 			{#if war.major_orders.length}
-				<h3>{cap(term('major_order', 2))}</h3>
+				<h3>{cap(term('objective', 2))}</h3>
 				<ul class="plain events">
 					{#each war.major_orders as o (o.id)}
 						{@const p = orderPlanet(o.params)}
@@ -350,10 +350,10 @@
 								{#each planet.mission_types as m}<li>{missionNames[m] ?? m}</li>{/each}
 							</ul>
 						{/if}
-						{#if neighbours.get(planet.id)?.length}
+						{#if neighbors.get(planet.id)?.length}
 							<h3>{cap(term('supply_line', 2))} to</h3>
 							<div class="links">
-								{#each neighbours.get(planet.id) ?? [] as n}
+								{#each neighbors.get(planet.id) ?? [] as n}
 									<button class="small" onclick={() => select(n, true)}>{planetsById.get(n)?.name ?? n}</button>
 								{/each}
 							</div>

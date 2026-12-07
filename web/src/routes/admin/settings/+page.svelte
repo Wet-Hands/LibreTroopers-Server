@@ -149,7 +149,7 @@
 		return String(v);
 	}
 
-	// The colour scheme a group previews.
+	// The color scheme a group previews.
 	function palette(scheme: string): Record<string, string> {
 		const prefix = `theme.${scheme}.`;
 		return Object.fromEntries(Object.entries(values).filter(([k]) => k.startsWith(prefix)).map(([k, v]) => [k.slice(prefix.length), String(v)]));
@@ -179,8 +179,8 @@
 				</div>
 			</header>
 
-			{#if g.name === 'Dark colours' || g.name === 'Light colours'}
-				<ThemePreview colors={palette(g.name === 'Dark colours' ? 'dark' : 'light')} />
+			{#if g.name === 'Dark colors' || g.name === 'Light colors'}
+				<ThemePreview colors={palette(g.name === 'Dark colors' ? 'dark' : 'light')} />
 			{:else if g.name === 'Fonts'}
 				{@const body = fontStack(String(values['font.body']))}
 				{@const headings = values['font.headings'] ? fontStack(String(values['font.headings'])) : body}

@@ -10,7 +10,7 @@
 		onchanged
 	}: {
 		galaxy: AdminGalaxy;
-		/** Each faction's colour on the map: its own, or an automatic one. */
+		/** Each faction's color on the map: its own, or an automatic one. */
 		colors: Record<string, string>;
 		editable: boolean;
 		onchanged: (g: AdminGalaxy) => void;
@@ -110,10 +110,10 @@
 										</select>
 									</label>
 									<div class="field">
-										<span>Colour</span>
+										<span>Color</span>
 										<div class="inline">
-											<label class="check"><input type="checkbox" bind:checked={edit.custom} /> Own colour</label>
-											<input type="color" bind:value={edit.color} disabled={!edit.custom} aria-label="Colour" />
+											<label class="check"><input type="checkbox" bind:checked={edit.custom} /> Own color</label>
+											<input type="color" bind:value={edit.color} disabled={!edit.custom} aria-label="Color" />
 										</div>
 									</div>
 									{#if edit.kind === 'enemy'}
@@ -137,7 +137,7 @@
 				{:else}
 					<tr>
 						<td>
-							<span class="swatch" style="background: {colors[f.id]}" title={f.color ? f.color : 'automatic colour'}></span>
+							<span class="swatch" style="background: {colors[f.id]}" title={f.color ? f.color : 'automatic color'}></span>
 							<strong>{f.name}</strong>
 							{#if f.description}<div class="muted small">{f.description}</div>{/if}
 						</td>

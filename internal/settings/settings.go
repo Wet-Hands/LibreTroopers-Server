@@ -56,7 +56,7 @@ type Def struct {
 	// Min and Max bound numeric settings, the length of strings and text,
 	// and how many links a links setting holds.
 	Min, Max float64
-	// Optional lets a colour or font be "": automatic.
+	// Optional lets a color or font be "": automatic.
 	Optional bool
 	// Pattern, if set, is what a string must match (when not empty).
 	Pattern *regexp.Regexp

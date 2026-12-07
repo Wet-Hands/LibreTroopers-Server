@@ -95,7 +95,6 @@ func mapLayout(rs *ruleset.Ruleset) MapLayout {
 	for i, sec := range l.Sectors {
 		t := SectorTerritory{
 			Id:            sec.ID,
-			Color:         sec.Color,
 			LabelPosition: Position{X: sec.Label.X, Y: sec.Label.Y},
 			Drawn:         sec.Drawn,
 			Cells:         make([][]MapPoint, len(sec.Cells)),

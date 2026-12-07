@@ -44,7 +44,7 @@ func TestLayoutDefaults(t *testing.T) {
 		}
 	}
 	if c := l.View.Center; c.X != b.X+b.Width/2 || c.Y != b.Y+b.Height/2 {
-		t.Errorf("view centre = %+v", c)
+		t.Errorf("view center = %+v", c)
 	}
 }
 
@@ -55,15 +55,12 @@ func TestTerritories(t *testing.T) {
 	for _, p := range rs.Planets {
 		perSector[p.Sector]++
 	}
-	for i, s := range l.Sectors {
+	for _, s := range l.Sectors {
 		if len(s.Cells) != perSector[s.ID] {
 			t.Errorf("sector %s has %d cells, want one per planet (%d)", s.ID, len(s.Cells), perSector[s.ID])
 		}
 		if len(s.Borders) == 0 {
 			t.Errorf("sector %s has no borders", s.ID)
-		}
-		if s.Color != SectorPalette[i] {
-			t.Errorf("sector %s colour = %s", s.ID, s.Color)
 		}
 		if !insideAny(s.Label, s.Cells) {
 			t.Errorf("sector %s's label %+v is outside its territory", s.ID, s.Label)
@@ -134,7 +131,8 @@ func TestMapSettings(t *testing.T) {
 		t.Errorf("zoom %v should be capped at max_zoom %v", l.View.Zoom, l.MaxZoom)
 	}
 	haven := sectorLayout(t, l, "haven")
-	if !haven.Drawn || len(haven.Cells) != 1 || len(haven.Borders) != 4 || haven.Color != "#336699" || haven.Label != (Position{5, -20}) {
+	// The old sector color still loads, and is ignored.
+	if !haven.Drawn || len(haven.Cells) != 1 || len(haven.Borders) != 4 || haven.Label != (Position{5, -20}) {
 		t.Errorf("haven = %+v", haven)
 	}
 	tessaly, _ := rs.Planet("tessaly")
@@ -185,7 +183,7 @@ func TestEditMap(t *testing.T) {
 	half := 0.5
 	doc.SetFile("map/background.png", []byte(pngData))
 	doc.SetMap(MapSettings{PlanetScale: 2, Background: &MapBackground{Image: "map/background.png", ImageOpacity: &half}})
-	doc.PutSector(Sector{ID: "haven", Name: "Haven Reach", Color: "#112233", LabelPosition: &Position{1, 2},
+	doc.PutSector(Sector{ID: "haven", Name: "Haven Reach", LabelPosition: &Position{1, 2},
 		Border: []Position{{0, 0}, {10, 0}, {10, 10}}})
 	doc.PutBiome(Biome{ID: "ice", Name: "Ice", Color: "#aaccff"})
 	p, _ := rs.Planet("tessaly")
@@ -201,7 +199,7 @@ func TestEditMap(t *testing.T) {
 	if out.Map.PlanetScale != 2 || out.BackgroundImage() != "map/background.png" || string(out.Files["map/background.png"]) != pngData {
 		t.Errorf("map = %+v", out.Map)
 	}
-	if s := out.Sectors[0]; s.Color != "#112233" || *s.LabelPosition != (Position{1, 2}) || len(s.Border) != 3 {
+	if s := out.Sectors[0]; *s.LabelPosition != (Position{1, 2}) || len(s.Border) != 3 {
 		t.Errorf("sector = %+v", s)
 	}
 	if out.Biomes[2].Color != "#aaccff" {

@@ -80,7 +80,7 @@
 {:else if setting.kind === 'color'}
 	<div class="line">
 		{#if setting.optional}
-			<label class="check"><input type="checkbox" checked={value !== ''} onchange={(e) => (value = e.currentTarget.checked ? '#888888' : '')} /> Own colour</label>
+			<label class="check"><input type="checkbox" checked={value !== ''} onchange={(e) => (value = e.currentTarget.checked ? '#888888' : '')} /> Own color</label>
 		{/if}
 		<input type="color" aria-label={setting.label} value={value || '#888888'} oninput={(e) => (value = e.currentTarget.value)} disabled={setting.optional && value === ''} />
 		<input

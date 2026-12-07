@@ -117,8 +117,6 @@ type Sector struct {
 	ID          string `json:"id"`
 	Name        string `json:"name"`
 	Description string `json:"description,omitempty"`
-	// Color tints the sector's territory on the map.
-	Color string `json:"color,omitempty"`
 	// LabelPosition places the sector's name on the map.
 	LabelPosition *Position `json:"label_position,omitempty"`
 	// Border is a hand-drawn territory, in place of the computed one.
@@ -161,11 +159,11 @@ type MapSettings struct {
 	View            *MapView       `json:"view,omitempty"`
 	MaxZoom         float64        `json:"max_zoom,omitempty"`
 	Colors          *MapColors     `json:"colors,omitempty"`
-	// TerritoryOpacity is how strongly sector colours tint the map.
+	// TerritoryOpacity is how strongly sector colors tint the map.
 	TerritoryOpacity *float64 `json:"territory_opacity,omitempty"`
 }
 
-// MapColors are the map's colours as #rrggbb. Empty ones follow the
+// MapColors are the map's colors as #rrggbb. Empty ones follow the
 // website's theme, or for liberation the players' faction.
 type MapColors struct {
 	SupplyLines  string `json:"supply_lines,omitempty"`

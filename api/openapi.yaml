@@ -768,7 +768,7 @@ paths:
       summary: The website's look and names
       description: |
         Public. The theme, fonts, names and home page options GMs set in
-        Settings. Launchers can use the names and colours to match the
+        Settings. Launchers can use the names and colors to match the
         galaxy's website.
       responses:
         "200":
@@ -2160,6 +2160,12 @@ components:
           type: string
         description:
           type: string
+        owner:
+          type: string
+          description: |
+            The faction holding most of the sector's planets, which the map
+            colors it with. Left out when two or more factions hold the
+            same number, or the sector has no planets.
     Planet:
       type: object
       required: [id, name, sector, biome, owner, liberation, position, mission_types]
@@ -2593,7 +2599,7 @@ components:
         color:
           type: string
           pattern: "^#[0-9a-fA-F]{6}$"
-          description: Leave out for a colour picked automatically.
+          description: Leave out for a color picked automatically.
         description:
           type: string
         aggression:
@@ -2636,8 +2642,6 @@ components:
           type: string
         description:
           type: string
-        color:
-          type: string
         label_position:
           $ref: "#/components/schemas/Position"
         border:
@@ -2652,10 +2656,6 @@ components:
           type: string
         description:
           type: string
-        color:
-          type: string
-          pattern: "^#[0-9a-fA-F]{6}$"
-          description: Leave out for a colour picked automatically.
         label_position:
           $ref: "#/components/schemas/Position"
         border:
@@ -2764,7 +2764,7 @@ components:
           maximum: 1
     MapColors:
       type: object
-      description: Map colours as "#rrggbb". Each one left out follows the website's theme (or, for liberation, the players' faction).
+      description: Map colors as "#rrggbb". Each one left out follows the website's theme (or, for liberation, the players' faction).
       properties:
         supply_lines:
           type: string
@@ -2800,7 +2800,7 @@ components:
       properties:
         color:
           type: string
-          description: Left out to use the website's background colour.
+          description: Left out to use the website's background color.
         image_url:
           type: string
           description: Where to get the background image, if there is one.
@@ -2817,13 +2817,11 @@ components:
         format: double
     SectorTerritory:
       type: object
-      required: [id, color, label_position, drawn, cells, borders]
+      required: [id, label_position, drawn, cells, borders]
+      description: A sector's territory. Its color is the color of the faction that holds it (the war state's sector owner).
       properties:
         id:
           type: string
-        color:
-          type: string
-          description: "#rrggbb: the ruleset's, or one picked automatically."
         label_position:
           $ref: "#/components/schemas/Position"
         drawn:
@@ -2869,7 +2867,7 @@ components:
         territory_opacity:
           type: number
           format: double
-          description: How strongly sector colours tint the map, 0 to 1.
+          description: How strongly sector colors tint the map, 0 to 1.
         colors:
           $ref: "#/components/schemas/MapColors"
         layers:
@@ -2931,7 +2929,7 @@ components:
           type: boolean
         terms:
           type: object
-          description: Names of things, singular and plural, by key (galaxy, planet, sector, faction, player, enlisted, turn, supply_line, major_order, mission).
+          description: Names of things, singular and plural, by key (galaxy, planet, sector, faction, player, enlisted, turn, supply_line, objective, mission).
           additionalProperties:
             $ref: "#/components/schemas/SiteTerm"
         words:

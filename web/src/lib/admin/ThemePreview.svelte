@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { contrast, onColor } from '../contrast.ts';
 
-	/** The scheme's colours as they stand in the form, saved or not. */
+	/** The scheme's colors as they stand in the form, saved or not. */
 	let { colors }: { colors: Record<string, string> } = $props();
 
 	let c = $derived((name: string) => colors[name] ?? '#888888');
