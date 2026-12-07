@@ -762,6 +762,64 @@ paths:
                 format: binary
         "404":
           $ref: "#/components/responses/Error"
+  /api/v1/site:
+    get:
+      operationId: getSite
+      summary: The website's look and names
+      description: |
+        Public. The theme, fonts, names and home page options GMs set in
+        Settings. Launchers can use the names and colours to match the
+        galaxy's website.
+      responses:
+        "200":
+          description: The website's settings.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Site"
+  /site/theme.css:
+    get:
+      operationId: getThemeCSS
+      summary: The website's theme as CSS variables
+      responses:
+        "200":
+          description: The stylesheet.
+          content:
+            text/css:
+              schema:
+                type: string
+  /site/custom.css:
+    get:
+      operationId: getCustomCSS
+      summary: The GMs' custom CSS
+      responses:
+        "200":
+          description: The stylesheet (empty if there is none).
+          content:
+            text/css:
+              schema:
+                type: string
+  /site/assets/{name}:
+    get:
+      operationId: getSiteAsset
+      summary: An uploaded image or font
+      description: Files are named after their contents, so they never change.
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The file.
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "404":
+          $ref: "#/components/responses/Error"
   /api/v1/admin/overview:
     get:
       operationId: adminOverview
@@ -1579,6 +1637,55 @@ paths:
         "403":
           $ref: "#/components/responses/Error"
         "404":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/settings/{key}/file:
+    put:
+      operationId: adminUploadSettingFile
+      summary: Upload a setting's image or font
+      description: |
+        For image settings, a PNG, JPEG or WebP image; for font settings, a
+        WOFF2 font. Up to 4 MiB. The setting then uses the file, and files
+        no setting uses any more are deleted.
+      tags: [admin]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/SettingKey"
+      requestBody:
+        required: true
+        content:
+          image/png:
+            schema:
+              type: string
+              format: binary
+          image/jpeg:
+            schema:
+              type: string
+              format: binary
+          image/webp:
+            schema:
+              type: string
+              format: binary
+          font/woff2:
+            schema:
+              type: string
+              format: binary
+      responses:
+        "200":
+          description: The setting.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminSetting"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "413":
           $ref: "#/components/responses/Error"
   /api/v1/admin/audit:
     get:
@@ -2550,6 +2657,29 @@ components:
           format: double
           minimum: 1
           maximum: 50
+        colors:
+          $ref: "#/components/schemas/MapColors"
+        territory_opacity:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1
+    MapColors:
+      type: object
+      description: Map colours as "#rrggbb". Each one left out follows the website's theme (or, for liberation, the players' faction).
+      properties:
+        supply_lines:
+          type: string
+        borders:
+          type: string
+        sector_labels:
+          type: string
+        liberation:
+          type: string
+        attack:
+          type: string
+        selection:
+          type: string
     MapLayers:
       type: object
       required: [sectors, sector_labels, supply_lines, planet_labels, liberation, grid]
@@ -2568,10 +2698,11 @@ components:
           type: boolean
     MapBackground:
       type: object
-      required: [color, image_opacity]
+      required: [image_opacity]
       properties:
         color:
           type: string
+          description: Left out to use the website's background colour.
         image_url:
           type: string
           description: Where to get the background image, if there is one.
@@ -2619,7 +2750,7 @@ components:
               format: double
     MapLayout:
       type: object
-      required: [ruleset_version, bounds, background, grid_spacing, planet_scale, territory_radius, layers, view, max_zoom, sectors]
+      required: [ruleset_version, bounds, background, grid_spacing, planet_scale, territory_radius, territory_opacity, colors, layers, view, max_zoom, sectors]
       properties:
         ruleset_version:
           type: string
@@ -2637,6 +2768,12 @@ components:
         territory_radius:
           type: number
           format: double
+        territory_opacity:
+          type: number
+          format: double
+          description: How strongly sector colours tint the map, 0 to 1.
+        colors:
+          $ref: "#/components/schemas/MapColors"
         layers:
           $ref: "#/components/schemas/MapLayers"
         view:
@@ -2648,6 +2785,153 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/SectorTerritory"
+    Site:
+      type: object
+      required: [title, description, footer_links, scheme, colors, fonts, font_size, sector_labels_uppercase, terms, words, home, nav, format, custom_css_admin, theme_css_url]
+      properties:
+        title:
+          type: string
+          description: The website's title (the galaxy name unless a GM set one).
+        logo_url:
+          type: string
+        favicon_url:
+          type: string
+        description:
+          type: string
+          description: Text for link previews.
+        preview_image_url:
+          type: string
+        footer_links:
+          type: array
+          items:
+            $ref: "#/components/schemas/SiteLink"
+        scheme:
+          type: string
+          enum: [dark, light, auto]
+        colors:
+          type: object
+          required: [dark, light]
+          properties:
+            dark:
+              $ref: "#/components/schemas/SitePalette"
+            light:
+              $ref: "#/components/schemas/SitePalette"
+        fonts:
+          type: object
+          required: [body, headings, mono]
+          properties:
+            body:
+              $ref: "#/components/schemas/SiteFont"
+            headings:
+              $ref: "#/components/schemas/SiteFont"
+            mono:
+              $ref: "#/components/schemas/SiteFont"
+        font_size:
+          type: integer
+          description: Base text size in pixels.
+        sector_labels_uppercase:
+          type: boolean
+        terms:
+          type: object
+          description: Names of things, singular and plural, by key (galaxy, planet, sector, faction, player, enlisted, turn, supply_line, major_order, mission).
+          additionalProperties:
+            $ref: "#/components/schemas/SiteTerm"
+        words:
+          type: object
+          description: Single words and phrases, by key (war, liberation, liberated, under_attack, defended, fronts).
+          additionalProperties:
+            type: string
+        home:
+          type: object
+          required: [sections, show_player_count, join_text]
+          properties:
+            sections:
+              type: array
+              description: Which home page sections show, in order (control, fronts, join, sectors, factions).
+              items:
+                type: string
+            show_player_count:
+              type: boolean
+            join_text:
+              type: string
+        nav:
+          type: object
+          required: [map, account, admin]
+          properties:
+            map:
+              type: string
+            account:
+              type: string
+            admin:
+              type: string
+        format:
+          type: object
+          required: [locale, clock]
+          properties:
+            locale:
+              type: string
+              description: A BCP 47 language tag, or "" for each visitor's browser setting.
+            clock:
+              type: string
+              enum: [browser, 24h, 12h]
+        theme_css_url:
+          type: string
+        custom_css_url:
+          type: string
+          description: Present when GMs wrote custom CSS.
+        custom_css_admin:
+          type: boolean
+          description: Whether the custom CSS applies in the admin panel too.
+    SiteLink:
+      type: object
+      required: [label, url]
+      properties:
+        label:
+          type: string
+        url:
+          type: string
+    SiteTerm:
+      type: object
+      required: [one, other]
+      properties:
+        one:
+          type: string
+        other:
+          type: string
+    SiteFont:
+      type: object
+      required: [id]
+      properties:
+        id:
+          type: string
+          description: A bundled font's ID, or "file" for an uploaded font.
+        url:
+          type: string
+          description: The uploaded font (WOFF2), when id is "file".
+    SitePalette:
+      type: object
+      required: [background, panel, panel_raised, line, text, muted, accent, good, warn, bad]
+      properties:
+        background:
+          type: string
+        panel:
+          type: string
+        panel_raised:
+          type: string
+        line:
+          type: string
+        text:
+          type: string
+        muted:
+          type: string
+        accent:
+          type: string
+        good:
+          type: string
+        warn:
+          type: string
+        bad:
+          type: string
     NamedDefinition:
       type: object
       required: [name]
@@ -2776,18 +3060,33 @@ components:
             $ref: "#/components/schemas/ConfigEntry"
     AdminSetting:
       type: object
-      required: [key, label, help, kind, value, config_value, overridden]
+      required: [key, group, label, help, kind, site, value, config_value, overridden]
       properties:
         key:
           type: string
           example: galaxy.registration
+        group:
+          type: string
+          example: Galaxy
         label:
           type: string
         help:
           type: string
         kind:
           type: string
-          enum: [string, integer, number, enum, boolean]
+          enum: [string, integer, number, enum, boolean, color, font, image, term, list, links, text]
+          description: |
+            color is "#rrggbb" ("" for automatic when optional). font is a
+            bundled font's ID (the options), or "file:" and an uploaded
+            font. image is an uploaded image's name, or "". term is
+            {"one", "other"}. list is some of the options, in order. links
+            is a list of {"label", "url"}. text may span lines.
+        site:
+          type: boolean
+          description: A website setting, with a built-in default rather than a config value.
+        optional:
+          type: boolean
+          description: The value may be "", meaning automatic.
         options:
           type: array
           items:
@@ -2803,7 +3102,7 @@ components:
         value:
           description: The value the galaxy uses now.
         config_value:
-          description: The value from config.toml and the environment.
+          description: The value from config.toml and the environment, or a website setting's default.
         overridden:
           type: boolean
         updated_by:

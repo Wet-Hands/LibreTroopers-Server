@@ -160,6 +160,20 @@ type MapSettings struct {
 	Layers          *MapLayers     `json:"layers,omitempty"`
 	View            *MapView       `json:"view,omitempty"`
 	MaxZoom         float64        `json:"max_zoom,omitempty"`
+	Colors          *MapColors     `json:"colors,omitempty"`
+	// TerritoryOpacity is how strongly sector colours tint the map.
+	TerritoryOpacity *float64 `json:"territory_opacity,omitempty"`
+}
+
+// MapColors are the map's colours as #rrggbb. Empty ones follow the
+// website's theme, or for liberation the players' faction.
+type MapColors struct {
+	SupplyLines  string `json:"supply_lines,omitempty"`
+	Borders      string `json:"borders,omitempty"`
+	SectorLabels string `json:"sector_labels,omitempty"`
+	Liberation   string `json:"liberation,omitempty"`
+	Attack       string `json:"attack,omitempty"`
+	Selection    string `json:"selection,omitempty"`
 }
 
 // Rect is an area of the map.

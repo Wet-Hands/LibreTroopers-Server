@@ -25,8 +25,10 @@ import (
 	"github.com/wet-hands/libretroopers-server/internal/rulesetstore"
 	"github.com/wet-hands/libretroopers-server/internal/serverkey"
 	"github.com/wet-hands/libretroopers-server/internal/settings"
+	"github.com/wet-hands/libretroopers-server/internal/siteassets"
 	"github.com/wet-hands/libretroopers-server/internal/store"
 	"github.com/wet-hands/libretroopers-server/internal/war"
+	"github.com/wet-hands/libretroopers-server/web"
 )
 
 type testServer struct {
@@ -73,9 +75,13 @@ func newTestServer(t *testing.T, mode string) *testServer {
 		t.Fatal(err)
 	}
 
-	web := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = io.WriteString(w, "web")
+	webApp := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, "web"+web.HeadFrom(r.Context()))
 	})
+	assets, err := siteassets.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
 	authSvc := auth.New(st, settingsSvc.Config, key.PublicString())
 	srv := httptest.NewServer(NewHandler(Deps{
 		Settings: settingsSvc,
@@ -84,7 +90,8 @@ func newTestServer(t *testing.T, mode string) *testServer {
 		Auth:     authSvc,
 		War:      warSvc,
 		Version:  "test",
-		Web:      web,
+		Web:      webApp,
+		Assets:   assets,
 		Warnings: []string{"test warning"},
 	}))
 	t.Cleanup(srv.Close)
@@ -399,7 +406,7 @@ func TestHealthzAndWebFallback(t *testing.T) {
 		}
 		body, _ := io.ReadAll(resp.Body)
 		_ = resp.Body.Close()
-		if resp.StatusCode != http.StatusOK || string(body) != want {
+		if resp.StatusCode != http.StatusOK || !strings.HasPrefix(string(body), want) {
 			t.Errorf("%s: %d %q, want %q", path, resp.StatusCode, body, want)
 		}
 	}

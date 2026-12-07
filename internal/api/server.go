@@ -22,6 +22,7 @@ import (
 	"github.com/wet-hands/libretroopers-server/internal/ruleset"
 	"github.com/wet-hands/libretroopers-server/internal/serverkey"
 	"github.com/wet-hands/libretroopers-server/internal/settings"
+	"github.com/wet-hands/libretroopers-server/internal/siteassets"
 	"github.com/wet-hands/libretroopers-server/internal/store"
 	"github.com/wet-hands/libretroopers-server/internal/war"
 )
@@ -41,7 +42,9 @@ type Deps struct {
 	Auth     *auth.Service
 	War      *war.Service
 	Admin    *admin.Service
-	Version  string
+	// Assets keeps the images and fonts GMs upload in Settings.
+	Assets  *siteassets.Store
+	Version string
 	// Warnings from the server's start, shown to GMs in the admin panel.
 	Warnings []string
 	Log      *slog.Logger
@@ -77,13 +80,16 @@ func NewHandler(deps Deps) http.Handler {
 	})
 	mux.Handle("GET /healthz", ops.Healthz(deps.Store))
 	if deps.Web != nil {
-		mux.Handle("/", deps.Web)
+		mux.Handle("/", s.withSiteHead(deps.Web))
 	}
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		limit := int64(MaxBodyBytes)
-		if r.URL.Path == backgroundPath {
+		switch {
+		case r.URL.Path == backgroundPath:
 			limit = ruleset.MaxFileBytes
+		case strings.HasPrefix(r.URL.Path, "/api/v1/admin/settings/") && strings.HasSuffix(r.URL.Path, "/file"):
+			limit = siteassets.MaxBytes
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, limit)
 		mux.ServeHTTP(w, r)

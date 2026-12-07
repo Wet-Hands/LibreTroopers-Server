@@ -16,16 +16,19 @@ type Layout struct {
 	GridSpacing     float64 // 0 means no grid
 	PlanetScale     float64
 	TerritoryRadius float64
-	Layers          LayoutLayers
-	View            MapView
-	MaxZoom         float64
+	// TerritoryOpacity is how strongly sector colours tint the map.
+	TerritoryOpacity float64
+	Colors           MapColors
+	Layers           LayoutLayers
+	View             MapView
+	MaxZoom          float64
 	// Sectors are in the ruleset's order.
 	Sectors []SectorLayout
 }
 
 // LayoutBackground is the map's background with defaults filled in.
 type LayoutBackground struct {
-	Color        string
+	Color        string // "" follows the website's background
 	Image        string // a path in Files, or ""
 	ImageOpacity float64
 }
@@ -52,9 +55,10 @@ type SectorLayout struct {
 
 // Map defaults.
 const (
-	DefaultBackground = "#0b0e14"
-	DefaultMaxZoom    = 6
-	circleSides       = 32
+	DefaultBackground       = "" // the website's background
+	DefaultMaxZoom          = 6
+	DefaultTerritoryOpacity = 0.17
+	circleSides             = 32
 )
 
 // SectorPalette colours sectors that don't set their own, by their
@@ -103,6 +107,13 @@ func computeLayout(rs *Ruleset) *Layout {
 	}
 	if m.MaxZoom > 0 {
 		l.MaxZoom = m.MaxZoom
+	}
+	l.TerritoryOpacity = DefaultTerritoryOpacity
+	if m.TerritoryOpacity != nil {
+		l.TerritoryOpacity = *m.TerritoryOpacity
+	}
+	if m.Colors != nil {
+		l.Colors = *m.Colors
 	}
 	if bg := m.Background; bg != nil {
 		if bg.Color != "" {

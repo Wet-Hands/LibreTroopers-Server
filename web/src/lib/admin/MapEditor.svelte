@@ -3,7 +3,7 @@
 	import GalaxyMap from '../GalaxyMap.svelte';
 	import LayerToggles from '../LayerToggles.svelte';
 	import { act } from './format.ts';
-	import type { AdminGalaxy, MapLayers, MapLayout, MapRect, MapSettings, MapStartView, Position } from '../types.ts';
+	import type { AdminGalaxy, MapColors, MapLayers, MapLayout, MapRect, MapSettings, MapStartView, Position } from '../types.ts';
 
 	let {
 		galaxy,
@@ -22,6 +22,14 @@
 		onchanged: (g: AdminGalaxy) => void;
 	} = $props();
 
+	const COLOR_FIELDS: [keyof MapColors, string, string][] = [
+		['supply_lines', 'Supply lines', '#4a5a72'],
+		['borders', 'Sector borders', '#59616e'],
+		['sector_labels', 'Sector names', '#8f96a0'],
+		['liberation', 'Liberation rings', '#4da3ff'],
+		['attack', 'Under attack', '#ff6b6b'],
+		['selection', 'Selected planet', '#4ea1ff']
+	];
 	const DEFAULT_LAYERS: MapLayers = { sectors: true, sector_labels: true, supply_lines: true, planet_labels: true, liberation: true, grid: false };
 	const round = (v: number) => Math.round(v * 100) / 100;
 	const roundRect = (r: MapRect): MapRect => ({ x: round(r.x), y: round(r.y), width: round(r.width), height: round(r.height) });
@@ -33,7 +41,7 @@
 		const l = layout;
 		return {
 			bgCustom: !!m.background?.color,
-			bgColor: m.background?.color ?? l.background.color,
+			bgColor: m.background?.color ?? l.background.color ?? '#0b0e14',
 			opacity: m.background?.image_opacity ?? 1,
 			boundsCustom: !!m.bounds,
 			bounds: roundRect(m.bounds ?? l.bounds),
@@ -45,7 +53,9 @@
 			layers: { ...DEFAULT_LAYERS, ...(m.layers ?? {}), grid: m.layers?.grid ?? !!m.grid },
 			viewCustom: !!m.view,
 			view: m.view ? { center: { ...m.view.center }, zoom: m.view.zoom } : { center: { x: 0, y: 0 }, zoom: 1 },
-			maxZoom: m.max_zoom ?? 6
+			maxZoom: m.max_zoom ?? 6,
+			colors: Object.fromEntries(COLOR_FIELDS.map(([k, , fallback]) => [k, { custom: !!m.colors?.[k], value: m.colors?.[k] ?? fallback }])) as Record<keyof MapColors, { custom: boolean; value: string }>,
+			territoryOpacity: m.territory_opacity ?? 0.17
 		};
 	}
 	let form = $state(initial());
@@ -67,6 +77,10 @@
 		if (changed.length) s.layers = Object.fromEntries(changed.map((k) => [k, form.layers[k]]));
 		if (form.viewCustom) s.view = { center: { x: round(form.view.center.x), y: round(form.view.center.y) }, zoom: round(Number(form.view.zoom)) };
 		if (Number(form.maxZoom) !== 6) s.max_zoom = Number(form.maxZoom);
+		const colors: MapColors = {};
+		for (const [k] of COLOR_FIELDS) if (form.colors[k].custom) colors[k] = form.colors[k].value;
+		if (Object.keys(colors).length) s.colors = colors;
+		if (Number(form.territoryOpacity) !== 0.17) s.territory_opacity = Number(form.territoryOpacity);
 		return s;
 	}
 
@@ -87,12 +101,14 @@
 		return {
 			...layout,
 			bounds,
-			background: { ...layout.background, color: form.bgCustom ? form.bgColor : '#0b0e14', image_opacity: Number(form.opacity) },
+			background: { ...layout.background, color: form.bgCustom ? form.bgColor : undefined, image_opacity: Number(form.opacity) },
 			grid_spacing: form.gridOn ? Number(form.gridSpacing) || 0 : 0,
 			planet_scale: Math.min(4, Math.max(0.25, Number(form.planetScale) || 1)),
 			layers: { ...form.layers },
 			view,
-			max_zoom: Math.max(1, Number(form.maxZoom) || 1)
+			max_zoom: Math.max(1, Number(form.maxZoom) || 1),
+			colors: Object.fromEntries(COLOR_FIELDS.filter(([k]) => form.colors[k].custom).map(([k]) => [k, form.colors[k].value])),
+			territory_opacity: Number(form.territoryOpacity)
 		};
 	});
 
@@ -208,6 +224,20 @@
 		</div>
 		{#if !form.radiusCustom}<small class="muted">Automatic: {Math.round(layout.territory_radius)} map units.</small>{/if}
 
+		<h2>Colours</h2>
+		<p class="muted small">Colours left automatic follow the website's theme (liberation rings: the players' faction).</p>
+		{#each COLOR_FIELDS as [k, label] (k)}
+			<div class="row">
+				<label class="check"><input type="checkbox" bind:checked={form.colors[k].custom} /> {label}</label>
+				<span class="spacer"></span>
+				<input type="color" bind:value={form.colors[k].value} disabled={!form.colors[k].custom} aria-label="{label} colour" />
+			</div>
+		{/each}
+		<label class="field">
+			<span>Sector tint: {Math.round(Number(form.territoryOpacity) * 100)}%</span>
+			<input type="range" min="0" max="0.6" step="0.01" bind:value={form.territoryOpacity} />
+		</label>
+
 		<h2>Grid</h2>
 		<div class="row">
 			<label class="check"><input type="checkbox" bind:checked={form.gridOn} onchange={() => (form.layers.grid = form.gridOn)} /> Grid every</label>
@@ -268,6 +298,9 @@
 	}
 	.row input[type='number'] {
 		width: 7rem;
+	}
+	.spacer {
+		flex: 1;
 	}
 	.check,
 	.radios label {

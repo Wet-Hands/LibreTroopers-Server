@@ -671,6 +671,7 @@ func (s *Server) AdminSetSetting(w http.ResponseWriter, r *http.Request, key Set
 		s.fail(w, r, err)
 		return
 	}
+	s.pruneAssets()
 	s.writeSetting(w, r, key)
 }
 
@@ -684,6 +685,7 @@ func (s *Server) AdminResetSetting(w http.ResponseWriter, r *http.Request, key S
 		s.fail(w, r, err)
 		return
 	}
+	s.pruneAssets()
 	s.writeSetting(w, r, key)
 }
 
@@ -700,6 +702,8 @@ func (s *Server) writeSetting(w http.ResponseWriter, r *http.Request, key string
 func adminSetting(st settings.Setting) AdminSetting {
 	out := AdminSetting{
 		Key:         st.Key,
+		Group:       st.Group,
+		Site:        st.Site(),
 		Label:       st.Label,
 		Help:        st.Help,
 		Kind:        AdminSettingKind(st.Kind),
@@ -714,6 +718,10 @@ func adminSetting(st settings.Setting) AdminSetting {
 	if st.Kind != settings.KindEnum {
 		lo, hi := st.Min, st.Max
 		out.Min, out.Max = &lo, &hi
+	}
+	if st.Optional {
+		yes := true
+		out.Optional = &yes
 	}
 	if st.Overridden {
 		by, at := st.UpdatedBy, st.UpdatedAt.UTC()

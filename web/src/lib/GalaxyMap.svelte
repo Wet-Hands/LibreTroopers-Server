@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { word } from './site.svelte.ts';
 	import type { MapLayers, MapLayout, MapPlanet, MapRect, Position } from './types.ts';
 
 	const DEFAULT_LAYERS: MapLayers = { sectors: true, sector_labels: true, supply_lines: true, planet_labels: true, liberation: true, grid: false };
@@ -242,6 +243,24 @@
 		return ls.filter(([a, b]) => pos.has(a) && pos.has(b));
 	});
 
+	// The layout's colours, or the website theme's.
+	let mapStyle = $derived.by(() => {
+		const c = layout?.colors ?? {};
+		const vars: [string, string | undefined][] = [
+			['--map-bg', layout?.background.color],
+			['--map-supply', c.supply_lines],
+			['--map-border', c.borders],
+			['--map-sector-label', c.sector_labels],
+			['--map-attack', c.attack],
+			['--map-selection', c.selection],
+			['--map-territory', layout ? String(layout.territory_opacity) : undefined]
+		];
+		return vars
+			.filter(([, v]) => v)
+			.map(([k, v]) => `${k}: ${v}`)
+			.join('; ');
+	});
+
 	const cellsPath = (cells: [number, number][][]) => cells.map((c) => 'M' + c.map(([x, y]) => `${x} ${y}`).join('L') + 'Z').join('');
 	let bordersPath = $derived((layout?.sectors ?? []).flatMap((s) => s.borders.map(([a, b, c, d]) => `M${a} ${b}L${c} ${d}`)).join(''));
 
@@ -268,7 +287,7 @@
 	}
 </script>
 
-<div class="galaxy-map" style="--bg: {layout?.background.color ?? '#0b0e14'}">
+<div class="galaxy-map" style={mapStyle}>
 	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 	<svg
 		bind:this={svg}
@@ -285,7 +304,7 @@
 		role="img"
 		aria-label={label}
 	>
-		<rect class="bg" x={bounds.x} y={bounds.y} width={bounds.width} height={bounds.height} fill="var(--bg)" />
+		<rect class="bg" x={bounds.x} y={bounds.y} width={bounds.width} height={bounds.height} fill="var(--map-bg)" />
 		{#if layout?.background.image_url}
 			<image
 				href={layout.background.image_url}
@@ -340,7 +359,7 @@
 				onkeydown={(e) => key(e, p.id)}
 				role="button"
 				tabindex="0"
-				aria-label="{p.name}, held by {factionNames[p.owner] ?? p.owner}, {Math.round(p.liberation)}% liberated{alerts.includes(p.id) ? ', under attack' : ''}"
+				aria-label="{p.name}, held by {factionNames[p.owner] ?? p.owner}, {Math.round(p.liberation)}% {word('liberated')}{alerts.includes(p.id) ? `, ${word('under_attack')}` : ''}"
 			>
 				<circle r={r * 1.9} class="ring" stroke-width={r * 0.25} />
 				{#if alerts.includes(p.id)}
@@ -362,7 +381,7 @@
 				{#if shown.planet_labels || selected === p.id}
 					<text class="planet-label" y={r * 1.3 + text * 1.35} font-size={text * 1.45} stroke-width={text * 0.35}>{p.name}</text>
 				{/if}
-				<title>{p.name}: {factionNames[p.owner] ?? p.owner}, {Math.round(p.liberation)}% liberated{alerts.includes(p.id) ? ', under attack' : ''}{p.hidden ? ' (hidden)' : ''}</title>
+				<title>{p.name}: {factionNames[p.owner] ?? p.owner}, {Math.round(p.liberation)}% {word('liberated')}{alerts.includes(p.id) ? `, ${word('under_attack')}` : ''}{p.hidden ? ' (hidden)' : ''}</title>
 			</g>
 		{/each}
 
@@ -397,12 +416,19 @@
 <style>
 	.galaxy-map {
 		position: relative;
+		--map-bg: var(--bg);
+		--map-supply: color-mix(in srgb, var(--muted) 45%, var(--bg));
+		--map-border: color-mix(in srgb, var(--text) 25%, transparent);
+		--map-sector-label: color-mix(in srgb, var(--text) 50%, transparent);
+		--map-attack: var(--bad);
+		--map-selection: var(--accent);
+		--map-territory: 0.17;
 	}
 	svg {
 		width: 100%;
 		height: auto;
 		max-height: 75vh;
-		background: var(--bg);
+		background: var(--map-bg);
 		border: 1px solid var(--line);
 		border-radius: 10px;
 		display: block;
@@ -423,12 +449,12 @@
 		outline-offset: -2px;
 	}
 	.grid {
-		stroke: #ffffff12;
+		stroke: color-mix(in srgb, var(--text) 7%, transparent);
 		stroke-width: 1px;
 		vector-effect: non-scaling-stroke;
 	}
 	.territories {
-		opacity: 0.17;
+		opacity: var(--map-territory);
 	}
 	.territories path {
 		stroke-width: 1px;
@@ -436,12 +462,12 @@
 	}
 	.borders {
 		fill: none;
-		stroke: #ffffff40;
+		stroke: var(--map-border);
 		stroke-width: 1.2px;
 		vector-effect: non-scaling-stroke;
 	}
 	.supply {
-		stroke: #4a5a72;
+		stroke: var(--map-supply);
 		stroke-width: 1.5px;
 		vector-effect: non-scaling-stroke;
 	}
@@ -450,15 +476,15 @@
 		stroke-dasharray: 5 4;
 	}
 	.sector-label {
-		fill: var(--text);
-		opacity: 0.5;
+		fill: var(--map-sector-label);
 		text-anchor: middle;
-		text-transform: uppercase;
-		letter-spacing: 0.14em;
+		text-transform: var(--sector-label-transform);
+		letter-spacing: var(--sector-label-spacing);
+		font-family: var(--font-headings);
 		font-weight: 600;
 		pointer-events: none;
 		paint-order: stroke;
-		stroke: var(--bg);
+		stroke: var(--map-bg);
 	}
 	.planet {
 		cursor: pointer;
@@ -476,10 +502,10 @@
 	}
 	.planet:hover .ring,
 	.planet:focus-visible .ring {
-		stroke: #ffffff55;
+		stroke: color-mix(in srgb, var(--text) 35%, transparent);
 	}
 	.planet.selected .ring {
-		stroke: var(--accent);
+		stroke: var(--map-selection);
 	}
 	.planet.new .body {
 		fill: none;
@@ -489,7 +515,7 @@
 	}
 	.track {
 		fill: none;
-		stroke: #ffffff1f;
+		stroke: color-mix(in srgb, var(--text) 12%, transparent);
 	}
 	.progress {
 		fill: none;
@@ -497,7 +523,7 @@
 	}
 	.alert {
 		fill: none;
-		stroke: var(--bad, #ff6b6b);
+		stroke: var(--map-attack);
 		animation: pulse 2s ease-in-out infinite;
 	}
 	@keyframes pulse {
@@ -515,7 +541,7 @@
 		text-anchor: middle;
 		pointer-events: none;
 		paint-order: stroke;
-		stroke: var(--bg);
+		stroke: var(--map-bg);
 	}
 	.overlay {
 		fill: color-mix(in srgb, var(--accent) 15%, transparent);
@@ -547,8 +573,8 @@
 		font-size: 1.1rem;
 		line-height: 1;
 		color: var(--text);
-		background: color-mix(in srgb, var(--panel-raised, #1a2230) 85%, transparent);
-		border: 1px solid var(--line-strong, #33405280);
+		background: color-mix(in srgb, var(--panel-raised) 85%, transparent);
+		border: 1px solid var(--line-strong);
 		border-radius: 6px;
 		cursor: pointer;
 	}

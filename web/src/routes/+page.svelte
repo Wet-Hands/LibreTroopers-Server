@@ -10,6 +10,7 @@
 	import HistoryChart from '#lib/HistoryChart.svelte';
 	import LayerToggles from '#lib/LayerToggles.svelte';
 	import { fetchMapLayout } from '#lib/mapLayout.ts';
+	import { cap, num, site, term, word } from '#lib/site.svelte.ts';
 	import type { HistoryPoint, MapLayers, MapLayout, Planet, PlanetHistory, WarState } from '#lib/types.ts';
 	import type { PageProps } from './$types';
 
@@ -71,7 +72,7 @@
 	let missionNames = $derived(names(war?.mission_types));
 	let planetsById = $derived(new Map((war?.planets ?? []).map((p) => [p.id, p])));
 	let ours = $derived(war?.factions.find((f) => f.kind === 'player'));
-	let oursColor = $derived(ours ? colors[ours.id] : '#4ea1ff');
+	let oursColor = $derived(layout?.colors.liberation ?? (ours ? colors[ours.id] : 'var(--accent)'));
 
 	let held = $derived(
 		(war?.factions ?? []).map((f) => ({ ...f, color: colors[f.id], planets: war!.planets.filter((p) => p.owner === f.id).length }))
@@ -146,39 +147,24 @@
 		}
 	}
 
-	const registration: Record<string, string> = {
+	let registration = $derived<Record<string, string>>({
 		open: 'Anyone can join.',
 		invite: 'Joining needs an invite code from a GM.',
-		approval: 'A GM approves each new player.',
-		oidc: 'New players sign up with a sign-in provider.'
-	};
+		approval: `A GM approves each new ${term('player')}.`,
+		oidc: `New ${term('player', 2)} sign up with a sign-in provider.`
+	});
+	let title = $derived(site.value?.title ?? manifest.name);
+	let sections = $derived(site.value?.home.sections ?? ['control', 'fronts', 'join', 'sectors', 'factions']);
 	let browserSignIn = $derived(manifest.auth.passkeys || manifest.auth.providers.length > 0);
 </script>
 
 <svelte:head>
-	<title>{manifest.name} · LibreTroopers</title>
+	<title>{title}</title>
 </svelte:head>
 
-<div class="app war">
-	<header>
-		<h1>{manifest.name}</h1>
-		{#if war}
-			<p class="status">
-				{#if war.paused}<span class="badge warn">War paused</span>{/if}
-				<span>Turn {war.tick.toLocaleString()}</span>
-				{#if war.last_tick_at}<span title={when(war.last_tick_at)}>last turn {ago(war.last_tick_at)}</span>{/if}
-				<span>{war.enlisted.toLocaleString()} {war.enlisted === 1 ? 'player' : 'players'}</span>
-				{#if stale}<span class="badge bad">Can't reach the server</span>{/if}
-			</p>
-		{/if}
-	</header>
-
-	{#if loadError}
-		<div class="card">Couldn't load the war: {loadError}</div>
-	{:else if !war}
-		<p class="muted">Loading the war…</p>
-	{:else}
-		<section class="control" aria-label="Planets held">
+{#snippet control()}
+	{#if war}
+		<section class="control" aria-label="{cap(term('planet', 2))} held">
 			<div class="bar" role="img" aria-label={held.map((f) => `${f.name}: ${f.planets}`).join(', ')}>
 				{#each held as f (f.id)}
 					{#if f.planets}<span style="flex: {f.planets}; background: {f.color}" title="{f.name}: {f.planets}"></span>{/if}
@@ -186,10 +172,131 @@
 			</div>
 			<ul class="legend">
 				{#each held as f (f.id)}
-					<li><span class="dot" style="background: {f.color}"></span>{f.name} <strong>{f.planets}</strong></li>
+					<li><span class="dot" style="background: {f.color}"></span>{f.name} <strong>{num(f.planets)}</strong></li>
 				{/each}
 			</ul>
 		</section>
+	{/if}
+{/snippet}
+
+{#snippet frontsCard()}
+	{#if war}
+		<section class="card">
+			<h2>{word('fronts')}</h2>
+			{#if war.major_orders.length}
+				<h3>{cap(term('major_order', 2))}</h3>
+				<ul class="plain events">
+					{#each war.major_orders as o (o.id)}
+						{@const p = orderPlanet(o.params)}
+						<li>
+							<strong>{orderText(o.kind)}</strong>
+							{#if p}<button class="link" onclick={() => select(p.id, true)}>{p.name}</button>{/if}
+							<span class="muted small">Ends {ago(o.deadline)} · reward {num(o.reward)}</span>
+						</li>
+					{/each}
+				</ul>
+			{/if}
+			{#if fronts.length}
+				<ul class="plain events">
+					{#each fronts as p (p.id)}
+						{@const e = war.defense_events.find((d) => d.planet === p.id)}
+						<li>
+							<button class="link" onclick={() => select(p.id, true)}>{p.name}</button>
+							{#if e}
+								<span class="alert-text small">{word('under_attack')} by {factionNames[e.attacker] ?? e.attacker}, ends {ago(e.deadline)}</span>
+								{@const defended = Math.min(100, (100 * e.progress) / e.target_progress)}
+								<div class="meter thin"><span style="width: {defended}%; background: {oursColor}"></span></div>
+								<span class="small">{num(Math.round(defended))}% {word('defended')}</span>
+							{:else}
+								<span class="muted small">{factionNames[p.owner] ?? p.owner}</span>
+								<div class="meter thin"><span style="width: {p.liberation}%; background: {oursColor}"></span></div>
+								<span class="small">{num(Math.round(p.liberation))}% {word('liberated')}</span>
+							{/if}
+						</li>
+					{/each}
+				</ul>
+			{:else if !war.major_orders.length}
+				<p class="muted">No {term('planet')} is being fought over right now. Choose a {term('planet')} on the map to see more.</p>
+			{/if}
+		</section>
+	{/if}
+{/snippet}
+
+{#snippet joinCard()}
+	<section class="card join">
+		<h2>Join</h2>
+		<p>{site.value?.home.join_text ?? 'Add this galaxy in the LibreTroopers launcher:'}</p>
+		<div class="copy">
+			<code>{manifest.public_url}</code>
+			<button class="small" onclick={copyUrl}>{copied ? 'Copied' : 'Copy'}</button>
+		</div>
+		<p class="muted small">{registration[manifest.registration] ?? ''}</p>
+		{#if browserSignIn}
+			<p class="small"><a href="/login">Sign in on the website</a></p>
+		{/if}
+	</section>
+{/snippet}
+
+{#snippet sectorsList()}
+	<h2>{cap(term('sector', 2))}</h2>
+	<div class="sectors">
+		{#each bySector as s (s.id)}
+			<section class="card">
+				<h3>{s.name}</h3>
+				{#if s.description}<p class="muted small">{s.description}</p>{/if}
+				<table>
+					<thead><tr><th>{cap(term('planet'))}</th><th>Held by</th><th class="num">{cap(word('liberation'))}</th></tr></thead>
+					<tbody>
+						{#each s.planets as p (p.id)}
+							<tr class:current={p.id === selected}>
+								<td>
+									<button class="link" onclick={() => select(p.id, true)}>{p.name}</button>
+									{#if attacked.includes(p.id)}<span class="badge bad">{cap(word('under_attack'))}</span>{/if}
+								</td>
+								<td><span class="owner"><span class="dot" style="background: {colors[p.owner]}"></span><span>{factionNames[p.owner] ?? p.owner}</span></span></td>
+								<td class="num">{num(Math.round(p.liberation))}%</td>
+							</tr>
+						{/each}
+					</tbody>
+				</table>
+			</section>
+		{/each}
+	</div>
+{/snippet}
+
+{#snippet factionsList()}
+	<h2>{cap(term('faction', 2))}</h2>
+	<div class="cards">
+		{#each held as f (f.id)}
+			<section class="card faction" style="border-top-color: {f.color}">
+				<h3>{f.name}</h3>
+				<p class="muted small">{f.kind === 'player' ? cap(term('player', 2)) : 'Enemy'} · {num(f.planets)} {term('planet', f.planets)}</p>
+				{#if f.description}<p>{f.description}</p>{/if}
+			</section>
+		{/each}
+	</div>
+{/snippet}
+
+<div class="app war">
+	<header>
+		<h1>{title}</h1>
+		{#if war}
+			<p class="status">
+				{#if war.paused}<span class="badge warn">{cap(word('war'))} paused</span>{/if}
+				<span>{cap(term('turn'))} {num(war.tick)}</span>
+				{#if war.last_tick_at}<span title={when(war.last_tick_at)}>last {term('turn')} {ago(war.last_tick_at)}</span>{/if}
+				{#if site.value?.home.show_player_count ?? true}<span>{num(war.enlisted)} {term('enlisted', war.enlisted)}</span>{/if}
+				{#if stale}<span class="badge bad">Can't reach the server</span>{/if}
+			</p>
+		{/if}
+	</header>
+
+	{#if loadError}
+		<div class="card">Couldn't load the {word('war')}: {loadError}</div>
+	{:else if !war}
+		<p class="muted">Loading the {word('war')}…</p>
+	{:else}
+		{#if sections.includes('control')}{@render control()}{/if}
 
 		<div class="layout">
 			<div class="map">
@@ -205,13 +312,13 @@
 					{arcs}
 					alerts={attacked}
 					{selected}
-					label="Map of {manifest.name}"
+					label="Map of {title}"
 					onselect={(id) => select(id)}
 				/>
 				<div class="below-map">
 					<p class="key muted">
-						<span><span class="ring-key" style="border-color: {oursColor}"></span>Liberation progress</span>
-						<span><span class="ring-key alert"></span>Under attack</span>
+						<span><span class="ring-key" style="border-color: {oursColor}"></span>{cap(word('liberation'))} progress</span>
+						<span><span class="ring-key alert"></span>{cap(word('under_attack'))}</span>
 					</p>
 					{#if layers}<LayerToggles bind:layers grid={(layout?.grid_spacing ?? 0) > 0} />{/if}
 				</div>
@@ -226,134 +333,58 @@
 						</div>
 						<p class="muted">{sectorNames[planet.sector] ?? planet.sector} · {biomeNames[planet.biome] ?? planet.biome}</p>
 						<p><span class="dot" style="background: {colors[planet.owner]}"></span>Held by {factionNames[planet.owner] ?? planet.owner}</p>
-						<div class="meter" aria-label="Liberation {Math.round(planet.liberation)}%">
+						<div class="meter" aria-label="{cap(word('liberation'))} {Math.round(planet.liberation)}%">
 							<span style="width: {planet.liberation}%; background: {oursColor}"></span>
 						</div>
-						<p class="small">Liberation {planet.liberation.toFixed(1)}%</p>
+						<p class="small">{cap(word('liberation'))} {num(Math.round(planet.liberation * 10) / 10)}%</p>
 						{#if planetEvent}
 							<p class="alert-text">
-								Under attack by {factionNames[planetEvent.attacker] ?? planetEvent.attacker}. Defended {Math.round((100 * planetEvent.progress) / planetEvent.target_progress)}%,
-								ends {ago(planetEvent.deadline)}.
+								{cap(word('under_attack'))} by {factionNames[planetEvent.attacker] ?? planetEvent.attacker}. {cap(word('defended'))}
+								{num(Math.round((100 * planetEvent.progress) / planetEvent.target_progress))}%, ends {ago(planetEvent.deadline)}.
 							</p>
 						{/if}
 						{#if planet.description}<p>{planet.description}</p>{/if}
 						{#if planet.mission_types.length}
-							<h3>Missions</h3>
+							<h3>{cap(term('mission', 2))}</h3>
 							<ul class="plain">
 								{#each planet.mission_types as m}<li>{missionNames[m] ?? m}</li>{/each}
 							</ul>
 						{/if}
 						{#if neighbours.get(planet.id)?.length}
-							<h3>Supply lines to</h3>
+							<h3>{cap(term('supply_line', 2))} to</h3>
 							<div class="links">
 								{#each neighbours.get(planet.id) ?? [] as n}
 									<button class="small" onclick={() => select(n, true)}>{planetsById.get(n)?.name ?? n}</button>
 								{/each}
 							</div>
 						{/if}
-						<h3>Liberation over the last 7 days</h3>
+						<h3>{cap(word('liberation'))} over the last 7 days</h3>
 						{#if history?.planet !== planet.id}
 							<p class="muted small">Loading…</p>
 						{:else if history.points.length}
 							<HistoryChart points={history.points} color={oursColor} {factionNames} />
 						{:else}
-							<p class="muted small">No turns recorded yet.</p>
-						{/if}
-					</section>
-				{:else}
-					<section class="card">
-						<h2>Fronts</h2>
-						{#if war.major_orders.length}
-							<h3>Major orders</h3>
-							<ul class="plain events">
-								{#each war.major_orders as o (o.id)}
-									{@const p = orderPlanet(o.params)}
-									<li>
-										<strong>{orderText(o.kind)}</strong>
-										{#if p}<button class="link" onclick={() => select(p.id, true)}>{p.name}</button>{/if}
-										<span class="muted small">Ends {ago(o.deadline)} · reward {o.reward.toLocaleString()}</span>
-									</li>
-								{/each}
-							</ul>
-						{/if}
-						{#if fronts.length}
-							<ul class="plain events">
-								{#each fronts as p (p.id)}
-									{@const e = war.defense_events.find((d) => d.planet === p.id)}
-									<li>
-										<button class="link" onclick={() => select(p.id, true)}>{p.name}</button>
-										{#if e}
-											<span class="alert-text small">under attack by {factionNames[e.attacker] ?? e.attacker}, ends {ago(e.deadline)}</span>
-										{:else}
-											<span class="muted small">{factionNames[p.owner] ?? p.owner}</span>
-										{/if}
-										{#if e}
-											{@const defended = Math.min(100, (100 * e.progress) / e.target_progress)}
-											<div class="meter thin"><span style="width: {defended}%; background: {oursColor}"></span></div>
-											<span class="small">{Math.round(defended)}% defended</span>
-										{:else}
-											<div class="meter thin"><span style="width: {p.liberation}%; background: {oursColor}"></span></div>
-											<span class="small">{Math.round(p.liberation)}% liberated</span>
-										{/if}
-									</li>
-								{/each}
-							</ul>
-						{:else if !war.major_orders.length}
-							<p class="muted">No planet is being fought over right now. Choose a planet on the map to see more.</p>
+							<p class="muted small">No {term('turn', 2)} recorded yet.</p>
 						{/if}
 					</section>
 				{/if}
-
-				<section class="card join">
-					<h2>Join</h2>
-					<p>Add this galaxy in the LibreTroopers launcher:</p>
-					<div class="copy">
-						<code>{manifest.public_url}</code>
-						<button class="small" onclick={copyUrl}>{copied ? 'Copied' : 'Copy'}</button>
-					</div>
-					<p class="muted small">{registration[manifest.registration] ?? ''}</p>
-					{#if browserSignIn}
-						<p class="small"><a href="/login">Sign in on the website</a></p>
+				{#each sections as section (section)}
+					{#if section === 'fronts' && !planet}
+						{@render frontsCard()}
+					{:else if section === 'join'}
+						{@render joinCard()}
 					{/if}
-				</section>
+				{/each}
 			</aside>
 		</div>
 
-		<h2>Sectors</h2>
-		<div class="sectors">
-			{#each bySector as s (s.id)}
-				<section class="card">
-					<h3>{s.name}</h3>
-					{#if s.description}<p class="muted small">{s.description}</p>{/if}
-					<table>
-						<thead><tr><th>Planet</th><th>Held by</th><th class="num">Liberation</th></tr></thead>
-						<tbody>
-							{#each s.planets as p (p.id)}
-								<tr class:current={p.id === selected}>
-									<td>
-										<button class="link" onclick={() => select(p.id, true)}>{p.name}</button>
-										{#if attacked.includes(p.id)}<span class="badge bad">Under attack</span>{/if}
-									</td>
-									<td><span class="owner"><span class="dot" style="background: {colors[p.owner]}"></span><span>{factionNames[p.owner] ?? p.owner}</span></span></td>
-									<td class="num">{Math.round(p.liberation)}%</td>
-								</tr>
-							{/each}
-						</tbody>
-					</table>
-				</section>
-			{/each}
-		</div>
-
-		<h2>Factions</h2>
-		<div class="cards">
-			{#each held as f (f.id)}
-				<section class="card faction" style="border-top-color: {f.color}">
-					<h3>{f.name}</h3>
-					<p class="muted small">{f.kind === 'player' ? 'Players' : 'Enemy'} · {f.planets} {f.planets === 1 ? 'planet' : 'planets'}</p>
-					{#if f.description}<p>{f.description}</p>{/if}
-				</section>
-			{/each}
-		</div>
+		{#each sections as section (section)}
+			{#if section === 'sectors'}
+				{@render sectorsList()}
+			{:else if section === 'factions'}
+				{@render factionsList()}
+			{/if}
+		{/each}
 	{/if}
 </div>
 

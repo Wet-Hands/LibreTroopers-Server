@@ -1,16 +1,17 @@
 <script lang="ts">
+	import { cap, term, word } from './site.svelte.ts';
 	import type { LayerName, MapLayers } from './types.ts';
 
 	let { layers = $bindable(), grid = false }: { layers: MapLayers; grid?: boolean } = $props();
 
-	const names: [LayerName, string][] = [
-		['sectors', 'Sectors'],
-		['sector_labels', 'Sector names'],
-		['supply_lines', 'Supply lines'],
-		['planet_labels', 'Planet names'],
-		['liberation', 'Liberation'],
+	let names = $derived<[LayerName, string][]>([
+		['sectors', cap(term('sector', 2))],
+		['sector_labels', `${cap(term('sector'))} names`],
+		['supply_lines', cap(term('supply_line', 2))],
+		['planet_labels', `${cap(term('planet'))} names`],
+		['liberation', cap(word('liberation'))],
 		['grid', 'Grid']
-	];
+	]);
 </script>
 
 <fieldset class="layers">

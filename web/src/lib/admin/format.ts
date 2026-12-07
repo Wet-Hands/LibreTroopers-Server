@@ -1,9 +1,16 @@
 import { ApiError } from '../api.ts';
+import { formatOptions } from '../site.svelte.ts';
 import { notify } from './state.svelte.ts';
 
 export function when(iso: string | undefined | null): string {
 	if (!iso) return '—';
-	return new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+	const { locale, hour12 } = formatOptions();
+	return new Date(iso).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short', hour12 });
+}
+
+/** A date without the time, such as "Dec 7". */
+export function day(t: number | string): string {
+	return new Date(t).toLocaleDateString(formatOptions().locale, { month: 'short', day: 'numeric' });
 }
 
 export function ago(iso: string | undefined | null): string {

@@ -95,10 +95,17 @@ func (e AdminProviderKind) Valid() bool {
 // Defines values for AdminSettingKind.
 const (
 	Boolean AdminSettingKind = "boolean"
+	Color   AdminSettingKind = "color"
 	Enum    AdminSettingKind = "enum"
+	Font    AdminSettingKind = "font"
+	Image   AdminSettingKind = "image"
 	Integer AdminSettingKind = "integer"
+	Links   AdminSettingKind = "links"
+	List    AdminSettingKind = "list"
 	Number  AdminSettingKind = "number"
 	String  AdminSettingKind = "string"
+	Term    AdminSettingKind = "term"
+	Text    AdminSettingKind = "text"
 )
 
 // Valid indicates whether the value is a known member of the AdminSettingKind enum.
@@ -106,13 +113,27 @@ func (e AdminSettingKind) Valid() bool {
 	switch e {
 	case Boolean:
 		return true
+	case Color:
+		return true
 	case Enum:
 		return true
+	case Font:
+		return true
+	case Image:
+		return true
 	case Integer:
+		return true
+	case Links:
+		return true
+	case List:
 		return true
 	case Number:
 		return true
 	case String:
+		return true
+	case Term:
+		return true
+	case Text:
 		return true
 	default:
 		return false
@@ -290,6 +311,48 @@ func (e RoleRequestRole) Valid() bool {
 	case RoleRequestRoleGm:
 		return true
 	case RoleRequestRolePlayer:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SiteFormatClock.
+const (
+	Browser SiteFormatClock = "browser"
+	N12h    SiteFormatClock = "12h"
+	N24h    SiteFormatClock = "24h"
+)
+
+// Valid indicates whether the value is a known member of the SiteFormatClock enum.
+func (e SiteFormatClock) Valid() bool {
+	switch e {
+	case Browser:
+		return true
+	case N12h:
+		return true
+	case N24h:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SiteScheme.
+const (
+	Auto  SiteScheme = "auto"
+	Dark  SiteScheme = "dark"
+	Light SiteScheme = "light"
+)
+
+// Valid indicates whether the value is a known member of the SiteScheme enum.
+func (e SiteScheme) Valid() bool {
+	switch e {
+	case Auto:
+		return true
+	case Dark:
+		return true
+	case Light:
 		return true
 	default:
 		return false
@@ -507,12 +570,21 @@ type AdminSector struct {
 
 // AdminSetting defines model for AdminSetting.
 type AdminSetting struct {
-	// ConfigValue The value from config.toml and the environment.
-	ConfigValue any    `json:"config_value"`
-	Help        string `json:"help"`
+	// ConfigValue The value from config.toml and the environment, or a website setting's default.
+	ConfigValue any `json:"config_value"`
+
+	// Group Example: Galaxy
+	Group string `json:"group"`
+	Help  string `json:"help"`
 
 	// Key Example: galaxy.registration
-	Key   string           `json:"key"`
+	Key string `json:"key"`
+
+	// Kind color is "#rrggbb" ("" for automatic when optional). font is a
+	// bundled font's ID (the options), or "file:" and an uploaded
+	// font. image is an uploaded image's name, or "". term is
+	// {"one", "other"}. list is some of the options, in order. links
+	// is a list of {"label", "url"}. text may span lines.
 	Kind  AdminSettingKind `json:"kind"`
 	Label string           `json:"label"`
 
@@ -520,17 +592,27 @@ type AdminSetting struct {
 	Max *float64 `json:"max,omitempty"`
 
 	// Min Smallest value, or for strings the fewest characters.
-	Min        *float64   `json:"min,omitempty"`
-	Options    *[]string  `json:"options,omitempty"`
-	Overridden bool       `json:"overridden"`
-	UpdatedAt  *time.Time `json:"updated_at,omitempty"`
-	UpdatedBy  *string    `json:"updated_by,omitempty"`
+	Min *float64 `json:"min,omitempty"`
+
+	// Optional The value may be "", meaning automatic.
+	Optional   *bool     `json:"optional,omitempty"`
+	Options    *[]string `json:"options,omitempty"`
+	Overridden bool      `json:"overridden"`
+
+	// Site A website setting, with a built-in default rather than a config value.
+	Site      bool       `json:"site"`
+	UpdatedAt *time.Time `json:"updated_at,omitempty"`
+	UpdatedBy *string    `json:"updated_by,omitempty"`
 
 	// Value The value the galaxy uses now.
 	Value any `json:"value"`
 }
 
-// AdminSettingKind defines model for AdminSetting.Kind.
+// AdminSettingKind color is "#rrggbb" ("" for automatic when optional). font is a
+// bundled font's ID (the options), or "file:" and an uploaded
+// font. image is an uploaded image's name, or "". term is
+// {"one", "other"}. list is some of the options, in order. links
+// is a list of {"label", "url"}. text may span lines.
 type AdminSettingKind string
 
 // AdminSettings defines model for AdminSettings.
@@ -810,7 +892,8 @@ type ManifestRegistration string
 
 // MapBackground defines model for MapBackground.
 type MapBackground struct {
-	Color        string  `json:"color"`
+	// Color Left out to use the website's background colour.
+	Color        *string `json:"color,omitempty"`
 	ImageOpacity float64 `json:"image_opacity"`
 
 	// ImageUrl Where to get the background image, if there is one.
@@ -824,6 +907,16 @@ type MapBackgroundSettings struct {
 	// Image The image's path in the ruleset. Set it with the background endpoint.
 	Image        *string  `json:"image,omitempty"`
 	ImageOpacity *float64 `json:"image_opacity,omitempty"`
+}
+
+// MapColors Map colours as "#rrggbb". Each one left out follows the website's theme (or, for liberation, the players' faction).
+type MapColors struct {
+	Attack       *string `json:"attack,omitempty"`
+	Borders      *string `json:"borders,omitempty"`
+	Liberation   *string `json:"liberation,omitempty"`
+	SectorLabels *string `json:"sector_labels,omitempty"`
+	Selection    *string `json:"selection,omitempty"`
+	SupplyLines  *string `json:"supply_lines,omitempty"`
 }
 
 // MapGrid defines model for MapGrid.
@@ -856,15 +949,21 @@ type MapLayout struct {
 	Background MapBackground `json:"background"`
 	Bounds     MapRect       `json:"bounds"`
 
+	// Colors Map colours as "#rrggbb". Each one left out follows the website's theme (or, for liberation, the players' faction).
+	Colors MapColors `json:"colors"`
+
 	// GridSpacing Map units between grid lines; 0 for no grid.
-	GridSpacing     float64           `json:"grid_spacing"`
-	Layers          MapLayers         `json:"layers"`
-	MaxZoom         float64           `json:"max_zoom"`
-	PlanetScale     float64           `json:"planet_scale"`
-	RulesetVersion  string            `json:"ruleset_version"`
-	Sectors         []SectorTerritory `json:"sectors"`
-	TerritoryRadius float64           `json:"territory_radius"`
-	View            MapStartView      `json:"view"`
+	GridSpacing    float64           `json:"grid_spacing"`
+	Layers         MapLayers         `json:"layers"`
+	MaxZoom        float64           `json:"max_zoom"`
+	PlanetScale    float64           `json:"planet_scale"`
+	RulesetVersion string            `json:"ruleset_version"`
+	Sectors        []SectorTerritory `json:"sectors"`
+
+	// TerritoryOpacity How strongly sector colours tint the map, 0 to 1.
+	TerritoryOpacity float64      `json:"territory_opacity"`
+	TerritoryRadius  float64      `json:"territory_radius"`
+	View             MapStartView `json:"view"`
 }
 
 // MapPoint [x, y] in map units.
@@ -880,14 +979,18 @@ type MapRect struct {
 
 // MapSettings The ruleset's map settings, as written. Every field is optional.
 type MapSettings struct {
-	Background      *MapBackgroundSettings `json:"background,omitempty"`
-	Bounds          *MapRect               `json:"bounds,omitempty"`
-	Grid            *MapGrid               `json:"grid,omitempty"`
-	Layers          *MapLayerSettings      `json:"layers,omitempty"`
-	MaxZoom         *float64               `json:"max_zoom,omitempty"`
-	PlanetScale     *float64               `json:"planet_scale,omitempty"`
-	TerritoryRadius *float64               `json:"territory_radius,omitempty"`
-	View            *MapStartView          `json:"view,omitempty"`
+	Background *MapBackgroundSettings `json:"background,omitempty"`
+	Bounds     *MapRect               `json:"bounds,omitempty"`
+
+	// Colors Map colours as "#rrggbb". Each one left out follows the website's theme (or, for liberation, the players' faction).
+	Colors           *MapColors        `json:"colors,omitempty"`
+	Grid             *MapGrid          `json:"grid,omitempty"`
+	Layers           *MapLayerSettings `json:"layers,omitempty"`
+	MaxZoom          *float64          `json:"max_zoom,omitempty"`
+	PlanetScale      *float64          `json:"planet_scale,omitempty"`
+	TerritoryOpacity *float64          `json:"territory_opacity,omitempty"`
+	TerritoryRadius  *float64          `json:"territory_radius,omitempty"`
+	View             *MapStartView     `json:"view,omitempty"`
 }
 
 // MapStartView defines model for MapStartView.
@@ -1286,6 +1389,106 @@ type SignupDetails struct {
 	Name string `json:"name"`
 }
 
+// Site defines model for Site.
+type Site struct {
+	Colors struct {
+		Dark  SitePalette `json:"dark"`
+		Light SitePalette `json:"light"`
+	} `json:"colors"`
+
+	// CustomCssAdmin Whether the custom CSS applies in the admin panel too.
+	CustomCssAdmin bool `json:"custom_css_admin"`
+
+	// CustomCssUrl Present when GMs wrote custom CSS.
+	CustomCssUrl *string `json:"custom_css_url,omitempty"`
+
+	// Description Text for link previews.
+	Description string  `json:"description"`
+	FaviconUrl  *string `json:"favicon_url,omitempty"`
+
+	// FontSize Base text size in pixels.
+	FontSize int `json:"font_size"`
+	Fonts    struct {
+		Body     SiteFont `json:"body"`
+		Headings SiteFont `json:"headings"`
+		Mono     SiteFont `json:"mono"`
+	} `json:"fonts"`
+	FooterLinks []SiteLink `json:"footer_links"`
+	Format      struct {
+		Clock SiteFormatClock `json:"clock"`
+
+		// Locale A BCP 47 language tag, or "" for each visitor's browser setting.
+		Locale string `json:"locale"`
+	} `json:"format"`
+	Home struct {
+		JoinText string `json:"join_text"`
+
+		// Sections Which home page sections show, in order (control, fronts, join, sectors, factions).
+		Sections        []string `json:"sections"`
+		ShowPlayerCount bool     `json:"show_player_count"`
+	} `json:"home"`
+	LogoUrl *string `json:"logo_url,omitempty"`
+	Nav     struct {
+		Account string `json:"account"`
+		Admin   string `json:"admin"`
+		Map     string `json:"map"`
+	} `json:"nav"`
+	PreviewImageUrl       *string    `json:"preview_image_url,omitempty"`
+	Scheme                SiteScheme `json:"scheme"`
+	SectorLabelsUppercase bool       `json:"sector_labels_uppercase"`
+
+	// Terms Names of things, singular and plural, by key (galaxy, planet, sector, faction, player, enlisted, turn, supply_line, major_order, mission).
+	Terms       map[string]SiteTerm `json:"terms"`
+	ThemeCssUrl string              `json:"theme_css_url"`
+
+	// Title The website's title (the galaxy name unless a GM set one).
+	Title string `json:"title"`
+
+	// Words Single words and phrases, by key (war, liberation, liberated, under_attack, defended, fronts).
+	Words map[string]string `json:"words"`
+}
+
+// SiteFormatClock defines model for Site.Format.Clock.
+type SiteFormatClock string
+
+// SiteScheme defines model for Site.Scheme.
+type SiteScheme string
+
+// SiteFont defines model for SiteFont.
+type SiteFont struct {
+	// Id A bundled font's ID, or "file" for an uploaded font.
+	Id string `json:"id"`
+
+	// Url The uploaded font (WOFF2), when id is "file".
+	Url *string `json:"url,omitempty"`
+}
+
+// SiteLink defines model for SiteLink.
+type SiteLink struct {
+	Label string `json:"label"`
+	Url   string `json:"url"`
+}
+
+// SitePalette defines model for SitePalette.
+type SitePalette struct {
+	Accent      string `json:"accent"`
+	Background  string `json:"background"`
+	Bad         string `json:"bad"`
+	Good        string `json:"good"`
+	Line        string `json:"line"`
+	Muted       string `json:"muted"`
+	Panel       string `json:"panel"`
+	PanelRaised string `json:"panel_raised"`
+	Text        string `json:"text"`
+	Warn        string `json:"warn"`
+}
+
+// SiteTerm defines model for SiteTerm.
+type SiteTerm struct {
+	One   string `json:"one"`
+	Other string `json:"other"`
+}
+
 // TokenRequest defines model for TokenRequest.
 type TokenRequest struct {
 	Code         string `json:"code"`
@@ -1553,6 +1756,9 @@ type ServerInterface interface {
 	// AdminSetSetting Override a setting
 	// (PUT /api/v1/admin/settings/{key})
 	AdminSetSetting(w http.ResponseWriter, r *http.Request, key SettingKey)
+	// AdminUploadSettingFile Upload a setting's image or font
+	// (PUT /api/v1/admin/settings/{key}/file)
+	AdminUploadSettingFile(w http.ResponseWriter, r *http.Request, key SettingKey)
 	// AdminSetWarPaused Pause or resume the war
 	// (PUT /api/v1/admin/war/paused)
 	AdminSetWarPaused(w http.ResponseWriter, r *http.Request)
@@ -1628,6 +1834,9 @@ type ServerInterface interface {
 	// RemoveMyPasskey Remove a passkey
 	// (DELETE /api/v1/me/passkeys/{credential})
 	RemoveMyPasskey(w http.ResponseWriter, r *http.Request, credential CredentialID)
+	// GetSite The website's look and names
+	// (GET /api/v1/site)
+	GetSite(w http.ResponseWriter, r *http.Request)
 	// GetWar Full current war state
 	// (GET /api/v1/war)
 	GetWar(w http.ResponseWriter, r *http.Request)
@@ -1643,6 +1852,15 @@ type ServerInterface interface {
 	// GetRuleset Ruleset download
 	// (GET /ruleset/{file})
 	GetRuleset(w http.ResponseWriter, r *http.Request, file string)
+	// GetSiteAsset An uploaded image or font
+	// (GET /site/assets/{name})
+	GetSiteAsset(w http.ResponseWriter, r *http.Request, name string)
+	// GetCustomCSS The GMs' custom CSS
+	// (GET /site/custom.css)
+	GetCustomCSS(w http.ResponseWriter, r *http.Request)
+	// GetThemeCSS The website's theme as CSS variables
+	// (GET /site/theme.css)
+	GetThemeCSS(w http.ResponseWriter, r *http.Request)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -2369,6 +2587,32 @@ func (siw *ServerInterfaceWrapper) AdminSetSetting(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// AdminUploadSettingFile operation middleware
+func (siw *ServerInterfaceWrapper) AdminUploadSettingFile(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "key" -------------
+	var key SettingKey
+
+	err = runtime.BindStyledParameterWithOptions("simple", "key", r.PathValue("key"), &key, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminUploadSettingFile(w, r, key)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // AdminSetWarPaused operation middleware
 func (siw *ServerInterfaceWrapper) AdminSetWarPaused(w http.ResponseWriter, r *http.Request) {
 
@@ -2849,6 +3093,20 @@ func (siw *ServerInterfaceWrapper) RemoveMyPasskey(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// GetSite operation middleware
+func (siw *ServerInterfaceWrapper) GetSite(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetSite(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetWar operation middleware
 func (siw *ServerInterfaceWrapper) GetWar(w http.ResponseWriter, r *http.Request) {
 
@@ -2967,6 +3225,60 @@ func (siw *ServerInterfaceWrapper) GetRuleset(w http.ResponseWriter, r *http.Req
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetRuleset(w, r, file)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetSiteAsset operation middleware
+func (siw *ServerInterfaceWrapper) GetSiteAsset(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "name" -------------
+	var name string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "name", r.PathValue("name"), &name, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "name", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetSiteAsset(w, r, name)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetCustomCSS operation middleware
+func (siw *ServerInterfaceWrapper) GetCustomCSS(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetCustomCSS(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetThemeCSS operation middleware
+func (siw *ServerInterfaceWrapper) GetThemeCSS(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetThemeCSS(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3125,6 +3437,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/war/history", wrapper.GetWarHistory)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/war/map", wrapper.GetWarMap)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/war/map/background", wrapper.GetWarMapBackground)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/site", wrapper.GetSite)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/site/theme.css", wrapper.GetThemeCSS)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/site/custom.css", wrapper.GetCustomCSS)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/site/assets/{name}", wrapper.GetSiteAsset)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/admin/overview", wrapper.AdminOverview)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/admin/players", wrapper.AdminListPlayers)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/admin/players/{player}/approve", wrapper.AdminApprovePlayer)
@@ -3157,6 +3473,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/admin/settings", wrapper.AdminListSettings)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/v1/admin/settings/{key}", wrapper.AdminResetSetting)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1/admin/settings/{key}", wrapper.AdminSetSetting)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1/admin/settings/{key}/file", wrapper.AdminUploadSettingFile)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/admin/audit", wrapper.AdminAuditLog)
 
 	return m

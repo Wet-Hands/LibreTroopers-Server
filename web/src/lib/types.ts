@@ -165,6 +165,18 @@ export interface MapSettings {
 	layers?: Partial<MapLayers>;
 	view?: MapStartView;
 	max_zoom?: number;
+	colors?: MapColors;
+	territory_opacity?: number;
+}
+
+/** Map colours; each one left out follows the website's theme. */
+export interface MapColors {
+	supply_lines?: string;
+	borders?: string;
+	sector_labels?: string;
+	liberation?: string;
+	attack?: string;
+	selection?: string;
 }
 
 export interface SectorTerritory {
@@ -180,10 +192,13 @@ export interface SectorTerritory {
 export interface MapLayout {
 	ruleset_version: string;
 	bounds: MapRect;
-	background: { color: string; image_url?: string; image_opacity: number };
+	/** No color means the website's background. */
+	background: { color?: string; image_url?: string; image_opacity: number };
 	grid_spacing: number;
 	planet_scale: number;
 	territory_radius: number;
+	territory_opacity: number;
+	colors: MapColors;
 	layers: MapLayers;
 	view: MapStartView;
 	max_zoom: number;
@@ -216,13 +231,20 @@ export interface PlanetDefinition {
 	hidden?: boolean;
 }
 
-export type SettingValue = string | number | boolean;
+export type SettingValue = string | number | boolean | SiteTerm | string[] | { label: string; url: string }[];
+
+export type SettingKind = 'string' | 'enum' | 'integer' | 'number' | 'boolean' | 'color' | 'font' | 'image' | 'term' | 'list' | 'links' | 'text';
 
 export interface AdminSetting {
 	key: string;
+	group: string;
 	label: string;
 	help: string;
-	kind: 'string' | 'enum' | 'integer' | 'number' | 'boolean';
+	kind: SettingKind;
+	/** A website setting: config_value is its built-in default. */
+	site: boolean;
+	/** The value may be "", meaning automatic. */
+	optional?: boolean;
 	options?: string[];
 	min?: number;
 	max?: number;
@@ -420,4 +442,53 @@ export interface HistoryPoint {
 export interface PlanetHistory {
 	planet: string;
 	points: HistoryPoint[];
+}
+
+export interface SiteTerm {
+	one: string;
+	other: string;
+}
+
+export interface SitePalette {
+	background: string;
+	panel: string;
+	panel_raised: string;
+	line: string;
+	text: string;
+	muted: string;
+	accent: string;
+	good: string;
+	warn: string;
+	bad: string;
+}
+
+export interface SiteFont {
+	/** A bundled font's ID, or "file" for an uploaded one. */
+	id: string;
+	url?: string;
+}
+
+export type HomeSection = 'control' | 'fronts' | 'join' | 'sectors' | 'factions';
+
+/** The website's look and names, as GMs set them in Settings. */
+export interface Site {
+	title: string;
+	logo_url?: string;
+	favicon_url?: string;
+	description: string;
+	preview_image_url?: string;
+	footer_links: { label: string; url: string }[];
+	scheme: 'dark' | 'light' | 'auto';
+	colors: { dark: SitePalette; light: SitePalette };
+	fonts: { body: SiteFont; headings: SiteFont; mono: SiteFont };
+	font_size: number;
+	sector_labels_uppercase: boolean;
+	terms: Record<string, SiteTerm>;
+	words: Record<string, string>;
+	home: { sections: HomeSection[]; show_player_count: boolean; join_text: string };
+	nav: { map: string; account: string; admin: string };
+	format: { locale: string; clock: 'browser' | '24h' | '12h' };
+	theme_css_url: string;
+	custom_css_url?: string;
+	custom_css_admin: boolean;
 }

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { cap, site, term } from '#lib/site.svelte.ts';
 	import '#lib/app.css';
 	import { onMount } from 'svelte';
 	import { api, errorMessage } from '#lib/api.ts';
@@ -104,7 +105,7 @@
 </script>
 
 <svelte:head>
-	<title>Your account · {manifest?.name ?? 'LibreTroopers'}</title>
+	<title>Your account · {site.value?.title ?? manifest?.name ?? 'LibreTroopers'}</title>
 </svelte:head>
 
 <div class="app">
@@ -201,7 +202,7 @@
 				{#if canPasskey}
 					<p><button onclick={newPasskey}>Add a passkey</button></p>
 				{:else if !manifest?.auth.passkeys}
-					<p class="muted">This galaxy has turned passkeys off.</p>
+					<p class="muted">This {term('galaxy')} has turned passkeys off.</p>
 				{/if}
 			{/if}
 
@@ -239,7 +240,7 @@
 			<form class="card danger-zone" onsubmit={deleteAccount}>
 				<p>Deletes your account and all your progress. This can't be undone.</p>
 				<label class="field">
-					<span>Type your player name, <strong>{me.name}</strong>, to confirm</span>
+					<span>Type your {term('player')} name, <strong>{me.name}</strong>, to confirm</span>
 					<input bind:value={confirmName} autocomplete="off" />
 				</label>
 				<div><button type="submit" class="danger solid" disabled={confirmName !== me.name}>Delete my account</button></div>

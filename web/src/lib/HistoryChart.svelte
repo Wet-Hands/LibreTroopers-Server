@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { day, when } from './admin/format.ts';
+	import { cap, num, term, word } from './site.svelte.ts';
 	import type { HistoryPoint } from './types.ts';
 
 	let {
@@ -28,8 +30,8 @@
 	// Where the planet changed hands.
 	let captures = $derived(points.flatMap((p, i) => (i > 0 && p.owner !== points[i - 1].owner ? [{ i, owner: p.owner }] : [])));
 
-	const short = (t: number) => new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-	const full = (t: number) => new Date(t).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+	const short = (t: number) => day(t);
+	const full = (t: number) => when(new Date(t).toISOString());
 
 	function move(e: PointerEvent) {
 		const box = (e.currentTarget as SVGElement).getBoundingClientRect();
@@ -43,7 +45,7 @@
 </script>
 
 <div class="chart" bind:clientWidth={width}>
-	<svg {width} height={H} role="img" aria-label="Liberation over time" onpointermove={move} onpointerleave={() => (hover = null)}>
+	<svg {width} height={H} role="img" aria-label="{cap(word('liberation'))} over time" onpointermove={move} onpointerleave={() => (hover = null)}>
 		{#each [0, 50, 100] as v}
 			<line class="grid" x1={M.left} x2={width - M.right} y1={y(v)} y2={y(v)} />
 			<text class="axis" x={M.left - 6} y={y(v)} dy="0.32em" text-anchor="end">{v}%</text>
@@ -68,7 +70,7 @@
 	{#if hover !== null}
 		{@const p = points[hover]}
 		<div class="tip" style="left: {Math.min(Math.max(x(times[hover]), 70), width - 70)}px">
-			<strong>{p.liberation.toFixed(1)}%</strong>
+			<strong>{num(Math.round(p.liberation * 10) / 10)}%</strong>
 			<span>{factionNames[p.owner] ?? p.owner}</span>
 			<span class="muted">{full(times[hover])}</span>
 		</div>
@@ -78,7 +80,7 @@
 {#if captures.length}
 	<ul class="captures">
 		{#each captures as c}
-			<li>{factionNames[c.owner] ?? c.owner} took the planet on {full(times[c.i])}</li>
+			<li>{factionNames[c.owner] ?? c.owner} took the {term('planet')} on {full(times[c.i])}</li>
 		{/each}
 	</ul>
 {/if}
@@ -87,10 +89,10 @@
 	<summary>Show as a table</summary>
 	<div class="table-wrap">
 		<table>
-			<thead><tr><th>Time</th><th>Liberation</th><th>Held by</th></tr></thead>
+			<thead><tr><th>Time</th><th>{cap(word('liberation'))}</th><th>Held by</th></tr></thead>
 			<tbody>
 				{#each [...points].reverse() as p (p.tick)}
-					<tr><td>{full(new Date(p.recorded_at).getTime())}</td><td>{p.liberation.toFixed(1)}%</td><td>{factionNames[p.owner] ?? p.owner}</td></tr>
+					<tr><td>{full(new Date(p.recorded_at).getTime())}</td><td>{num(Math.round(p.liberation * 10) / 10)}%</td><td>{factionNames[p.owner] ?? p.owner}</td></tr>
 				{/each}
 			</tbody>
 		</table>

@@ -37,9 +37,14 @@ func (s *Server) GetWarMap(w http.ResponseWriter, r *http.Request) {
 func mapLayout(rs *ruleset.Ruleset) MapLayout {
 	l := rs.Layout()
 	out := MapLayout{
-		RulesetVersion:  rs.Info.Version,
-		Bounds:          MapRect{X: l.Bounds.X, Y: l.Bounds.Y, Width: l.Bounds.Width, Height: l.Bounds.Height},
-		Background:      MapBackground{Color: l.Background.Color, ImageOpacity: l.Background.ImageOpacity},
+		RulesetVersion:   rs.Info.Version,
+		Bounds:           MapRect{X: l.Bounds.X, Y: l.Bounds.Y, Width: l.Bounds.Width, Height: l.Bounds.Height},
+		Background:       MapBackground{Color: optional(l.Background.Color), ImageOpacity: l.Background.ImageOpacity},
+		TerritoryOpacity: l.TerritoryOpacity,
+		Colors: MapColors{
+			SupplyLines: optional(l.Colors.SupplyLines), Borders: optional(l.Colors.Borders), SectorLabels: optional(l.Colors.SectorLabels),
+			Liberation: optional(l.Colors.Liberation), Attack: optional(l.Colors.Attack), Selection: optional(l.Colors.Selection),
+		},
 		GridSpacing:     l.GridSpacing,
 		PlanetScale:     l.PlanetScale,
 		TerritoryRadius: l.TerritoryRadius,
