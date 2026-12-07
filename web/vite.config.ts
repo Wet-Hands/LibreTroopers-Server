@@ -20,6 +20,7 @@ export default defineConfig({
 			'/api': { target: server, ws: true },
 			'/.well-known': server,
 			'/ruleset': server,
+			'/site': server,
 			'/healthz': server
 		}
 	}

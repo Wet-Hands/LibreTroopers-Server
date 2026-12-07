@@ -126,13 +126,94 @@ export interface AdminPlanet {
 	start_liberation?: number;
 	owner: string;
 	liberation: number;
+	size?: number;
+	hidden?: boolean;
+}
+
+export interface Biome extends NamedEntry {
+	color?: string;
+}
+
+export interface AdminSector extends NamedEntry {
+	label_position?: Position;
+	border?: Position[];
+}
+
+export interface MapRect {
+	x: number;
+	y: number;
+	width: number;
+	height: number;
+}
+
+export interface MapStartView {
+	center: Position;
+	zoom: number;
+}
+
+export type LayerName = 'sectors' | 'sector_labels' | 'supply_lines' | 'planet_labels' | 'liberation' | 'grid';
+export type MapLayers = Record<LayerName, boolean>;
+
+/** The ruleset's map settings, as written: every field optional. */
+export interface MapSettings {
+	bounds?: MapRect;
+	background?: { color?: string; image?: string; image_opacity?: number };
+	grid?: { spacing: number };
+	planet_scale?: number;
+	territory_radius?: number;
+	layers?: Partial<MapLayers>;
+	view?: MapStartView;
+	max_zoom?: number;
+	colors?: MapColors;
+	territory_opacity?: number;
+}
+
+/** Map colors; each one left out follows the website's theme. */
+export interface MapColors {
+	supply_lines?: string;
+	borders?: string;
+	sector_labels?: string;
+	liberation?: string;
+	attack?: string;
+	selection?: string;
+}
+
+export interface SectorTerritory {
+	id: string;
+	label_position: Position;
+	drawn: boolean;
+	cells: [number, number][][];
+	borders: [number, number, number, number][];
+}
+
+/** How to draw the map: settings with defaults filled in, and territories. */
+export interface MapLayout {
+	ruleset_version: string;
+	bounds: MapRect;
+	/** No color means the website's background. */
+	background: { color?: string; image_url?: string; image_opacity: number };
+	grid_spacing: number;
+	planet_scale: number;
+	territory_radius: number;
+	territory_opacity: number;
+	colors: MapColors;
+	layers: MapLayers;
+	view: MapStartView;
+	max_zoom: number;
+	sectors: SectorTerritory[];
+}
+
+export interface AdminFaction extends Faction {
+	/** Enemy factions only, 0 to 1. */
+	aggression?: number;
 }
 
 export interface AdminGalaxy {
 	ruleset: AdminRulesetInfo;
-	factions: Faction[];
-	sectors: NamedEntry[];
-	biomes: NamedEntry[];
+	map: MapSettings;
+	factions: AdminFaction[];
+	sectors: AdminSector[];
+	biomes: Biome[];
 	mission_types: NamedEntry[];
 	planets: AdminPlanet[];
 	supply_lines: [string, string][];
@@ -149,15 +230,24 @@ export interface PlanetDefinition {
 	mission_types?: string[];
 	description?: string;
 	links?: string[];
+	size?: number;
+	hidden?: boolean;
 }
 
-export type SettingValue = string | number | boolean;
+export type SettingValue = string | number | boolean | SiteTerm | string[] | { label: string; url: string }[];
+
+export type SettingKind = 'string' | 'enum' | 'integer' | 'number' | 'boolean' | 'color' | 'font' | 'image' | 'term' | 'list' | 'links' | 'text';
 
 export interface AdminSetting {
 	key: string;
+	group: string;
 	label: string;
 	help: string;
-	kind: 'string' | 'enum' | 'integer' | 'number' | 'boolean';
+	kind: SettingKind;
+	/** A website setting: config_value is its built-in default. */
+	site: boolean;
+	/** The value may be "", meaning automatic. */
+	optional?: boolean;
 	options?: string[];
 	min?: number;
 	max?: number;
@@ -299,6 +389,10 @@ export interface MapPlanet {
 	owner: string;
 	liberation: number;
 	position: Position;
+	sector?: string;
+	biome?: string;
+	size?: number;
+	hidden?: boolean;
 }
 
 export interface Planet extends MapPlanet {
@@ -334,7 +428,7 @@ export interface WarState {
 	enlisted: number;
 	factions: Faction[];
 	sectors: NamedEntry[];
-	biomes: NamedEntry[];
+	biomes: Biome[];
 	mission_types: NamedEntry[];
 	planets: Planet[];
 	supply_lines: [string, string][];
@@ -352,4 +446,53 @@ export interface HistoryPoint {
 export interface PlanetHistory {
 	planet: string;
 	points: HistoryPoint[];
+}
+
+export interface SiteTerm {
+	one: string;
+	other: string;
+}
+
+export interface SitePalette {
+	background: string;
+	panel: string;
+	panel_raised: string;
+	line: string;
+	text: string;
+	muted: string;
+	accent: string;
+	good: string;
+	warn: string;
+	bad: string;
+}
+
+export interface SiteFont {
+	/** A bundled font's ID, or "file" for an uploaded one. */
+	id: string;
+	url?: string;
+}
+
+export type HomeSection = 'control' | 'fronts' | 'join' | 'sectors' | 'factions';
+
+/** The website's look and names, as GMs set them in Settings. */
+export interface Site {
+	title: string;
+	logo_url?: string;
+	favicon_url?: string;
+	description: string;
+	preview_image_url?: string;
+	footer_links: { label: string; url: string }[];
+	scheme: 'dark' | 'light' | 'auto';
+	colors: { dark: SitePalette; light: SitePalette };
+	fonts: { body: SiteFont; headings: SiteFont; mono: SiteFont };
+	font_size: number;
+	sector_labels_uppercase: boolean;
+	terms: Record<string, SiteTerm>;
+	words: Record<string, string>;
+	home: { sections: HomeSection[]; show_player_count: boolean; join_text: string };
+	nav: { map: string; account: string; admin: string };
+	format: { locale: string; clock: 'browser' | '24h' | '12h' };
+	theme_css_url: string;
+	custom_css_url?: string;
+	custom_css_admin: boolean;
 }

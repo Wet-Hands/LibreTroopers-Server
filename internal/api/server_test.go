@@ -25,8 +25,10 @@ import (
 	"github.com/wet-hands/libretroopers-server/internal/rulesetstore"
 	"github.com/wet-hands/libretroopers-server/internal/serverkey"
 	"github.com/wet-hands/libretroopers-server/internal/settings"
+	"github.com/wet-hands/libretroopers-server/internal/siteassets"
 	"github.com/wet-hands/libretroopers-server/internal/store"
 	"github.com/wet-hands/libretroopers-server/internal/war"
+	"github.com/wet-hands/libretroopers-server/web"
 )
 
 type testServer struct {
@@ -73,9 +75,13 @@ func newTestServer(t *testing.T, mode string) *testServer {
 		t.Fatal(err)
 	}
 
-	web := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = io.WriteString(w, "web")
+	webApp := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, "web"+web.HeadFrom(r.Context()))
 	})
+	assets, err := siteassets.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
 	authSvc := auth.New(st, settingsSvc.Config, key.PublicString())
 	srv := httptest.NewServer(NewHandler(Deps{
 		Settings: settingsSvc,
@@ -84,7 +90,8 @@ func newTestServer(t *testing.T, mode string) *testServer {
 		Auth:     authSvc,
 		War:      warSvc,
 		Version:  "test",
-		Web:      web,
+		Web:      webApp,
+		Assets:   assets,
 		Warnings: []string{"test warning"},
 	}))
 	t.Cleanup(srv.Close)
@@ -343,6 +350,30 @@ func TestWar(t *testing.T) {
 			t.Errorf("faction %s has no description", f.Id)
 		}
 	}
+	// Each sector belongs to the faction holding most of its planets;
+	// a tie leaves it without one.
+	owners := map[string]string{}
+	for _, sec := range ws.Sectors {
+		owners[sec.Id] = deref(sec.Owner)
+	}
+	if owners["haven"] != "coalition" || owners["dustway"] != "brood" || owners["cinder"] != "lattice" {
+		t.Errorf("sector owners = %v", owners)
+	}
+	coalition := "coalition"
+	if _, err := ts.war.SetPlanet(ctx, "test", "rime", war.PlanetChange{Owner: &coalition}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ts.war.SetPlanet(ctx, "test", "kiln", war.PlanetChange{Owner: &coalition}); err != nil {
+		t.Fatal(err)
+	}
+	var tied WarState
+	ts.call(t, "GET", "/api/v1/war", "", nil, &tied)
+	for _, sec := range tied.Sectors {
+		if sec.Id == "cinder" && sec.Owner != nil {
+			t.Errorf("cinder is 2–2, but has owner %s", *sec.Owner)
+		}
+	}
+
 	ts.register(t, newPlayer(t), "Rookie", "")
 	ts.call(t, "GET", "/api/v1/war", "", nil, &ws)
 	if ws.Enlisted != 1 {
@@ -399,7 +430,7 @@ func TestHealthzAndWebFallback(t *testing.T) {
 		}
 		body, _ := io.ReadAll(resp.Body)
 		_ = resp.Body.Close()
-		if resp.StatusCode != http.StatusOK || string(body) != want {
+		if resp.StatusCode != http.StatusOK || !strings.HasPrefix(string(body), want) {
 			t.Errorf("%s: %d %q, want %q", path, resp.StatusCode, body, want)
 		}
 	}

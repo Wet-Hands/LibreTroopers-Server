@@ -23,6 +23,11 @@
     "client": {
       "description": "Free-form data for the client (art references, flavour, tuning). The server stores and serves it but never reads it.",
       "type": "object"
+    },
+    "color": {
+      "description": "A color as #rrggbb.",
+      "type": "string",
+      "pattern": "^#[0-9a-fA-F]{6}$"
     }
   }
 }

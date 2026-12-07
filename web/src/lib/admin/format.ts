@@ -1,9 +1,16 @@
 import { ApiError } from '../api.ts';
+import { formatOptions } from '../site.svelte.ts';
 import { notify } from './state.svelte.ts';
 
 export function when(iso: string | undefined | null): string {
 	if (!iso) return '—';
-	return new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+	const { locale, hour12 } = formatOptions();
+	return new Date(iso).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short', hour12 });
+}
+
+/** A date without the time, such as "Dec 7". */
+export function day(t: number | string): string {
+	return new Date(t).toLocaleDateString(formatOptions().locale, { month: 'short', day: 'numeric' });
 }
 
 export function ago(iso: string | undefined | null): string {
@@ -15,10 +22,6 @@ export function ago(iso: string | undefined | null): string {
 		a < 60 ? [a, 'second'] : a < 3600 ? [Math.round(a / 60), 'minute'] : a < 86400 ? [Math.round(a / 3600), 'hour'] : [Math.round(a / 86400), 'day'];
 	const text = `${n} ${unit}${n === 1 ? '' : 's'}`;
 	return future ? `in ${text}` : `${text} ago`;
-}
-
-export function shortFingerprint(fp: string): string {
-	return fp.length > 16 ? `${fp.slice(0, 8)}…${fp.slice(-6)}` : fp;
 }
 
 export type Outcome<T> = { ok: true; value: T } | { ok: false; value?: undefined };

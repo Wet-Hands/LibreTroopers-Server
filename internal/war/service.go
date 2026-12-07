@@ -37,6 +37,7 @@ type Service struct {
 func New(st *store.Store, rs *ruleset.Ruleset) *Service {
 	s := &Service{store: st, now: func() time.Time { return time.Now().UTC() }}
 	s.ruleset.Store(rs)
+	go rs.Layout() // work out the map now, not on the first request
 	return s
 }
 

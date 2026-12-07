@@ -158,7 +158,7 @@ func TestLoadRejects(t *testing.T) {
 			return map[string]string{"galaxy.json": replaceIn(t, "galaxy.json", `"id": "harbor"`, `"id": "Harbor Prime"`)}
 		}, "galaxy.json"},
 		{"unknown field", func(t *testing.T) map[string]string {
-			return map[string]string{"galaxy.json": replaceIn(t, "galaxy.json", `"owner": "coalition", "mission_types": []`, `"owner": "coalition", "mission_types": [], "colour": "red"`)}
+			return map[string]string{"galaxy.json": replaceIn(t, "galaxy.json", `"owner": "coalition", "mission_types": []`, `"owner": "coalition", "mission_types": [], "color": "red"`)}
 		}, "galaxy.json"},
 		{"unknown sector", func(t *testing.T) map[string]string {
 			return map[string]string{"galaxy.json": replaceIn(t, "galaxy.json", `"sector": "haven", "biome": "temperate"`, `"sector": "nowhere", "biome": "temperate"`)}

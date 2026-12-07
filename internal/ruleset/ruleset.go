@@ -10,8 +10,10 @@
 //	missions.json   difficulty levels and mission types
 //
 // Any other .json, .md or .txt files (for example enemy and weapon data
-// the client reads) are shipped to players unchanged. Files of any other
-// type are refused, so a ruleset can never carry code.
+// the client reads), and PNG, JPEG and WebP images (such as the map's
+// background), are shipped to players unchanged. Files of any other type
+// are refused, and images must really be images, so a ruleset can never
+// carry code.
 //
 // Players download the ruleset as one zip archive. The archive is built
 // deterministically, so the same files always give the same SHA-256,
@@ -26,6 +28,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 )
 
 // Format is the only ruleset format this server reads.
@@ -39,7 +42,11 @@ const (
 )
 
 // AllowedExtensions are the file types a ruleset may contain.
-var AllowedExtensions = []string{".json", ".md", ".txt"}
+var AllowedExtensions = []string{".json", ".md", ".txt", ".png", ".jpg", ".jpeg", ".webp"}
+
+// ImageTypes maps the image extensions a ruleset may contain to their
+// media types.
+var ImageTypes = map[string]string{".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp"}
 
 // Ruleset is a loaded, validated ruleset.
 type Ruleset struct {
@@ -51,6 +58,8 @@ type Ruleset struct {
 	SupplyLines  [][2]string
 	Difficulties []Difficulty
 	MissionTypes []MissionType
+	// Map is galaxy.json's map section, as written.
+	Map MapSettings
 
 	// Archive is the zip players download, and SHA256 its hex digest.
 	Archive []byte
@@ -62,6 +71,9 @@ type Ruleset struct {
 	factions     map[string]*Faction
 	planets      map[string]*Planet
 	missionTypes map[string]*MissionType
+
+	layoutOnce sync.Once
+	layout     *Layout
 }
 
 // Info is ruleset.json.
@@ -97,6 +109,7 @@ type Biome struct {
 	ID          string `json:"id"`
 	Name        string `json:"name"`
 	Description string `json:"description,omitempty"`
+	Color       string `json:"color,omitempty"`
 }
 
 // Sector is one entry in galaxy.json's sectors.
@@ -104,6 +117,10 @@ type Sector struct {
 	ID          string `json:"id"`
 	Name        string `json:"name"`
 	Description string `json:"description,omitempty"`
+	// LabelPosition places the sector's name on the map.
+	LabelPosition *Position `json:"label_position,omitempty"`
+	// Border is a hand-drawn territory, in place of the computed one.
+	Border []Position `json:"border,omitempty"`
 }
 
 // Position is a point on the galaxy map.
@@ -124,6 +141,75 @@ type Planet struct {
 	Resistance   float64  `json:"resistance,omitempty"`
 	MissionTypes []string `json:"mission_types"`
 	Description  string   `json:"description,omitempty"`
+	// Size scales the planet on the map; 0 means 1.
+	Size float64 `json:"size,omitempty"`
+	// Hidden planets are left off the public map and war state.
+	Hidden bool `json:"hidden,omitempty"`
+}
+
+// MapSettings is galaxy.json's map section. Every field is optional;
+// Layout fills in the defaults.
+type MapSettings struct {
+	Bounds          *Rect          `json:"bounds,omitempty"`
+	Background      *MapBackground `json:"background,omitempty"`
+	Grid            *MapGrid       `json:"grid,omitempty"`
+	PlanetScale     float64        `json:"planet_scale,omitempty"`
+	TerritoryRadius float64        `json:"territory_radius,omitempty"`
+	Layers          *MapLayers     `json:"layers,omitempty"`
+	View            *MapView       `json:"view,omitempty"`
+	MaxZoom         float64        `json:"max_zoom,omitempty"`
+	Colors          *MapColors     `json:"colors,omitempty"`
+	// TerritoryOpacity is how strongly sector colors tint the map.
+	TerritoryOpacity *float64 `json:"territory_opacity,omitempty"`
+}
+
+// MapColors are the map's colors as #rrggbb. Empty ones follow the
+// website's theme, or for liberation the players' faction.
+type MapColors struct {
+	SupplyLines  string `json:"supply_lines,omitempty"`
+	Borders      string `json:"borders,omitempty"`
+	SectorLabels string `json:"sector_labels,omitempty"`
+	Liberation   string `json:"liberation,omitempty"`
+	Attack       string `json:"attack,omitempty"`
+	Selection    string `json:"selection,omitempty"`
+}
+
+// Rect is an area of the map.
+type Rect struct {
+	X      float64 `json:"x"`
+	Y      float64 `json:"y"`
+	Width  float64 `json:"width"`
+	Height float64 `json:"height"`
+}
+
+// MapBackground is what the map is drawn on.
+type MapBackground struct {
+	Color string `json:"color,omitempty"`
+	// Image is the path of an image file in the ruleset.
+	Image        string   `json:"image,omitempty"`
+	ImageOpacity *float64 `json:"image_opacity,omitempty"`
+}
+
+// MapGrid draws grid lines every Spacing map units.
+type MapGrid struct {
+	Spacing float64 `json:"spacing"`
+}
+
+// MapLayers says which layers show when the map opens. Nil means the
+// default.
+type MapLayers struct {
+	Sectors      *bool `json:"sectors,omitempty"`
+	SectorLabels *bool `json:"sector_labels,omitempty"`
+	SupplyLines  *bool `json:"supply_lines,omitempty"`
+	PlanetLabels *bool `json:"planet_labels,omitempty"`
+	Liberation   *bool `json:"liberation,omitempty"`
+	Grid         *bool `json:"grid,omitempty"`
+}
+
+// MapView is where the map opens: zoom 1 shows all of the bounds.
+type MapView struct {
+	Center Position `json:"center"`
+	Zoom   float64  `json:"zoom"`
 }
 
 // Difficulty is one entry in missions.json's difficulties.

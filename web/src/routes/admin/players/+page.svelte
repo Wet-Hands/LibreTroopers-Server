@@ -1,8 +1,9 @@
 <script lang="ts">
+	import Blurred from '#lib/Blurred.svelte';
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
 	import { api, get } from '#lib/api.ts';
-	import { act, ago, copy, shortFingerprint, when } from '#lib/admin/format.ts';
+	import { act, ago, when } from '#lib/admin/format.ts';
 	import { panel, refreshOverview } from '#lib/admin/state.svelte.ts';
 	import type { AdminPlayer, BanCategory } from '#lib/types.ts';
 
@@ -36,7 +37,7 @@
 	}
 
 	function label(p: AdminPlayer) {
-		return p.name || shortFingerprint(p.keys[0]?.fingerprint ?? p.id);
+		return p.name || 'this player';
 	}
 
 	async function run(fn: () => Promise<unknown>, done: string) {
@@ -155,13 +156,7 @@
 						</td>
 						<td><div class="methods">
 							{#each p.keys as k (k.fingerprint)}
-								<button
-									class="link mono"
-									title="Copy {k.fingerprint}{k.claimed ? '' : ' (not used yet)'}"
-									onclick={() => copy(k.fingerprint, 'Fingerprint copied')}
-								>
-									{shortFingerprint(k.fingerprint)}{k.claimed ? '' : '*'}
-								</button>
+								<Blurred value={k.fingerprint} suffix={k.claimed ? '' : '*'} />
 							{/each}
 							{#each p.identities as i}
 								<span title={i.display}>{i.provider_name}</span>

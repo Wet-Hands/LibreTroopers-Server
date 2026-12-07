@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { api, get } from '#lib/api.ts';
-	import { act, ago, copy, shortFingerprint, when } from '#lib/admin/format.ts';
+	import { act, ago, copy, when } from '#lib/admin/format.ts';
 	import { panel } from '#lib/admin/state.svelte.ts';
 	import type { AdminPlayer, Invite } from '#lib/types.ts';
 
@@ -38,7 +38,7 @@
 	function creator(by: string) {
 		if (by === 'cli') return 'Command line';
 		if (by === 'console') return 'Server console';
-		return names[by] || shortFingerprint(by);
+		return names[by] || 'a former GM';
 	}
 
 	function expired(inv: Invite) {

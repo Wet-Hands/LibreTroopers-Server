@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { cap, site, term } from '#lib/site.svelte.ts';
 	import '#lib/app.css';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -149,7 +150,7 @@
 </script>
 
 <svelte:head>
-	<title>Sign in · {manifest?.name ?? 'LibreTroopers'}</title>
+	<title>Sign in · {site.value?.title ?? manifest?.name ?? 'LibreTroopers'}</title>
 </svelte:head>
 
 <div class="app">
@@ -174,13 +175,13 @@
 			{/if}
 			{#if providerOnly}
 				{#if !manifest.auth.providers.length}
-					<p class="muted">This galaxy isn't taking new players right now.</p>
+					<p class="muted">This {term('galaxy')} isn't taking new {term('player', 2)} right now.</p>
 				{/if}
 			{:else}
 				{#if canPasskey}
 					<form class="card signup" onsubmit={signupWithPasskey}>
 						<label class="field">
-							<span>Player name</span>
+							<span>{cap(term('player'))} name</span>
 							<input bind:value={name} minlength="2" maxlength="32" required autocomplete="nickname" />
 						</label>
 						{#if manifest.registration === 'invite'}
@@ -199,11 +200,11 @@
 			{/if}
 		{:else if view === 'ticket' && manifest}
 			<h1>Create your account</h1>
-			<p>Your {ticket.provider} account isn't on this galaxy yet. Choose the name other players will see.</p>
+			<p>Your {ticket.provider} account isn't on this {term('galaxy')} yet. Choose the name other {term('player', 2)} will see.</p>
 			{#if error}<p class="error-text" role="alert">{error}</p>{/if}
 			<form class="card signup" onsubmit={signupWithTicket}>
 				<label class="field">
-					<span>Player name</span>
+					<span>{cap(term('player'))} name</span>
 					<input bind:value={name} minlength="2" maxlength="32" required autocomplete="nickname" />
 				</label>
 				{#if manifest.registration === 'invite'}

@@ -22,6 +22,7 @@ import (
 	"github.com/wet-hands/libretroopers-server/internal/rulesetstore"
 	"github.com/wet-hands/libretroopers-server/internal/serverkey"
 	"github.com/wet-hands/libretroopers-server/internal/settings"
+	"github.com/wet-hands/libretroopers-server/internal/siteassets"
 	"github.com/wet-hands/libretroopers-server/internal/store"
 	"github.com/wet-hands/libretroopers-server/internal/war"
 	"github.com/wet-hands/libretroopers-server/web"
@@ -98,6 +99,11 @@ func cmdServe(args []string) error {
 		log.Info("ruleset changed", "from", loaded.PreviousVersion, "to", rs.Info.Version, "retired_planets", loaded.Retired)
 	}
 
+	assets, err := siteassets.Open(c.cfg.Server.DataDir)
+	if err != nil {
+		return err
+	}
+
 	authSvc := auth.New(st, settingsSvc.Config, key.PublicString())
 	authSvc.SetLogger(log)
 	go authSvc.RunJanitor(ctx, 10*time.Minute, log)
@@ -112,6 +118,7 @@ func cmdServe(args []string) error {
 		Version:  version,
 		Log:      log,
 		Web:      web.Handler(),
+		Assets:   assets,
 		Warnings: warnings,
 	})
 	srv := &http.Server{
@@ -235,6 +242,13 @@ func cmdBackup(args []string) error {
 	if _, err := os.Stat(edited); err == nil {
 		if err := copyDir(edited, filepath.Join(out, rulesetstore.DirName)); err != nil {
 			return fmt.Errorf("edited ruleset: %w", err)
+		}
+	}
+	// Images and fonts uploaded in Settings.
+	uploads := filepath.Join(c.cfg.Server.DataDir, siteassets.DirName)
+	if _, err := os.Stat(uploads); err == nil {
+		if err := copyDir(uploads, filepath.Join(out, siteassets.DirName)); err != nil {
+			return fmt.Errorf("uploaded files: %w", err)
 		}
 	}
 	if c.configPath != "" {

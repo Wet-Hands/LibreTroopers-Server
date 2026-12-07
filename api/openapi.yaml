@@ -723,6 +723,103 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
+  /api/v1/war/map:
+    get:
+      operationId: getWarMap
+      summary: How to draw the galaxy map
+      description: |
+        Public. The map's settings with every default filled in, and each
+        sector's territory. It only changes with the ruleset, so read it
+        again when the war state's `ruleset_version` changes. Hidden
+        planets take no part in it.
+      responses:
+        "200":
+          description: The map.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MapLayout"
+  /api/v1/war/map/background:
+    get:
+      operationId: getWarMapBackground
+      summary: The map's background image
+      description: Public. The ruleset's background image, if it has one (`background.image_url` in the map).
+      responses:
+        "200":
+          description: The image.
+          content:
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/webp:
+              schema:
+                type: string
+                format: binary
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/v1/site:
+    get:
+      operationId: getSite
+      summary: The website's look and names
+      description: |
+        Public. The theme, fonts, names and home page options GMs set in
+        Settings. Launchers can use the names and colors to match the
+        galaxy's website.
+      responses:
+        "200":
+          description: The website's settings.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Site"
+  /site/theme.css:
+    get:
+      operationId: getThemeCSS
+      summary: The website's theme as CSS variables
+      responses:
+        "200":
+          description: The stylesheet.
+          content:
+            text/css:
+              schema:
+                type: string
+  /site/custom.css:
+    get:
+      operationId: getCustomCSS
+      summary: The GMs' custom CSS
+      responses:
+        "200":
+          description: The stylesheet (empty if there is none).
+          content:
+            text/css:
+              schema:
+                type: string
+  /site/assets/{name}:
+    get:
+      operationId: getSiteAsset
+      summary: An uploaded image or font
+      description: Files are named after their contents, so they never change.
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The file.
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "404":
+          $ref: "#/components/responses/Error"
   /api/v1/admin/overview:
     get:
       operationId: adminOverview
@@ -1224,10 +1321,102 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
-  /api/v1/admin/galaxy/sectors/{id}:
+  /api/v1/admin/galaxy/map:
     put:
-      operationId: adminPutSector
-      summary: Create or rename a sector
+      operationId: adminPutMap
+      summary: Change the map's settings
+      description: |
+        Replaces the ruleset's map settings; leave a field out for its
+        default. The background image is kept: change it with
+        `/api/v1/admin/galaxy/map/background`.
+      tags: [admin]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MapSettings"
+      responses:
+        "200":
+          description: The galaxy after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminGalaxy"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/galaxy/map/background:
+    put:
+      operationId: adminPutMapBackground
+      summary: Set the map's background image
+      description: |
+        The request body is the image: PNG, JPEG or WebP, up to 8 MiB. It
+        is saved in the ruleset, so launchers get it too.
+      tags: [admin]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          image/png:
+            schema:
+              type: string
+              format: binary
+          image/jpeg:
+            schema:
+              type: string
+              format: binary
+          image/webp:
+            schema:
+              type: string
+              format: binary
+      responses:
+        "200":
+          description: The galaxy after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminGalaxy"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "413":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: adminDeleteMapBackground
+      summary: Remove the map's background image
+      tags: [admin]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The galaxy after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminGalaxy"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/galaxy/factions/{id}:
+    put:
+      operationId: adminPutFaction
+      summary: Create a faction, or change its definition
+      description: A faction's ID can't change once a galaxy has started; the war stores it.
       tags: [admin]
       security:
         - bearerAuth: []
@@ -1238,7 +1427,63 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/NamedDefinition"
+              $ref: "#/components/schemas/FactionDefinition"
+      responses:
+        "200":
+          description: The galaxy after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminGalaxy"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: adminDeleteFaction
+      summary: Remove a faction
+      description: |
+        Only a faction that holds no planets, starts with none, attacks
+        none and no mission type names (`in_use`, 409).
+      tags: [admin]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/RulesetID"
+      responses:
+        "200":
+          description: The galaxy after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminGalaxy"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/galaxy/sectors/{id}:
+    put:
+      operationId: adminPutSector
+      summary: Create a sector, or change its definition
+      tags: [admin]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/RulesetID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SectorDefinition"
       responses:
         "200":
           description: The galaxy after the change.
@@ -1280,7 +1525,7 @@ paths:
   /api/v1/admin/galaxy/biomes/{id}:
     put:
       operationId: adminPutBiome
-      summary: Create or rename a biome
+      summary: Create a biome, or change its definition
       tags: [admin]
       security:
         - bearerAuth: []
@@ -1291,7 +1536,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/NamedDefinition"
+              $ref: "#/components/schemas/BiomeDefinition"
       responses:
         "200":
           description: The galaxy after the change.
@@ -1449,6 +1694,55 @@ paths:
         "403":
           $ref: "#/components/responses/Error"
         "404":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/settings/{key}/file:
+    put:
+      operationId: adminUploadSettingFile
+      summary: Upload a setting's image or font
+      description: |
+        For image settings, a PNG, JPEG or WebP image; for font settings, a
+        WOFF2 font. Up to 4 MiB. The setting then uses the file, and files
+        no setting uses any more are deleted.
+      tags: [admin]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/SettingKey"
+      requestBody:
+        required: true
+        content:
+          image/png:
+            schema:
+              type: string
+              format: binary
+          image/jpeg:
+            schema:
+              type: string
+              format: binary
+          image/webp:
+            schema:
+              type: string
+              format: binary
+          font/woff2:
+            schema:
+              type: string
+              format: binary
+      responses:
+        "200":
+          description: The setting.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminSetting"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "413":
           $ref: "#/components/responses/Error"
   /api/v1/admin/audit:
     get:
@@ -1813,7 +2107,7 @@ components:
         biomes:
           type: array
           items:
-            $ref: "#/components/schemas/NamedEntry"
+            $ref: "#/components/schemas/Biome"
         mission_types:
           type: array
           description: Names of the mission types planets list.
@@ -1866,6 +2160,12 @@ components:
           type: string
         description:
           type: string
+        owner:
+          type: string
+          description: |
+            The faction holding most of the sector's planets, which the map
+            colors it with. Left out when two or more factions hold the
+            same number, or the sector has no planets.
     Planet:
       type: object
       required: [id, name, sector, biome, owner, liberation, position, mission_types]
@@ -1893,6 +2193,10 @@ components:
             type: string
         description:
           type: string
+        size:
+          type: number
+          format: double
+          description: Size on the map relative to the map's planet_scale, if not 1.
     Position:
       type: object
       required: [x, y]
@@ -2219,22 +2523,24 @@ components:
           type: string
     AdminGalaxy:
       type: object
-      required: [ruleset, factions, biomes, sectors, mission_types, planets, supply_lines]
+      required: [ruleset, map, factions, biomes, sectors, mission_types, planets, supply_lines]
       properties:
         ruleset:
           $ref: "#/components/schemas/AdminRulesetInfo"
+        map:
+          $ref: "#/components/schemas/MapSettings"
         factions:
           type: array
           items:
-            $ref: "#/components/schemas/Faction"
+            $ref: "#/components/schemas/AdminFaction"
         biomes:
           type: array
           items:
-            $ref: "#/components/schemas/NamedEntry"
+            $ref: "#/components/schemas/Biome"
         sectors:
           type: array
           items:
-            $ref: "#/components/schemas/NamedEntry"
+            $ref: "#/components/schemas/AdminSector"
         mission_types:
           type: array
           items:
@@ -2260,6 +2566,467 @@ components:
         name:
           type: string
         description:
+          type: string
+    AdminFaction:
+      type: object
+      required: [id, name, kind]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        kind:
+          type: string
+          enum: [player, enemy]
+        color:
+          type: string
+        description:
+          type: string
+        aggression:
+          type: number
+          format: double
+          description: Enemy factions only, 0 to 1.
+    FactionDefinition:
+      type: object
+      required: [name, kind]
+      properties:
+        name:
+          type: string
+        kind:
+          type: string
+          enum: [player, enemy]
+          description: Exactly one faction is the players'.
+        color:
+          type: string
+          pattern: "^#[0-9a-fA-F]{6}$"
+          description: Leave out for a color picked automatically.
+        description:
+          type: string
+        aggression:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1
+          description: Enemy factions only - how readily they attack, from 0 (never) to 1.
+    Biome:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        color:
+          type: string
+          description: "#rrggbb: the outline of its planets on the map."
+    BiomeDefinition:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        color:
+          type: string
+          pattern: "^#[0-9a-fA-F]{6}$"
+    AdminSector:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        label_position:
+          $ref: "#/components/schemas/Position"
+        border:
+          type: array
+          items:
+            $ref: "#/components/schemas/Position"
+    SectorDefinition:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        label_position:
+          $ref: "#/components/schemas/Position"
+        border:
+          type: array
+          description: A hand-drawn territory, at least 3 corners. Leave out to work it out from the planets.
+          minItems: 3
+          maxItems: 500
+          items:
+            $ref: "#/components/schemas/Position"
+    MapRect:
+      type: object
+      required: [x, y, width, height]
+      properties:
+        x:
+          type: number
+          format: double
+        y:
+          type: number
+          format: double
+        width:
+          type: number
+          format: double
+        height:
+          type: number
+          format: double
+    MapStartView:
+      type: object
+      required: [center, zoom]
+      properties:
+        center:
+          $ref: "#/components/schemas/Position"
+        zoom:
+          type: number
+          format: double
+          description: 1 shows the whole of the bounds.
+    MapBackgroundSettings:
+      type: object
+      properties:
+        color:
+          type: string
+          pattern: "^#[0-9a-fA-F]{6}$"
+        image:
+          type: string
+          readOnly: true
+          description: The image's path in the ruleset. Set it with the background endpoint.
+        image_opacity:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1
+    MapGrid:
+      type: object
+      required: [spacing]
+      properties:
+        spacing:
+          type: number
+          format: double
+    MapLayerSettings:
+      type: object
+      properties:
+        sectors:
+          type: boolean
+        sector_labels:
+          type: boolean
+        supply_lines:
+          type: boolean
+        planet_labels:
+          type: boolean
+        liberation:
+          type: boolean
+        grid:
+          type: boolean
+    MapSettings:
+      type: object
+      description: The ruleset's map settings, as written. Every field is optional.
+      properties:
+        bounds:
+          $ref: "#/components/schemas/MapRect"
+        background:
+          $ref: "#/components/schemas/MapBackgroundSettings"
+        grid:
+          $ref: "#/components/schemas/MapGrid"
+        planet_scale:
+          type: number
+          format: double
+          minimum: 0.25
+          maximum: 4
+        territory_radius:
+          type: number
+          format: double
+        layers:
+          $ref: "#/components/schemas/MapLayerSettings"
+        view:
+          $ref: "#/components/schemas/MapStartView"
+        max_zoom:
+          type: number
+          format: double
+          minimum: 1
+          maximum: 50
+        colors:
+          $ref: "#/components/schemas/MapColors"
+        territory_opacity:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1
+    MapColors:
+      type: object
+      description: Map colors as "#rrggbb". Each one left out follows the website's theme (or, for liberation, the players' faction).
+      properties:
+        supply_lines:
+          type: string
+        borders:
+          type: string
+        sector_labels:
+          type: string
+        liberation:
+          type: string
+        attack:
+          type: string
+        selection:
+          type: string
+    MapLayers:
+      type: object
+      required: [sectors, sector_labels, supply_lines, planet_labels, liberation, grid]
+      properties:
+        sectors:
+          type: boolean
+        sector_labels:
+          type: boolean
+        supply_lines:
+          type: boolean
+        planet_labels:
+          type: boolean
+        liberation:
+          type: boolean
+        grid:
+          type: boolean
+    MapBackground:
+      type: object
+      required: [image_opacity]
+      properties:
+        color:
+          type: string
+          description: Left out to use the website's background color.
+        image_url:
+          type: string
+          description: Where to get the background image, if there is one.
+        image_opacity:
+          type: number
+          format: double
+    MapPoint:
+      description: "[x, y] in map units."
+      type: array
+      minItems: 2
+      maxItems: 2
+      items:
+        type: number
+        format: double
+    SectorTerritory:
+      type: object
+      required: [id, label_position, drawn, cells, borders]
+      description: A sector's territory. Its color is the color of the faction that holds it (the war state's sector owner).
+      properties:
+        id:
+          type: string
+        label_position:
+          $ref: "#/components/schemas/Position"
+        drawn:
+          type: boolean
+          description: A GM drew the territory by hand.
+        cells:
+          type: array
+          description: Polygons that together make up the territory (one per planet, or the hand-drawn border).
+          items:
+            type: array
+            items:
+              $ref: "#/components/schemas/MapPoint"
+        borders:
+          type: array
+          description: Edges facing another sector or empty space, as [x1, y1, x2, y2]. An edge two sectors share is listed once.
+          items:
+            type: array
+            minItems: 4
+            maxItems: 4
+            items:
+              type: number
+              format: double
+    MapLayout:
+      type: object
+      required: [ruleset_version, bounds, background, grid_spacing, planet_scale, territory_radius, territory_opacity, colors, layers, view, max_zoom, sectors]
+      properties:
+        ruleset_version:
+          type: string
+        bounds:
+          $ref: "#/components/schemas/MapRect"
+        background:
+          $ref: "#/components/schemas/MapBackground"
+        grid_spacing:
+          type: number
+          format: double
+          description: Map units between grid lines; 0 for no grid.
+        planet_scale:
+          type: number
+          format: double
+        territory_radius:
+          type: number
+          format: double
+        territory_opacity:
+          type: number
+          format: double
+          description: How strongly sector colors tint the map, 0 to 1.
+        colors:
+          $ref: "#/components/schemas/MapColors"
+        layers:
+          $ref: "#/components/schemas/MapLayers"
+        view:
+          $ref: "#/components/schemas/MapStartView"
+        max_zoom:
+          type: number
+          format: double
+        sectors:
+          type: array
+          items:
+            $ref: "#/components/schemas/SectorTerritory"
+    Site:
+      type: object
+      required: [title, description, footer_links, scheme, colors, fonts, font_size, sector_labels_uppercase, terms, words, home, nav, format, custom_css_admin, theme_css_url]
+      properties:
+        title:
+          type: string
+          description: The website's title (the galaxy name unless a GM set one).
+        logo_url:
+          type: string
+        favicon_url:
+          type: string
+        description:
+          type: string
+          description: Text for link previews.
+        preview_image_url:
+          type: string
+        footer_links:
+          type: array
+          items:
+            $ref: "#/components/schemas/SiteLink"
+        scheme:
+          type: string
+          enum: [dark, light, auto]
+        colors:
+          type: object
+          required: [dark, light]
+          properties:
+            dark:
+              $ref: "#/components/schemas/SitePalette"
+            light:
+              $ref: "#/components/schemas/SitePalette"
+        fonts:
+          type: object
+          required: [body, headings, mono]
+          properties:
+            body:
+              $ref: "#/components/schemas/SiteFont"
+            headings:
+              $ref: "#/components/schemas/SiteFont"
+            mono:
+              $ref: "#/components/schemas/SiteFont"
+        font_size:
+          type: integer
+          description: Base text size in pixels.
+        sector_labels_uppercase:
+          type: boolean
+        terms:
+          type: object
+          description: Names of things, singular and plural, by key (galaxy, planet, sector, faction, player, enlisted, turn, supply_line, objective, mission).
+          additionalProperties:
+            $ref: "#/components/schemas/SiteTerm"
+        words:
+          type: object
+          description: Single words and phrases, by key (war, liberation, liberated, under_attack, defended, fronts).
+          additionalProperties:
+            type: string
+        home:
+          type: object
+          required: [sections, show_player_count, join_text]
+          properties:
+            sections:
+              type: array
+              description: Which home page sections show, in order (control, fronts, join, sectors, factions).
+              items:
+                type: string
+            show_player_count:
+              type: boolean
+            join_text:
+              type: string
+        nav:
+          type: object
+          required: [map, account, admin]
+          properties:
+            map:
+              type: string
+            account:
+              type: string
+            admin:
+              type: string
+        format:
+          type: object
+          required: [locale, clock]
+          properties:
+            locale:
+              type: string
+              description: A BCP 47 language tag, or "" for each visitor's browser setting.
+            clock:
+              type: string
+              enum: [browser, 24h, 12h]
+        theme_css_url:
+          type: string
+        custom_css_url:
+          type: string
+          description: Present when GMs wrote custom CSS.
+        custom_css_admin:
+          type: boolean
+          description: Whether the custom CSS applies in the admin panel too.
+    SiteLink:
+      type: object
+      required: [label, url]
+      properties:
+        label:
+          type: string
+        url:
+          type: string
+    SiteTerm:
+      type: object
+      required: [one, other]
+      properties:
+        one:
+          type: string
+        other:
+          type: string
+    SiteFont:
+      type: object
+      required: [id]
+      properties:
+        id:
+          type: string
+          description: A bundled font's ID, or "file" for an uploaded font.
+        url:
+          type: string
+          description: The uploaded font (WOFF2), when id is "file".
+    SitePalette:
+      type: object
+      required: [background, panel, panel_raised, line, text, muted, accent, good, warn, bad]
+      properties:
+        background:
+          type: string
+        panel:
+          type: string
+        panel_raised:
+          type: string
+        line:
+          type: string
+        text:
+          type: string
+        muted:
+          type: string
+        accent:
+          type: string
+        good:
+          type: string
+        warn:
+          type: string
+        bad:
           type: string
     NamedDefinition:
       type: object
@@ -2306,6 +3073,13 @@ components:
           type: number
           format: double
           description: The current liberation in the war.
+        size:
+          type: number
+          format: double
+          description: Size on the map, if not 1.
+        hidden:
+          type: boolean
+          description: Left off the public map and war state.
     PlanetDefinition:
       type: object
       required: [name, sector, biome, position, owner]
@@ -2342,6 +3116,15 @@ components:
           description: Planets this one has supply lines to. Leave out to keep its supply lines as they are.
           items:
             type: string
+        size:
+          type: number
+          format: double
+          minimum: 0.25
+          maximum: 4
+          description: Size on the map; leave out for 1.
+        hidden:
+          type: boolean
+          description: Leave the planet off the public map and war state.
     PlanetStateChange:
       type: object
       properties:
@@ -2373,18 +3156,33 @@ components:
             $ref: "#/components/schemas/ConfigEntry"
     AdminSetting:
       type: object
-      required: [key, label, help, kind, value, config_value, overridden]
+      required: [key, group, label, help, kind, site, value, config_value, overridden]
       properties:
         key:
           type: string
           example: galaxy.registration
+        group:
+          type: string
+          example: Galaxy
         label:
           type: string
         help:
           type: string
         kind:
           type: string
-          enum: [string, integer, number, enum, boolean]
+          enum: [string, integer, number, enum, boolean, color, font, image, term, list, links, text]
+          description: |
+            color is "#rrggbb" ("" for automatic when optional). font is a
+            bundled font's ID (the options), or "file:" and an uploaded
+            font. image is an uploaded image's name, or "". term is
+            {"one", "other"}. list is some of the options, in order. links
+            is a list of {"label", "url"}. text may span lines.
+        site:
+          type: boolean
+          description: A website setting, with a built-in default rather than a config value.
+        optional:
+          type: boolean
+          description: The value may be "", meaning automatic.
         options:
           type: array
           items:
@@ -2400,7 +3198,7 @@ components:
         value:
           description: The value the galaxy uses now.
         config_value:
-          description: The value from config.toml and the environment.
+          description: The value from config.toml and the environment, or a website setting's default.
         overridden:
           type: boolean
         updated_by:

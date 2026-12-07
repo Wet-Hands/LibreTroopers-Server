@@ -13,14 +13,17 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/wet-hands/libretroopers-server/internal/admin"
 	"github.com/wet-hands/libretroopers-server/internal/auth"
 	"github.com/wet-hands/libretroopers-server/internal/config"
 	"github.com/wet-hands/libretroopers-server/internal/ops"
+	"github.com/wet-hands/libretroopers-server/internal/ruleset"
 	"github.com/wet-hands/libretroopers-server/internal/serverkey"
 	"github.com/wet-hands/libretroopers-server/internal/settings"
+	"github.com/wet-hands/libretroopers-server/internal/siteassets"
 	"github.com/wet-hands/libretroopers-server/internal/store"
 	"github.com/wet-hands/libretroopers-server/internal/war"
 )
@@ -40,7 +43,9 @@ type Deps struct {
 	Auth     *auth.Service
 	War      *war.Service
 	Admin    *admin.Service
-	Version  string
+	// Assets keeps the images and fonts GMs upload in Settings.
+	Assets  *siteassets.Store
+	Version string
 	// Warnings from the server's start, shown to GMs in the admin panel.
 	Warnings []string
 	Log      *slog.Logger
@@ -52,6 +57,8 @@ type Deps struct {
 type Server struct {
 	deps Deps
 	log  *slog.Logger
+	// mapCache holds the current ruleset's map, encoded.
+	mapCache atomic.Pointer[encodedMap]
 }
 
 var _ ServerInterface = (*Server)(nil)
@@ -76,11 +83,18 @@ func NewHandler(deps Deps) http.Handler {
 	})
 	mux.Handle("GET /healthz", ops.Healthz(deps.Store))
 	if deps.Web != nil {
-		mux.Handle("/", deps.Web)
+		mux.Handle("/", s.withSiteHead(deps.Web))
 	}
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		r.Body = http.MaxBytesReader(w, r.Body, MaxBodyBytes)
+		limit := int64(MaxBodyBytes)
+		switch {
+		case r.URL.Path == backgroundPath:
+			limit = ruleset.MaxFileBytes
+		case strings.HasPrefix(r.URL.Path, "/api/v1/admin/settings/") && strings.HasSuffix(r.URL.Path, "/file"):
+			limit = siteassets.MaxBytes
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, limit)
 		mux.ServeHTTP(w, r)
 	})
 }
@@ -264,6 +278,9 @@ func (s *Server) GetWarHistory(w http.ResponseWriter, r *http.Request, params Ge
 		return
 	}
 	rows, err := s.deps.War.History(r.Context(), params.Planet, from, to)
+	if rp, ok := s.deps.War.Ruleset().Planet(params.Planet); ok && rp.Hidden {
+		err = war.ErrUnknownPlanet
+	}
 	if errors.Is(err, war.ErrUnknownPlanet) {
 		writeError(w, http.StatusNotFound, "not_found", "unknown planet "+strconv.Quote(params.Planet))
 		return

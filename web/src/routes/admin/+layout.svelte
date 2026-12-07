@@ -7,6 +7,7 @@
 	import Toasts from '#lib/admin/Toasts.svelte';
 	import { session, setToken, takeLinkToken } from '#lib/session.svelte.ts';
 	import { panel, refreshOverview } from '#lib/admin/state.svelte.ts';
+	import { site, suppressCustomCss } from '#lib/site.svelte.ts';
 
 	let { children } = $props();
 
@@ -56,6 +57,13 @@
 		check();
 	});
 
+	// The GMs' custom CSS stays out of the admin panel unless they allow it,
+	// so a mistake in it can't lock them out.
+	$effect(() => {
+		suppressCustomCss(!site.value?.custom_css_admin);
+		return () => suppressCustomCss(false);
+	});
+
 	// Another tab, an expired session or a ban ends the session mid-use.
 	$effect(() => {
 		if (!session.token && view === 'ready') {
@@ -83,7 +91,7 @@
 </script>
 
 <svelte:head>
-	<title>Admin · {panel.overview?.galaxy_name ?? 'LibreTroopers'}</title>
+	<title>Admin · {site.value?.title ?? panel.overview?.galaxy_name ?? 'LibreTroopers'}</title>
 </svelte:head>
 
 <div class="app">
