@@ -24,7 +24,7 @@
 
 {#if s?.footer_links.length}
 	<footer>
-		{#each s.footer_links as l (l.url + l.label)}
+		{#each s.footer_links as l, i (i)}
 			<a href={l.url} rel={l.url.startsWith('/') ? undefined : 'noopener'}>{l.label}</a>
 		{/each}
 	</footer>

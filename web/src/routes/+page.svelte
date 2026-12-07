@@ -87,7 +87,7 @@
 	let fronts = $derived(
 		(war?.planets ?? [])
 			.filter((p) => attacked.includes(p.id) || (p.liberation > 0 && p.liberation < 100))
-			.toSorted((a, b) => Number(attacked.includes(b.id)) - Number(attacked.includes(a.id)) || b.liberation - a.liberation)
+			.sort((a, b) => Number(attacked.includes(b.id)) - Number(attacked.includes(a.id)) || b.liberation - a.liberation)
 	);
 	let bySector = $derived(
 		(war?.sectors ?? []).map((s) => ({ ...s, planets: war!.planets.filter((p) => p.sector === s.id) })).filter((s) => s.planets.length)

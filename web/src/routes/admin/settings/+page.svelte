@@ -13,7 +13,8 @@
 	let names = $state<Record<string, string>>({});
 	let busy = $state('');
 
-	const copy = (v: SettingValue): SettingValue => structuredClone($state.snapshot(v)) as SettingValue;
+	// A snapshot is a plain deep copy, safe to edit without touching the saved value.
+	const copy = (v: SettingValue): SettingValue => $state.snapshot(v) as SettingValue;
 
 	async function load() {
 		const out = await act(() => get<AdminSettings>('/api/v1/admin/settings'));

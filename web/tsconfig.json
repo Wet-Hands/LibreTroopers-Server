@@ -7,6 +7,10 @@
 		"checkJs": true,
 		"strict": true,
 		"skipLibCheck": true,
-		"sourceMap": true
+		"sourceMap": true,
+		// Only what browsers from 2022 on have: the build doesn't add
+		// polyfills, so a newer function (Array.toSorted, for one) would
+		// break the site in older Safari and Firefox.
+		"lib": ["ES2022", "DOM", "DOM.Iterable"]
 	}
 }
