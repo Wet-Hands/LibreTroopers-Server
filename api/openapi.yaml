@@ -27,6 +27,13 @@ info:
        challenge and `POST /api/v1/auth/register` instead.
     5. Send the returned token as `Authorization: Bearer <token>`.
 
+    ## Admin
+
+    Everything under `/api/v1/admin` needs a GM's session and answers
+    `403 forbidden` to anyone else. A ruleset edit that would leave the
+    ruleset broken answers `422 invalid_ruleset`, with each problem in
+    `details.problems`.
+
     ## Errors
 
     Every error has the `Error` shape. `error` is a stable code to branch
@@ -249,11 +256,628 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
+  /api/v1/admin/overview:
+    get:
+      operationId: adminOverview
+      summary: The admin panel's front page
+      tags: [admin]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The overview.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminOverview"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/players:
+    get:
+      operationId: adminListPlayers
+      summary: Players, oldest first
+      tags: [admin]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          description: Only players with this status.
+          schema:
+            type: string
+            enum: [pending, active]
+      responses:
+        "200":
+          description: The players.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminPlayerList"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/players/{fingerprint}/approve:
+    post:
+      operationId: adminApprovePlayer
+      summary: Let a pending player in
+      tags: [admin]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Fingerprint"
+      responses:
+        "200":
+          description: The approved player.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminPlayer"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/players/{fingerprint}/reject:
+    post:
+      operationId: adminRejectPlayer
+      summary: Delete a pending player's account
+      description: The player can register again unless they are also banned.
+      tags: [admin]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Fingerprint"
+      responses:
+        "204":
+          description: Rejected.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/players/{fingerprint}/role:
+    put:
+      operationId: adminSetPlayerRole
+      summary: Make a player a GM, or a GM a player
+      description: |
+        Making an unknown fingerprint a GM creates the account, ready for
+        that key's first login. A GM can't change their own role, and
+        the last GM can't be made a player.
+      tags: [admin]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Fingerprint"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RoleRequest"
+      responses:
+        "200":
+          description: The player.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminPlayer"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/players/{fingerprint}/ban:
+    put:
+      operationId: adminBanPlayer
+      summary: Ban a player
+      description: Ends the player's sessions. Banning again replaces the ban. GMs can't be banned.
+      tags: [admin]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Fingerprint"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BanRequest"
+      responses:
+        "200":
+          description: The banned player.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminPlayer"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: adminUnbanPlayer
+      summary: Lift a player's ban
+      tags: [admin]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Fingerprint"
+      responses:
+        "204":
+          description: Unbanned.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/invites:
+    get:
+      operationId: adminListInvites
+      summary: Invite codes, newest first
+      tags: [admin]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The invites.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InviteList"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: adminCreateInvite
+      summary: Create an invite code
+      tags: [admin]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InviteRequest"
+      responses:
+        "201":
+          description: The new invite.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Invite"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/invites/{code}:
+    delete:
+      operationId: adminDeleteInvite
+      summary: Revoke an invite code
+      tags: [admin]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: code
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Revoked.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/galaxy:
+    get:
+      operationId: adminGetGalaxy
+      summary: The galaxy's definition and current state, for editing
+      tags: [admin]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The galaxy.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminGalaxy"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/galaxy/reset:
+    post:
+      operationId: adminResetGalaxy
+      summary: Discard the admin panel's ruleset edits
+      description: |
+        Goes back to the configured ruleset. Planets that only the edits
+        added are retired; planets in both keep their current state.
+      tags: [admin]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The galaxy after the reset.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminGalaxy"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/galaxy/planets/{id}:
+    put:
+      operationId: adminPutPlanet
+      summary: Create a planet, or change its definition
+      description: |
+        Changes the ruleset: the galaxy gets a new ruleset version that
+        launchers download. For an existing planet, `owner` and
+        `liberation` are only its starting state; use
+        `PATCH /api/v1/admin/war/planets/{id}` to change the war.
+      tags: [admin]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/RulesetID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PlanetDefinition"
+      responses:
+        "200":
+          description: The galaxy after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminGalaxy"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: adminDeletePlanet
+      summary: Remove a planet
+      description: The planet is retired, keeping its history, and its supply lines are removed.
+      tags: [admin]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/RulesetID"
+      responses:
+        "200":
+          description: The galaxy after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminGalaxy"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/galaxy/sectors/{id}:
+    put:
+      operationId: adminPutSector
+      summary: Create or rename a sector
+      tags: [admin]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/RulesetID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NamedDefinition"
+      responses:
+        "200":
+          description: The galaxy after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminGalaxy"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: adminDeleteSector
+      summary: Remove a sector with no planets
+      tags: [admin]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/RulesetID"
+      responses:
+        "200":
+          description: The galaxy after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminGalaxy"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/galaxy/biomes/{id}:
+    put:
+      operationId: adminPutBiome
+      summary: Create or rename a biome
+      tags: [admin]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/RulesetID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NamedDefinition"
+      responses:
+        "200":
+          description: The galaxy after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminGalaxy"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: adminDeleteBiome
+      summary: Remove a biome no planet uses
+      tags: [admin]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/RulesetID"
+      responses:
+        "200":
+          description: The galaxy after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminGalaxy"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/war/planets/{id}:
+    patch:
+      operationId: adminSetPlanetState
+      summary: Change a planet's owner or liberation in the war
+      tags: [admin]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/RulesetID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PlanetStateChange"
+      responses:
+        "200":
+          description: The planet.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminPlanet"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/war/paused:
+    put:
+      operationId: adminSetWarPaused
+      summary: Pause or resume the war
+      tags: [admin]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PauseRequest"
+      responses:
+        "204":
+          description: Done.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/settings:
+    get:
+      operationId: adminListSettings
+      summary: Settings GMs can change, and the config they can't
+      tags: [admin]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The settings.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminSettings"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/settings/{key}:
+    put:
+      operationId: adminSetSetting
+      summary: Override a setting
+      description: The override wins over config.toml and the environment until it is reset.
+      tags: [admin]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/SettingKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SettingValue"
+      responses:
+        "200":
+          description: The setting.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminSetting"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: adminResetSetting
+      summary: Return a setting to the config's value
+      tags: [admin]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/SettingKey"
+      responses:
+        "200":
+          description: The setting.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminSetting"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/audit:
+    get:
+      operationId: adminAuditLog
+      summary: The audit log, newest first
+      tags: [admin]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: before
+          in: query
+          description: Only entries older than this ID, to page back.
+          schema:
+            type: integer
+            format: int64
+        - name: limit
+          in: query
+          description: At most this many entries (1 to 500, default 100).
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: The entries.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuditPage"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
 components:
   securitySchemes:
     bearerAuth:
       type: http
       scheme: bearer
+  parameters:
+    Fingerprint:
+      name: fingerprint
+      in: path
+      required: true
+      description: A player's key fingerprint.
+      schema:
+        type: string
+    RulesetID:
+      name: id
+      in: path
+      required: true
+      description: An ID from the ruleset, such as a planet's.
+      schema:
+        type: string
+    SettingKey:
+      name: key
+      in: path
+      required: true
+      schema:
+        type: string
+        example: galaxy.name
   responses:
     Error:
       description: An error.
@@ -649,3 +1273,454 @@ components:
         recorded_at:
           type: string
           format: date-time
+    AdminOverview:
+      type: object
+      required: [galaxy_name, server_version, registration, me, players, war, ruleset, overridden_settings, warnings]
+      properties:
+        galaxy_name:
+          type: string
+        server_version:
+          type: string
+        registration:
+          type: string
+          enum: [open, invite, approval, oidc]
+        me:
+          $ref: "#/components/schemas/AdminPlayer"
+        players:
+          $ref: "#/components/schemas/PlayerCounts"
+        war:
+          $ref: "#/components/schemas/WarStatus"
+        ruleset:
+          $ref: "#/components/schemas/AdminRulesetInfo"
+        overridden_settings:
+          type: array
+          description: Settings a GM changed in the admin panel, which win over the config.
+          items:
+            type: string
+        warnings:
+          type: array
+          description: Things a GM should know, from the server's last start.
+          items:
+            type: string
+    PlayerCounts:
+      type: object
+      required: [active, pending, gms, banned]
+      properties:
+        active:
+          type: integer
+          format: int64
+        pending:
+          type: integer
+          format: int64
+        gms:
+          type: integer
+          format: int64
+        banned:
+          type: integer
+          format: int64
+    WarStatus:
+      type: object
+      required: [tick, paused, tick_minutes, planets]
+      properties:
+        tick:
+          type: integer
+          format: int64
+        paused:
+          type: boolean
+        tick_minutes:
+          type: integer
+        last_tick_at:
+          type: string
+          format: date-time
+        planets:
+          type: integer
+    AdminPlayerList:
+      type: object
+      required: [players]
+      properties:
+        players:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminPlayer"
+    AdminPlayer:
+      type: object
+      required: [fingerprint, name, role, status, trust_level, missions_completed, created_at, logged_in]
+      properties:
+        fingerprint:
+          type: string
+        name:
+          type: string
+          description: Empty for a GM added by fingerprint who hasn't logged in yet.
+        role:
+          type: string
+          enum: [player, gm]
+        status:
+          type: string
+          enum: [active, pending]
+        trust_level:
+          type: integer
+          format: int64
+        missions_completed:
+          type: integer
+          format: int64
+        created_at:
+          type: string
+          format: date-time
+        logged_in:
+          type: boolean
+          description: False until the player's key has logged in once.
+        ban:
+          $ref: "#/components/schemas/Ban"
+    Ban:
+      type: object
+      required: [category, reason, created_at]
+      properties:
+        category:
+          type: string
+          enum: [cheating, harassment, griefing, other]
+        reason:
+          type: string
+          description: Private to GMs.
+        expires_at:
+          type: string
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+    BanRequest:
+      type: object
+      required: [category]
+      properties:
+        category:
+          type: string
+          enum: [cheating, harassment, griefing, other]
+        reason:
+          type: string
+          maxLength: 1000
+        expires_at:
+          type: string
+          format: date-time
+          description: When the ban ends. Leave out for a permanent ban.
+    RoleRequest:
+      type: object
+      required: [role]
+      properties:
+        role:
+          type: string
+          enum: [player, gm]
+    InviteList:
+      type: object
+      required: [invites]
+      properties:
+        invites:
+          type: array
+          items:
+            $ref: "#/components/schemas/Invite"
+    Invite:
+      type: object
+      required: [code, created_by, uses_left, created_at]
+      properties:
+        code:
+          type: string
+          example: K7QM-WX3R
+        created_by:
+          type: string
+          description: Fingerprint of the GM who made it, or "cli".
+        uses_left:
+          type: integer
+          format: int64
+        expires_at:
+          type: string
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+    InviteRequest:
+      type: object
+      properties:
+        uses:
+          type: integer
+          minimum: 1
+          maximum: 10000
+          default: 1
+        expires_in_hours:
+          type: integer
+          minimum: 0
+          maximum: 8760
+          default: 168
+          description: How long the code works. 0 means forever.
+    AdminRulesetInfo:
+      type: object
+      required: [id, name, version, sha256, edited, editable, configured]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        version:
+          type: string
+        sha256:
+          type: string
+        edited:
+          type: boolean
+          description: True when the galaxy plays a copy edited in the admin panel.
+        editable:
+          type: boolean
+          description: False when this server can't save ruleset edits.
+        configured:
+          $ref: "#/components/schemas/RulesetRef"
+        base:
+          $ref: "#/components/schemas/RulesetRef"
+        configured_changed:
+          type: boolean
+          description: The configured ruleset changed since the edits started from it.
+    RulesetRef:
+      type: object
+      required: [id, version, sha256]
+      properties:
+        id:
+          type: string
+        version:
+          type: string
+        sha256:
+          type: string
+        path:
+          type: string
+    AdminGalaxy:
+      type: object
+      required: [ruleset, factions, biomes, sectors, mission_types, planets, supply_lines]
+      properties:
+        ruleset:
+          $ref: "#/components/schemas/AdminRulesetInfo"
+        factions:
+          type: array
+          items:
+            $ref: "#/components/schemas/Faction"
+        biomes:
+          type: array
+          items:
+            $ref: "#/components/schemas/NamedEntry"
+        sectors:
+          type: array
+          items:
+            $ref: "#/components/schemas/NamedEntry"
+        mission_types:
+          type: array
+          items:
+            $ref: "#/components/schemas/NamedEntry"
+        planets:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminPlanet"
+        supply_lines:
+          type: array
+          items:
+            type: array
+            items:
+              type: string
+            minItems: 2
+            maxItems: 2
+    NamedEntry:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+    NamedDefinition:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+    AdminPlanet:
+      type: object
+      required: [id, name, sector, biome, position, mission_types, resistance, start_owner, owner, liberation]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        sector:
+          type: string
+        biome:
+          type: string
+        position:
+          $ref: "#/components/schemas/Position"
+        mission_types:
+          type: array
+          items:
+            type: string
+        description:
+          type: string
+        resistance:
+          type: number
+          format: double
+        start_owner:
+          type: string
+          description: The ruleset's starting owner.
+        start_liberation:
+          type: number
+          format: double
+          description: The ruleset's starting liberation, if it sets one.
+        owner:
+          type: string
+          description: The current owner in the war.
+        liberation:
+          type: number
+          format: double
+          description: The current liberation in the war.
+    PlanetDefinition:
+      type: object
+      required: [name, sector, biome, position, owner]
+      properties:
+        name:
+          type: string
+        sector:
+          type: string
+        biome:
+          type: string
+        position:
+          $ref: "#/components/schemas/Position"
+        owner:
+          type: string
+          description: Starting owner (a faction ID).
+        liberation:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 100
+          description: Starting liberation. Leave out for the default (100 if the player faction owns it, 0 otherwise).
+        resistance:
+          type: number
+          format: double
+          minimum: 0
+        mission_types:
+          type: array
+          items:
+            type: string
+        description:
+          type: string
+        links:
+          type: array
+          description: Planets this one has supply lines to. Leave out to keep its supply lines as they are.
+          items:
+            type: string
+    PlanetStateChange:
+      type: object
+      properties:
+        owner:
+          type: string
+        liberation:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 100
+    PauseRequest:
+      type: object
+      required: [paused]
+      properties:
+        paused:
+          type: boolean
+    AdminSettings:
+      type: object
+      required: [settings, config]
+      properties:
+        settings:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminSetting"
+        config:
+          type: array
+          description: Config that can only be changed in config.toml or the environment, shown for reference.
+          items:
+            $ref: "#/components/schemas/ConfigEntry"
+    AdminSetting:
+      type: object
+      required: [key, label, help, kind, value, config_value, overridden]
+      properties:
+        key:
+          type: string
+          example: galaxy.registration
+        label:
+          type: string
+        help:
+          type: string
+        kind:
+          type: string
+          enum: [string, integer, number, enum]
+        options:
+          type: array
+          items:
+            type: string
+        min:
+          type: number
+          format: double
+          description: Smallest value, or for strings the fewest characters.
+        max:
+          type: number
+          format: double
+          description: Largest value, or for strings the most characters.
+        value:
+          description: The value the galaxy uses now.
+        config_value:
+          description: The value from config.toml and the environment.
+        overridden:
+          type: boolean
+        updated_by:
+          type: string
+        updated_at:
+          type: string
+          format: date-time
+    ConfigEntry:
+      type: object
+      required: [key, value]
+      properties:
+        key:
+          type: string
+        value:
+          type: string
+    SettingValue:
+      type: object
+      required: [value]
+      properties:
+        value:
+          description: A string, number or whole number, as the setting's kind says.
+    AuditPage:
+      type: object
+      required: [entries]
+      properties:
+        entries:
+          type: array
+          items:
+            $ref: "#/components/schemas/AuditEntry"
+        next_before:
+          type: integer
+          format: int64
+          description: Pass as `before` for the next page. Absent on the last page.
+    AuditEntry:
+      type: object
+      required: [id, at, actor, action, details]
+      properties:
+        id:
+          type: integer
+          format: int64
+        at:
+          type: string
+          format: date-time
+        actor:
+          type: string
+          description: Fingerprint of the GM, or "cli", "console" or "server".
+        actor_name:
+          type: string
+        action:
+          type: string
+          example: player.approve
+        details:
+          type: object
+          additionalProperties: true

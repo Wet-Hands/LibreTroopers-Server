@@ -22,17 +22,21 @@ import (
 
 	"github.com/wet-hands/libretroopers-server/internal/auth"
 	"github.com/wet-hands/libretroopers-server/internal/config"
-	"github.com/wet-hands/libretroopers-server/internal/ruleset"
+	"github.com/wet-hands/libretroopers-server/internal/rulesetstore"
 	"github.com/wet-hands/libretroopers-server/internal/serverkey"
+	"github.com/wet-hands/libretroopers-server/internal/settings"
 	"github.com/wet-hands/libretroopers-server/internal/store"
 	"github.com/wet-hands/libretroopers-server/internal/war"
 )
 
 type testServer struct {
 	*httptest.Server
-	key   serverkey.Key
-	store *store.Store
-	war   *war.Service
+	key      serverkey.Key
+	store    *store.Store
+	war      *war.Service
+	auth     *auth.Service
+	settings *settings.Service
+	dataDir  string
 }
 
 func newTestServer(t *testing.T, mode string) *testServer {
@@ -55,11 +59,16 @@ func newTestServer(t *testing.T, mode string) *testServer {
 	if _, err := st.Migrate(ctx); err != nil {
 		t.Fatal(err)
 	}
-	rs, err := ruleset.Load("../../rulesets/example")
+	files, rs, _, err := rulesetstore.Open(dir, "../../rulesets/example")
+	if err != nil {
+		t.Fatal(err)
+	}
+	settingsSvc, _, err := settings.New(ctx, st, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
 	warSvc := war.New(st, rs)
+	warSvc.UseRulesetStore(files)
 	if _, err := warSvc.LoadRuleset(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -67,17 +76,19 @@ func newTestServer(t *testing.T, mode string) *testServer {
 	web := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.WriteString(w, "web")
 	})
+	authSvc := auth.New(st, settingsSvc.Config, key.PublicString())
 	srv := httptest.NewServer(NewHandler(Deps{
-		Config:  cfg,
-		Key:     key,
-		Store:   st,
-		Auth:    auth.New(st, cfg, key.PublicString()),
-		War:     warSvc,
-		Version: "test",
-		Web:     web,
+		Settings: settingsSvc,
+		Key:      key,
+		Store:    st,
+		Auth:     authSvc,
+		War:      warSvc,
+		Version:  "test",
+		Web:      web,
+		Warnings: []string{"test warning"},
 	}))
 	t.Cleanup(srv.Close)
-	return &testServer{Server: srv, key: key, store: st, war: warSvc}
+	return &testServer{Server: srv, key: key, store: st, war: warSvc, auth: authSvc, settings: settingsSvc, dataDir: dir}
 }
 
 // result is the part of a response the tests check; call has already
@@ -134,11 +145,37 @@ var testRSA = func() *rsa.PrivateKey {
 
 func newPlayer(t *testing.T) player {
 	t.Helper()
-	der, err := x509.MarshalPKIXPublicKey(&testRSA.PublicKey)
+	return playerWithKey(t, testRSA)
+}
+
+// newPlayerKey returns a player with a key of their own.
+func newPlayerKey(t *testing.T) player {
+	t.Helper()
+	k, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return player{priv: testRSA, pem: string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: der}))}
+	return playerWithKey(t, k)
+}
+
+func playerWithKey(t *testing.T, k *rsa.PrivateKey) player {
+	t.Helper()
+	der, err := x509.MarshalPKIXPublicKey(&k.PublicKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return player{priv: k, pem: string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: der}))}
+}
+
+// fingerprint returns the player's key fingerprint.
+func (p player) fingerprint(t *testing.T) string {
+	t.Helper()
+	der, err := x509.MarshalPKIXPublicKey(&p.priv.PublicKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256(der)
+	return hex.EncodeToString(sum[:])
 }
 
 func (p player) signed(t *testing.T, ts *testServer) SignedRequest {

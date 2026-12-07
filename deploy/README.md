@@ -49,11 +49,23 @@ Make yourself the first GM. Your key fingerprint comes from the launcher.
 docker compose exec server libretroopers-server gm add <fingerprint>
 ```
 
-Every other admin command works the same way (`player list -pending`, `player approve`, `invite create`, `planet set`, `ruleset check`). They read the same environment and data volume as the running server.
+Then open `https://<GALAXY_DOMAIN>/admin` and log in with your launcher's key file (`identity.key`). The key is used in the browser and never uploaded. Approving players, invites, planets, settings and bans are all there.
+
+You can also log in without the key file. This prints a link that works for an hour:
+
+```bash
+docker compose exec server libretroopers-server admin link
+```
+
+Anyone with the link can use the panel until it expires, so don't paste it anywhere public.
+
+The command-line tools still work the same way (`player list -pending`, `player approve`, `invite create`, `planet set`, `ruleset check`). They read the same environment and data volume as the running server.
 
 ## Settings
 
 The usual settings are in `.env`. Any other key in [`config.example.toml`](../config.example.toml) can be set in `compose.yaml` as `LIBRETROOPERS_<SECTION>_<KEY>`.
+
+Some settings can also be changed in the admin panel's Settings page: the galaxy name, registration mode, rate limits, login length and war pacing. A value set there wins over `.env` and the config file until a GM resets it, so if a change to `.env` seems to do nothing, check that page.
 
 You can use a whole config file instead. Uncomment the `config.toml` mount in `compose.yaml`. The environment variables still apply on top of the file.
 
@@ -76,6 +88,8 @@ Two settings are already set for running behind Caddy. Leave them alone:
    docker compose up -d
    ```
 
+GMs can also edit planets, sectors and biomes in the admin panel without touching these files. The panel saves its edits as a copy in the data volume, and the galaxy keeps playing that copy until a GM presses **Reset to configured ruleset**.
+
 The ruleset is loaded at startup. After editing it, restart the server to pick up the change:
 
 ```bash
@@ -86,7 +100,7 @@ The container runs as uid 65532, so mounted files must be readable by that user.
 
 ## Backups
 
-The `data` volume (`libretroopers_data`) holds the database and the server key.
+The `data` volume (`libretroopers_data`) holds the database, the server key and the ruleset edited in the admin panel.
 
 > **Don't lose the server key.** The launcher pins it, so a galaxy with a new key looks like a different server to every player.
 
@@ -111,9 +125,10 @@ To restore a backup:
 2. Copy the files into the volume. The image has no shell, so a throwaway container does the copying and gives the files back to uid 65532:
    ```bash
    docker run --rm -v libretroopers_data:/data -v "$PWD/backups/<time>:/backup:ro" busybox \
-     sh -c 'rm -f /data/galaxy.db-wal /data/galaxy.db-shm &&
+     sh -c 'rm -f /data/galaxy.db-wal /data/galaxy.db-shm && rm -rf /data/ruleset &&
             cp /backup/galaxy.db /backup/server_key.pem /data/ &&
-            chown 65532:65532 /data/galaxy.db /data/server_key.pem &&
+            if [ -d /backup/ruleset ]; then cp -r /backup/ruleset /data/; fi &&
+            chown -R 65532:65532 /data &&
             chmod 600 /data/galaxy.db /data/server_key.pem'
    ```
 3. Start it again:

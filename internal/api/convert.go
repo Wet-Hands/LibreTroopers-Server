@@ -49,7 +49,7 @@ func (s *Server) warState(snap war.Snapshot) WarState {
 	ws := WarState{
 		Tick:           snap.State.Tick,
 		Paused:         snap.State.Paused,
-		TickMinutes:    s.deps.Config.War.TickMinutes,
+		TickMinutes:    s.cfg().War.TickMinutes,
 		RulesetVersion: rs.Info.Version,
 		Factions:       make([]Faction, len(rs.Factions)),
 		Sectors:        make([]Sector, len(snap.Sectors)),

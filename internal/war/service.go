@@ -6,9 +6,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/wet-hands/libretroopers-server/internal/ruleset"
+	"github.com/wet-hands/libretroopers-server/internal/rulesetstore"
 	"github.com/wet-hands/libretroopers-server/internal/store"
 	"github.com/wet-hands/libretroopers-server/internal/store/db"
 )
@@ -22,18 +25,32 @@ const MaxHistoryPoints = 10000
 // Service owns the war's state in the database.
 type Service struct {
 	store   *store.Store
-	ruleset *ruleset.Ruleset
+	ruleset atomic.Pointer[ruleset.Ruleset]
 	now     func() time.Time
+
+	// editMu serializes ruleset edits; files is where they are saved.
+	editMu sync.Mutex
+	files  *rulesetstore.Store
 }
 
 // New returns a war service for a galaxy playing rs.
 func New(st *store.Store, rs *ruleset.Ruleset) *Service {
-	return &Service{store: st, ruleset: rs, now: func() time.Time { return time.Now().UTC() }}
+	s := &Service{store: st, now: func() time.Time { return time.Now().UTC() }}
+	s.ruleset.Store(rs)
+	return s
 }
 
-// Ruleset returns the ruleset the war is played with.
+// UseRulesetStore lets GMs edit the ruleset, saving edits in files.
+func (s *Service) UseRulesetStore(files *rulesetstore.Store) {
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
+	s.files = files
+}
+
+// Ruleset returns the ruleset the war is played with. It changes when a
+// GM edits the ruleset, so read it once per request.
 func (s *Service) Ruleset() *ruleset.Ruleset {
-	return s.ruleset
+	return s.ruleset.Load()
 }
 
 // LoadResult describes what LoadRuleset changed.
@@ -55,79 +72,11 @@ type LoadResult struct {
 // static fields (name, sector, biome, position, resistance). Planets the
 // ruleset dropped are retired, not deleted, so their history survives.
 func (s *Service) LoadRuleset(ctx context.Context) (LoadResult, error) {
-	rs := s.ruleset
+	rs := s.Ruleset()
 	var res LoadResult
 	err := s.store.InTx(ctx, func(q *db.Queries) error {
-		state, err := q.GetWarState(ctx)
-		if err != nil {
-			return err
-		}
-		res.PreviousVersion = state.RulesetVersion.String
-		res.FirstLoad = !state.RulesetSha256.Valid
-		res.Changed = state.RulesetSha256.String != rs.SHA256
-
-		existing, err := q.ListPlanets(ctx)
-		if err != nil {
-			return err
-		}
-		for _, p := range existing {
-			if _, ok := rs.Faction(p.OwnerFaction); !ok {
-				return fmt.Errorf("planet %q is owned by faction %q, which ruleset %s no longer has", p.ID, p.OwnerFaction, rs.Info.Version)
-			}
-		}
-
-		for _, sec := range rs.Sectors {
-			if err := q.UpsertSector(ctx, db.UpsertSectorParams{ID: sec.ID, Name: sec.Name}); err != nil {
-				return err
-			}
-		}
-		if err := q.RetireAllPlanets(ctx); err != nil {
-			return err
-		}
-		for i := range rs.Planets {
-			p := &rs.Planets[i]
-			err := q.UpsertPlanet(ctx, db.UpsertPlanetParams{
-				ID:           p.ID,
-				SectorID:     p.Sector,
-				Name:         p.Name,
-				Biome:        p.Biome,
-				OwnerFaction: p.Owner,
-				Liberation:   rs.StartingLiberation(p),
-				Resistance:   p.Resistance,
-				PosX:         p.Position.X,
-				PosY:         p.Position.Y,
-			})
-			if err != nil {
-				return fmt.Errorf("planet %q: %w", p.ID, err)
-			}
-		}
-		for _, p := range existing {
-			if _, ok := rs.Planet(p.ID); !ok {
-				res.Retired++
-			}
-		}
-
-		if err := q.DeleteSupplyLines(ctx); err != nil {
-			return err
-		}
-		for _, l := range rs.SupplyLines {
-			a, b := l[0], l[1]
-			if b < a {
-				a, b = b, a
-			}
-			if err := q.InsertSupplyLine(ctx, db.InsertSupplyLineParams{PlanetA: a, PlanetB: b}); err != nil {
-				return err
-			}
-		}
-
-		if !res.Changed {
-			return nil
-		}
-		if err := q.SetWarRuleset(ctx, db.SetWarRulesetParams{
-			RulesetID:      sql.NullString{String: rs.Info.ID, Valid: true},
-			RulesetVersion: sql.NullString{String: rs.Info.Version, Valid: true},
-			RulesetSha256:  sql.NullString{String: rs.SHA256, Valid: true},
-		}); err != nil {
+		var err error
+		if res, err = loadInto(ctx, q, rs); err != nil || !res.Changed {
 			return err
 		}
 		return audit(ctx, q, "server", "ruleset.load", map[string]any{
@@ -137,6 +86,82 @@ func (s *Service) LoadRuleset(ctx context.Context) (LoadResult, error) {
 			"previous_version": res.PreviousVersion,
 			"retired_planets":  res.Retired,
 		})
+	})
+	return res, err
+}
+
+// loadInto brings the galaxy in the database in line with rs.
+func loadInto(ctx context.Context, q *db.Queries, rs *ruleset.Ruleset) (LoadResult, error) {
+	var res LoadResult
+	state, err := q.GetWarState(ctx)
+	if err != nil {
+		return res, err
+	}
+	res.PreviousVersion = state.RulesetVersion.String
+	res.FirstLoad = !state.RulesetSha256.Valid
+	res.Changed = state.RulesetSha256.String != rs.SHA256
+
+	existing, err := q.ListPlanets(ctx)
+	if err != nil {
+		return res, err
+	}
+	for _, p := range existing {
+		if _, ok := rs.Faction(p.OwnerFaction); !ok {
+			return res, fmt.Errorf("planet %q is owned by faction %q, which ruleset %s no longer has", p.ID, p.OwnerFaction, rs.Info.Version)
+		}
+	}
+
+	for _, sec := range rs.Sectors {
+		if err := q.UpsertSector(ctx, db.UpsertSectorParams{ID: sec.ID, Name: sec.Name}); err != nil {
+			return res, err
+		}
+	}
+	if err := q.RetireAllPlanets(ctx); err != nil {
+		return res, err
+	}
+	for i := range rs.Planets {
+		p := &rs.Planets[i]
+		err := q.UpsertPlanet(ctx, db.UpsertPlanetParams{
+			ID:           p.ID,
+			SectorID:     p.Sector,
+			Name:         p.Name,
+			Biome:        p.Biome,
+			OwnerFaction: p.Owner,
+			Liberation:   rs.StartingLiberation(p),
+			Resistance:   p.Resistance,
+			PosX:         p.Position.X,
+			PosY:         p.Position.Y,
+		})
+		if err != nil {
+			return res, fmt.Errorf("planet %q: %w", p.ID, err)
+		}
+	}
+	for _, p := range existing {
+		if _, ok := rs.Planet(p.ID); !ok {
+			res.Retired++
+		}
+	}
+
+	if err := q.DeleteSupplyLines(ctx); err != nil {
+		return res, err
+	}
+	for _, l := range rs.SupplyLines {
+		a, b := l[0], l[1]
+		if b < a {
+			a, b = b, a
+		}
+		if err := q.InsertSupplyLine(ctx, db.InsertSupplyLineParams{PlanetA: a, PlanetB: b}); err != nil {
+			return res, err
+		}
+	}
+
+	if !res.Changed {
+		return res, nil
+	}
+	err = q.SetWarRuleset(ctx, db.SetWarRulesetParams{
+		RulesetID:      sql.NullString{String: rs.Info.ID, Valid: true},
+		RulesetVersion: sql.NullString{String: rs.Info.Version, Valid: true},
+		RulesetSha256:  sql.NullString{String: rs.SHA256, Valid: true},
 	})
 	return res, err
 }
@@ -203,7 +228,7 @@ type PlanetChange struct {
 // the audit log.
 func (s *Service) SetPlanet(ctx context.Context, actor, planetID string, change PlanetChange) (db.Planet, error) {
 	if change.Owner != nil {
-		if _, ok := s.ruleset.Faction(*change.Owner); !ok {
+		if _, ok := s.Ruleset().Faction(*change.Owner); !ok {
 			return db.Planet{}, fmt.Errorf("unknown faction %q", *change.Owner)
 		}
 	}
@@ -246,4 +271,25 @@ func audit(ctx context.Context, q *db.Queries, actor, action string, details map
 		return err
 	}
 	return q.InsertAudit(ctx, db.InsertAuditParams{Actor: actor, Action: action, Details: string(raw)})
+}
+
+// SetPaused pauses or resumes the war and records it in the audit log.
+func (s *Service) SetPaused(ctx context.Context, actor string, paused bool) error {
+	return s.store.InTx(ctx, func(q *db.Queries) error {
+		state, err := q.GetWarState(ctx)
+		if err != nil {
+			return err
+		}
+		if state.Paused == paused {
+			return nil
+		}
+		if err := q.SetWarPaused(ctx, paused); err != nil {
+			return err
+		}
+		action := "war.resume"
+		if paused {
+			action = "war.pause"
+		}
+		return audit(ctx, q, actor, action, map[string]any{"tick": state.Tick})
+	})
 }

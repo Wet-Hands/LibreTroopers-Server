@@ -19,7 +19,7 @@ That serves the example galaxy at http://localhost:8080 with registration set to
 LIBRETROOPERS_GALAXY_REGISTRATION=open ./bin/libretroopers-server serve
 ```
 
-Commands that help while the admin panel doesn't exist (run them in another terminal while the server is running):
+The admin panel at http://localhost:8080/admin does all of this (log in with `libretroopers-server admin link`). The same things from the command line, in another terminal while the server is running:
 
 | To test | Run |
 | --- | --- |
@@ -57,6 +57,8 @@ Store `server_key` the first time the player joins a galaxy. If a later manifest
 Cache rulesets by their `sha256`. If the manifest's hash isn't cached, download `ruleset.url` (a path relative to the galaxy's URL) and compare the SHA-256 of the downloaded bytes with the manifest's. Godot's `ZIPReader` can read the archive.
 
 The archive holds `ruleset.json`, `factions.json`, `galaxy.json` and `missions.json`, plus any other data files the GM added. It never contains code.
+
+The ruleset can change while a galaxy runs: a GM editing planets in the admin panel publishes a new version named after the original, such as `0.1.0-gm.3`. Read the manifest every time the player joins rather than assuming the version is fixed.
 
 ### 3. Identity
 
@@ -154,6 +156,5 @@ Every error is JSON: `{"error": "<code>", "message": "<for people>", "details": 
 ## Not built yet
 
 - WebSocket live updates (`/api/v1/ws`), lobbies, mission tickets: the client's side of the protocol.
-- The one-time admin panel login link the launcher opens for GMs.
 - OpenID Connect registration.
 - Mods (`required_mods` is always empty).

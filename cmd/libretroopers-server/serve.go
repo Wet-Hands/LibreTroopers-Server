@@ -11,13 +11,17 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
+	"github.com/wet-hands/libretroopers-server/internal/admin"
 	"github.com/wet-hands/libretroopers-server/internal/api"
 	"github.com/wet-hands/libretroopers-server/internal/auth"
 	"github.com/wet-hands/libretroopers-server/internal/ruleset"
+	"github.com/wet-hands/libretroopers-server/internal/rulesetstore"
 	"github.com/wet-hands/libretroopers-server/internal/serverkey"
+	"github.com/wet-hands/libretroopers-server/internal/settings"
 	"github.com/wet-hands/libretroopers-server/internal/store"
 	"github.com/wet-hands/libretroopers-server/internal/war"
 	"github.com/wet-hands/libretroopers-server/web"
@@ -44,9 +48,15 @@ func cmdServe(args []string) error {
 			"path", filepath.Join(c.cfg.Server.DataDir, serverkey.FileName))
 	}
 
-	rs, err := c.loadRuleset()
+	files, rs, warnings, err := c.openRuleset()
 	if err != nil {
 		return err
+	}
+	for _, w := range warnings {
+		log.Warn(w)
+	}
+	if files.Edited() {
+		log.Info("playing the ruleset edited in the admin panel", "version", rs.Info.Version, "base", files.BaseVersion())
 	}
 
 	st, err := store.Open(ctx, c.cfg.Database)
@@ -62,7 +72,21 @@ func cmdServe(args []string) error {
 		log.Info("applied database migrations", "count", applied)
 	}
 
+	settingsSvc, settingWarnings, err := settings.New(ctx, st, c.cfg)
+	if err != nil {
+		return err
+	}
+	for _, w := range settingWarnings {
+		log.Warn(w)
+	}
+	warnings = append(warnings, settingWarnings...)
+	if keys := settingsSvc.Overridden(); len(keys) > 0 {
+		log.Info("settings changed in the admin panel override the config", "keys", keys)
+	}
+	cfg := settingsSvc.Config()
+
 	warSvc := war.New(st, rs)
+	warSvc.UseRulesetStore(files)
 	loaded, err := warSvc.LoadRuleset(ctx)
 	if err != nil {
 		return fmt.Errorf("load ruleset into the galaxy: %w", err)
@@ -74,18 +98,20 @@ func cmdServe(args []string) error {
 		log.Info("ruleset changed", "from", loaded.PreviousVersion, "to", rs.Info.Version, "retired_planets", loaded.Retired)
 	}
 
-	authSvc := auth.New(st, c.cfg, key.PublicString())
+	authSvc := auth.New(st, settingsSvc.Config, key.PublicString())
 	go authSvc.RunJanitor(ctx, 10*time.Minute, log)
 
 	handler := api.NewHandler(api.Deps{
-		Config:  c.cfg,
-		Key:     key,
-		Store:   st,
-		Auth:    authSvc,
-		War:     warSvc,
-		Version: version,
-		Log:     log,
-		Web:     web.Handler(),
+		Settings: settingsSvc,
+		Key:      key,
+		Store:    st,
+		Auth:     authSvc,
+		War:      warSvc,
+		Admin:    admin.New(st),
+		Version:  version,
+		Log:      log,
+		Web:      web.Handler(),
+		Warnings: warnings,
 	})
 	srv := &http.Server{
 		Addr:              c.cfg.Server.Listen,
@@ -98,10 +124,11 @@ func cmdServe(args []string) error {
 	errc := make(chan error, 1)
 	go func() {
 		log.Info("serving",
-			"galaxy", c.cfg.Galaxy.Name,
+			"galaxy", cfg.Galaxy.Name,
 			"listen", c.cfg.Server.Listen,
 			"version", version,
-			"registration", c.cfg.Galaxy.Registration,
+			"registration", cfg.Galaxy.Registration,
+			"admin_panel", strings.TrimRight(cfg.Galaxy.PublicURL, "/")+"/admin",
 			"ruleset", rs.Info.Version,
 			"ruleset_sha256", rs.SHA256,
 			"server_key", key.PublicString())
@@ -143,13 +170,25 @@ func cmdRulesetCheck(args []string) error {
 	if err := c.parse(args); err != nil {
 		return err
 	}
-	dir := c.cfg.Ruleset.Path
+	var rs *ruleset.Ruleset
 	if c.fset.NArg() > 0 {
-		dir = c.fset.Arg(0)
-	}
-	rs, err := ruleset.Load(dir)
-	if err != nil {
-		return err
+		loaded, err := ruleset.Load(c.fset.Arg(0))
+		if err != nil {
+			return err
+		}
+		rs = loaded
+	} else {
+		files, active, warnings, err := c.openRuleset()
+		if err != nil {
+			return err
+		}
+		for _, w := range warnings {
+			fmt.Fprintln(os.Stderr, "warning:", w)
+		}
+		if files.Edited() {
+			fmt.Printf("the galaxy plays the copy edited in the admin panel, based on %s\n", files.BaseVersion())
+		}
+		rs = active
 	}
 	fmt.Printf("%s %s (%s): ok\n", rs.Info.ID, rs.Info.Version, rs.Info.Name)
 	fmt.Printf("  %d factions, %d sectors, %d planets, %d supply lines, %d mission types, %d difficulties\n",
@@ -190,6 +229,13 @@ func cmdBackup(args []string) error {
 		}
 		fmt.Fprintln(os.Stderr, "warning: no server key yet; start the server once to create it")
 	}
+	// The ruleset GMs edited in the admin panel, if any.
+	edited := filepath.Join(c.cfg.Server.DataDir, rulesetstore.DirName)
+	if _, err := os.Stat(edited); err == nil {
+		if err := copyDir(edited, filepath.Join(out, rulesetstore.DirName)); err != nil {
+			return fmt.Errorf("edited ruleset: %w", err)
+		}
+	}
 	if c.configPath != "" {
 		if err := copyFile(c.configPath, filepath.Join(out, filepath.Base(c.configPath))); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return fmt.Errorf("config: %w", err)
@@ -197,6 +243,27 @@ func cmdBackup(args []string) error {
 	}
 	fmt.Printf("backup written to %s\n", out)
 	return nil
+}
+
+// copyDir copies the regular files under src to dst.
+func copyDir(src, dst string) error {
+	return filepath.WalkDir(src, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(src, path)
+		if err != nil {
+			return err
+		}
+		target := filepath.Join(dst, rel)
+		if d.IsDir() {
+			return os.MkdirAll(target, 0o700)
+		}
+		if !d.Type().IsRegular() {
+			return nil
+		}
+		return copyFile(path, target)
+	})
 }
 
 func copyFile(src, dst string) error {

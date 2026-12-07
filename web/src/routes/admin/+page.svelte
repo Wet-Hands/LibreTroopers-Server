@@ -1,8 +1,136 @@
-<svelte:head>
-	<title>Admin · LibreTroopers</title>
-</svelte:head>
+<script lang="ts">
+	import { onMount } from 'svelte';
+	import { api, get } from '#lib/admin/api.ts';
+	import AuditList from '#lib/admin/AuditList.svelte';
+	import { act, ago } from '#lib/admin/format.ts';
+	import { panel, refreshOverview } from '#lib/admin/state.svelte.ts';
+	import type { AuditPage } from '#lib/admin/types.ts';
 
-<h1>GM admin panel</h1>
+	let recent = $state<AuditPage | null>(null);
+	let o = $derived(panel.overview);
 
-<!-- War, orders and events, players, moderation, ruleset, settings and audit log go here. -->
-<p>The admin panel is not built yet.</p>
+	async function load() {
+		await act(async () => {
+			await refreshOverview();
+			recent = await get<AuditPage>('/api/v1/admin/audit?limit=8');
+		});
+	}
+
+	async function setPaused(paused: boolean) {
+		if (paused && !confirm('Pause the war? Ticks stop until you resume it.')) return;
+		await act(() => api('PUT', '/api/v1/admin/war/paused', { paused }), paused ? 'War paused' : 'War resumed');
+		await load();
+	}
+
+	const registrationHelp: Record<string, string> = {
+		open: 'Anyone can join.',
+		invite: 'Players need an invite code.',
+		approval: 'A GM approves each new player.',
+		oidc: 'Players sign in through the galaxy’s identity provider.'
+	};
+
+	onMount(load);
+</script>
+
+{#if o}
+	<h1>Overview</h1>
+
+	{#if o.warnings.length}
+		<div class="warnings card">
+			<strong>Things to know</strong>
+			<ul>
+				{#each o.warnings as w}<li>{w}</li>{/each}
+			</ul>
+		</div>
+	{/if}
+
+	<div class="cards">
+		<div class="card">
+			<div class="label">Active players</div>
+			<div class="big">{o.players.active}</div>
+			<div class="muted">
+				{o.players.gms} GM{o.players.gms === 1 ? '' : 's'} · {o.players.banned} banned
+			</div>
+			{#if o.players.pending}
+				<a class="button primary-link" href="/admin/players?status=pending">{o.players.pending} waiting for approval</a>
+			{/if}
+		</div>
+
+		<div class="card">
+			<div class="label">Registration</div>
+			<div class="big cap">{o.registration}</div>
+			<div class="muted">{registrationHelp[o.registration]}</div>
+			<a href="/admin/settings">Change</a>
+		</div>
+
+		<div class="card">
+			<div class="label">War</div>
+			<div class="big">
+				{#if o.war.paused}<span class="badge warn">Paused</span>{:else}Tick {o.war.tick}{/if}
+			</div>
+			<div class="muted">
+				Every {o.war.tick_minutes} min · last tick {ago(o.war.last_tick_at)} · {o.war.planets} planets
+			</div>
+			<button class="small" onclick={() => setPaused(!o.war.paused)}>{o.war.paused ? 'Resume war' : 'Pause war'}</button>
+		</div>
+
+		<div class="card">
+			<div class="label">Ruleset</div>
+			<div class="big">{o.ruleset.version}</div>
+			<div class="muted">
+				{o.ruleset.name}
+				{#if o.ruleset.edited}· <span class="badge accent">edited</span>{/if}
+			</div>
+			<a href="/admin/galaxy">Edit the galaxy</a>
+		</div>
+	</div>
+
+	{#if o.overridden_settings.length}
+		<p class="muted">
+			Changed in this panel, overriding the config file: {o.overridden_settings.join(', ')}.
+			<a href="/admin/settings">Settings</a>
+		</p>
+	{/if}
+
+	<h2>Recent activity</h2>
+	{#if recent}
+		<AuditList entries={recent.entries} />
+		<p><a href="/admin/audit">Full audit log</a></p>
+	{/if}
+
+	<p class="muted version">Server {o.server_version}</p>
+{/if}
+
+<style>
+	.warnings {
+		border-left: 3px solid var(--warn);
+		margin-bottom: 1rem;
+	}
+	.warnings ul {
+		margin: 0.4rem 0 0;
+		padding-left: 1.2rem;
+	}
+	.label {
+		color: var(--muted);
+		font-size: 0.85rem;
+	}
+	.big {
+		font-size: 1.6rem;
+		font-weight: 600;
+		margin: 0.2rem 0;
+	}
+	.cap {
+		text-transform: capitalize;
+	}
+	.card a,
+	.card button {
+		margin-top: 0.6rem;
+	}
+	.primary-link {
+		color: var(--warn);
+	}
+	.version {
+		margin-top: 2rem;
+		font-size: 0.85rem;
+	}
+</style>

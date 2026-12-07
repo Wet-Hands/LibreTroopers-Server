@@ -95,7 +95,7 @@ func newFixture(t *testing.T, mode string) *fixture {
 	cfg := config.Default()
 	cfg.Galaxy.Registration = mode
 	f := &fixture{t: t, st: st, now: time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)}
-	f.svc = New(st, cfg, testServerKey)
+	f.svc = New(st, func() config.Config { return cfg }, testServerKey)
 	f.svc.now = func() time.Time { return f.now }
 	return f
 }

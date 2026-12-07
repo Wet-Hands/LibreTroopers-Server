@@ -129,6 +129,13 @@ type Session struct {
 	ExpiresAt   time.Time `json:"expires_at"`
 }
 
+type Setting struct {
+	Key       string    `json:"key"`
+	Value     string    `json:"value"`
+	UpdatedBy string    `json:"updated_by"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
 type SupplyLine struct {
 	PlanetA string `json:"planet_a"`
 	PlanetB string `json:"planet_b"`
@@ -150,4 +157,5 @@ type WarState struct {
 	RulesetID      sql.NullString `json:"ruleset_id"`
 	RulesetVersion sql.NullString `json:"ruleset_version"`
 	RulesetSha256  sql.NullString `json:"ruleset_sha256"`
+	RulesetEditSeq int64          `json:"ruleset_edit_seq"`
 }

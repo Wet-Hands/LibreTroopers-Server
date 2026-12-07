@@ -5,7 +5,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -14,8 +13,8 @@ import (
 
 	"github.com/wet-hands/libretroopers-server/internal/config"
 	"github.com/wet-hands/libretroopers-server/internal/ruleset"
+	"github.com/wet-hands/libretroopers-server/internal/rulesetstore"
 	"github.com/wet-hands/libretroopers-server/internal/store"
-	"github.com/wet-hands/libretroopers-server/internal/store/db"
 )
 
 // version is set at build time with -ldflags "-X main.version=...".
@@ -34,7 +33,10 @@ Running the galaxy:
   ruleset check [folder]          Validate a ruleset and print its hash
                                   (default: the configured ruleset)
 
-GM tools (until the admin panel exists):
+GM tools (the admin panel at <public_url>/admin does all this and more):
+  admin link [-hours n] [-fingerprint fp]
+                                  Print a link that logs you in to the
+                                  admin panel (default: as the server console, 1 hour)
   gm add <fingerprint>            Make a player a GM
   player list [-pending]          List players
   player approve <fingerprint>    Approve a pending player (registration = "approval")
@@ -66,6 +68,7 @@ func run(args []string) error {
 		"backup":         cmdBackup,
 		"healthcheck":    cmdHealthcheck,
 		"ruleset check":  cmdRulesetCheck,
+		"admin link":     cmdAdminLink,
 		"gm add":         cmdGMAdd,
 		"player list":    cmdPlayerList,
 		"player approve": cmdPlayerApprove,
@@ -145,15 +148,8 @@ func (c *common) openStore(ctx context.Context) (*store.Store, error) {
 	return st, nil
 }
 
-func (c *common) loadRuleset() (*ruleset.Ruleset, error) {
-	return ruleset.Load(c.cfg.Ruleset.Path)
-}
-
-// audit records a command-line GM action.
-func audit(ctx context.Context, q *db.Queries, action string, details map[string]any) error {
-	raw, err := json.Marshal(details)
-	if err != nil {
-		return err
-	}
-	return q.InsertAudit(ctx, db.InsertAuditParams{Actor: "cli", Action: action, Details: string(raw)})
+// openRuleset returns the ruleset the galaxy plays: the configured one,
+// or the copy GMs edited in the admin panel if there is one.
+func (c *common) openRuleset() (*rulesetstore.Store, *ruleset.Ruleset, []string, error) {
+	return rulesetstore.Open(c.cfg.Server.DataDir, c.cfg.Ruleset.Path)
 }

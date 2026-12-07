@@ -27,6 +27,8 @@ Generated files are committed, and CI fails if they are out of date. After chang
 | `api/openapi.yaml` | `internal/api/api.gen.go` | oapi-codegen |
 | `internal/store/migrations/*.sql`, `internal/store/queries/*.sql` | `internal/store/db/` | sqlc |
 
+The web UI's TypeScript types for the admin API (`web/src/lib/admin/types.ts`) are written by hand, because the type generator doesn't support the TypeScript version the web UI uses yet. Update them when you change an admin schema in `api/openapi.yaml`; `npm run check` catches most mismatches in the pages that use them.
+
 ## Database changes
 
 - Add a new numbered file in `internal/store/migrations/` (goose format, with `-- +goose Up` and `-- +goose Down`). Never edit a migration that has been released.

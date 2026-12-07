@@ -41,3 +41,29 @@ WHERE fingerprint = ?;
 SELECT * FROM players
 ORDER BY created_at, fingerprint
 LIMIT 1000;
+
+-- DeletePendingPlayer removes an account a GM rejected. Only accounts
+-- still waiting for approval can be removed this way.
+-- name: DeletePendingPlayer :execrows
+DELETE FROM players
+WHERE fingerprint = ? AND status = 'pending';
+
+-- name: SetPlayerRole :execrows
+UPDATE players SET role = ?
+WHERE fingerprint = ?;
+
+-- name: CountGMs :one
+SELECT count(*) FROM players
+WHERE role = 'gm' AND fingerprint != 'console';
+
+-- name: CountPlayersByStatus :many
+SELECT status, count(*) AS n FROM players
+WHERE fingerprint != 'console'
+GROUP BY status;
+
+-- UpsertConsole creates the account the server operator's login links
+-- sign in as. It has no key, so nobody can log in as it with one.
+-- name: UpsertConsole :exec
+INSERT INTO players (fingerprint, name, role, status, trust_level)
+VALUES ('console', 'Server console', 'gm', 'active', 1)
+ON CONFLICT (fingerprint) DO UPDATE SET role = 'gm', status = 'active';

@@ -46,7 +46,7 @@ func fail(status int, code, format string, args ...any) *Error {
 // Service handles logins, registration and sessions.
 type Service struct {
 	store     *store.Store
-	cfg       config.Config
+	cfg       func() config.Config
 	serverKey string
 	now       func() time.Time
 
@@ -55,10 +55,10 @@ type Service struct {
 	registerLimit  *limiter
 }
 
-// New returns an auth service. serverKey is the galaxy's public key as
-// the manifest shows it; it is part of every signed login message.
-func New(st *store.Store, cfg config.Config, serverKey string) *Service {
-	registrations := max(cfg.Auth.RegistrationsPerHour, 1)
+// New returns an auth service. cfg returns the live config, which GMs
+// can change while the server runs. serverKey is the galaxy's public key
+// as the manifest shows it; it is part of every signed login message.
+func New(st *store.Store, cfg func() config.Config, serverKey string) *Service {
 	return &Service{
 		store:          st,
 		cfg:            cfg,
@@ -66,7 +66,7 @@ func New(st *store.Store, cfg config.Config, serverKey string) *Service {
 		now:            func() time.Time { return time.Now().UTC() },
 		challenges:     newChallenges(MaxPendingLogins, ChallengeTTL),
 		challengeLimit: newLimiter(ChallengesPerIP, ChallengeWindow),
-		registerLimit:  newLimiter(registrations, RegistrationWindow),
+		registerLimit:  newLimiter(0, RegistrationWindow),
 	}
 }
 
@@ -171,7 +171,7 @@ func (s *Service) Login(ctx context.Context, sg Signed) (Session, error) {
 		p, err := q.GetPlayer(ctx, fp)
 		if errors.Is(err, sql.ErrNoRows) {
 			e := fail(http.StatusNotFound, "not_registered", "no account for this key; register first")
-			e.Details = map[string]any{"registration": s.cfg.Galaxy.Registration}
+			e.Details = map[string]any{"registration": s.cfg().Galaxy.Registration}
 			return e
 		}
 		if err != nil {
@@ -239,14 +239,15 @@ func (s *Service) Register(ctx context.Context, ip string, reg Registration) (se
 			return err
 		}
 
-		mode := s.cfg.Galaxy.Registration
+		cfg := s.cfg()
+		mode := cfg.Galaxy.Registration
 		if mode == config.RegistrationOIDC {
 			return fail(http.StatusNotImplemented, "not_implemented", "OpenID Connect registration is not available yet")
 		}
-		if s.cfg.Auth.RegistrationsPerHour == 0 {
+		if cfg.Auth.RegistrationsPerHour == 0 {
 			return fail(http.StatusForbidden, "registration_closed", "this galaxy is not accepting new players")
 		}
-		if ok, wait := s.registerLimit.allow(now, ip); !ok {
+		if ok, wait := s.registerLimit.allowN(now, ip, cfg.Auth.RegistrationsPerHour); !ok {
 			return &Error{Status: http.StatusTooManyRequests, Code: "rate_limited", Message: "too many registrations from this address; try again later", RetryAfter: wait}
 		}
 
@@ -285,13 +286,45 @@ func (s *Service) Register(ctx context.Context, ip string, reg Registration) (se
 	return session, pending, nil
 }
 
+// IssueGMSession creates a session for an active GM without a login,
+// lasting ttl. The command line uses it for admin panel login links.
+func (s *Service) IssueGMSession(ctx context.Context, fingerprint string, ttl time.Duration) (Session, error) {
+	if ttl <= 0 {
+		return Session{}, errors.New("a session needs a positive lifetime")
+	}
+	var session Session
+	err := s.store.InTx(ctx, func(q *db.Queries) error {
+		p, err := q.GetPlayer(ctx, fingerprint)
+		if errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("no player with fingerprint %s", fingerprint)
+		}
+		if err != nil {
+			return err
+		}
+		if p.Role != players.RoleGM || p.Status != players.StatusActive {
+			return fmt.Errorf("%s is not an active GM", fingerprint)
+		}
+		now := s.now()
+		if err := s.checkBan(ctx, q, now, fingerprint); err != nil {
+			return err
+		}
+		session, err = s.issueFor(ctx, q, now, fingerprint, ttl)
+		return err
+	})
+	return session, err
+}
+
 // issue creates a session token. Only its hash is stored.
 func (s *Service) issue(ctx context.Context, q *db.Queries, now time.Time, fp string) (Session, error) {
+	return s.issueFor(ctx, q, now, fp, time.Duration(s.cfg().Auth.SessionHours)*time.Hour)
+}
+
+func (s *Service) issueFor(ctx context.Context, q *db.Queries, now time.Time, fp string, ttl time.Duration) (Session, error) {
 	token, err := randomToken(32)
 	if err != nil {
 		return Session{}, err
 	}
-	expires := now.Add(time.Duration(s.cfg.Auth.SessionHours) * time.Hour)
+	expires := now.Add(ttl)
 	if err := q.CreateSession(ctx, db.CreateSessionParams{
 		TokenHash:   hashToken(token),
 		Fingerprint: fp,

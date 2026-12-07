@@ -30,6 +30,18 @@ func (q *Queries) ClaimPlayer(ctx context.Context, arg ClaimPlayerParams) error 
 	return err
 }
 
+const countGMs = `-- name: CountGMs :one
+SELECT count(*) FROM players
+WHERE role = 'gm' AND fingerprint != 'console'
+`
+
+func (q *Queries) CountGMs(ctx context.Context) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countGMs)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countPlayers = `-- name: CountPlayers :one
 SELECT count(*) FROM players
 `
@@ -39,6 +51,40 @@ func (q *Queries) CountPlayers(ctx context.Context) (int64, error) {
 	var count int64
 	err := row.Scan(&count)
 	return count, err
+}
+
+const countPlayersByStatus = `-- name: CountPlayersByStatus :many
+SELECT status, count(*) AS n FROM players
+WHERE fingerprint != 'console'
+GROUP BY status
+`
+
+type CountPlayersByStatusRow struct {
+	Status string `json:"status"`
+	N      int64  `json:"n"`
+}
+
+func (q *Queries) CountPlayersByStatus(ctx context.Context) ([]CountPlayersByStatusRow, error) {
+	rows, err := q.db.QueryContext(ctx, countPlayersByStatus)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CountPlayersByStatusRow{}
+	for rows.Next() {
+		var i CountPlayersByStatusRow
+		if err := rows.Scan(&i.Status, &i.N); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const createPlayer = `-- name: CreatePlayer :exec
@@ -74,6 +120,21 @@ ON CONFLICT (fingerprint) DO NOTHING
 func (q *Queries) CreateProgress(ctx context.Context, fingerprint string) error {
 	_, err := q.db.ExecContext(ctx, createProgress, fingerprint)
 	return err
+}
+
+const deletePendingPlayer = `-- name: DeletePendingPlayer :execrows
+DELETE FROM players
+WHERE fingerprint = ? AND status = 'pending'
+`
+
+// DeletePendingPlayer removes an account a GM rejected. Only accounts
+// still waiting for approval can be removed this way.
+func (q *Queries) DeletePendingPlayer(ctx context.Context, fingerprint string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deletePendingPlayer, fingerprint)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const getPlayer = `-- name: GetPlayer :one
@@ -155,6 +216,24 @@ func (q *Queries) ListPlayers(ctx context.Context) ([]Player, error) {
 	return items, nil
 }
 
+const setPlayerRole = `-- name: SetPlayerRole :execrows
+UPDATE players SET role = ?
+WHERE fingerprint = ?
+`
+
+type SetPlayerRoleParams struct {
+	Role        string `json:"role"`
+	Fingerprint string `json:"fingerprint"`
+}
+
+func (q *Queries) SetPlayerRole(ctx context.Context, arg SetPlayerRoleParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setPlayerRole, arg.Role, arg.Fingerprint)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const setPlayerStatus = `-- name: SetPlayerStatus :execrows
 UPDATE players SET status = ?
 WHERE fingerprint = ?
@@ -171,6 +250,19 @@ func (q *Queries) SetPlayerStatus(ctx context.Context, arg SetPlayerStatusParams
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const upsertConsole = `-- name: UpsertConsole :exec
+INSERT INTO players (fingerprint, name, role, status, trust_level)
+VALUES ('console', 'Server console', 'gm', 'active', 1)
+ON CONFLICT (fingerprint) DO UPDATE SET role = 'gm', status = 'active'
+`
+
+// UpsertConsole creates the account the server operator's login links
+// sign in as. It has no key, so nobody can log in as it with one.
+func (q *Queries) UpsertConsole(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, upsertConsole)
+	return err
 }
 
 const upsertGM = `-- name: UpsertGM :exec

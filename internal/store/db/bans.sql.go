@@ -72,3 +72,52 @@ func (q *Queries) CreateBan(ctx context.Context, arg CreateBanParams) error {
 	)
 	return err
 }
+
+const deleteLocalBan = `-- name: DeleteLocalBan :execrows
+DELETE FROM bans
+WHERE fingerprint = ? AND source = 'local'
+`
+
+func (q *Queries) DeleteLocalBan(ctx context.Context, fingerprint string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteLocalBan, fingerprint)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const listLocalBans = `-- name: ListLocalBans :many
+SELECT fingerprint, source, category, reason, expires_at, created_at FROM bans
+WHERE source = 'local'
+ORDER BY created_at DESC
+`
+
+func (q *Queries) ListLocalBans(ctx context.Context) ([]Ban, error) {
+	rows, err := q.db.QueryContext(ctx, listLocalBans)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Ban{}
+	for rows.Next() {
+		var i Ban
+		if err := rows.Scan(
+			&i.Fingerprint,
+			&i.Source,
+			&i.Category,
+			&i.Reason,
+			&i.ExpiresAt,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

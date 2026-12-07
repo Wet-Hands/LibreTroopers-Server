@@ -17,3 +17,12 @@ ON CONFLICT (fingerprint, source) DO UPDATE SET
     category = excluded.category,
     reason = excluded.reason,
     expires_at = excluded.expires_at;
+
+-- name: ListLocalBans :many
+SELECT * FROM bans
+WHERE source = 'local'
+ORDER BY created_at DESC;
+
+-- name: DeleteLocalBan :execrows
+DELETE FROM bans
+WHERE fingerprint = ? AND source = 'local';
