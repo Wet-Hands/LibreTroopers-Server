@@ -1,4 +1,4 @@
-import type { Faction } from '../types.ts';
+import type { Faction } from './types.ts';
 
 const PLAYER = ['#4ea1ff', '#3ecf8e', '#7dd3fc'];
 const ENEMY = ['#ff6b6b', '#c084fc', '#f5b942', '#fb923c'];

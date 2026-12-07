@@ -1,15 +1,529 @@
 <script lang="ts">
+	import '#lib/app.css';
+	import { onMount, tick as nextFrame } from 'svelte';
+	import { replaceState } from '$app/navigation';
+	import { page } from '$app/state';
+	import { errorMessage, get } from '#lib/api.ts';
+	import { ago, when } from '#lib/admin/format.ts';
+	import { factionColors } from '#lib/colors.ts';
+	import GalaxyMap from '#lib/GalaxyMap.svelte';
+	import HistoryChart from '#lib/HistoryChart.svelte';
+	import type { HistoryPoint, Planet, PlanetHistory, WarState } from '#lib/types.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
+	let manifest = $derived(data.manifest);
+
+	const REFRESH_MS = 60_000;
+
+	let war = $state<WarState | null>(null);
+	let loadError = $state('');
+	let stale = $state(false);
+	let selected = $state(page.url.searchParams.get('planet') ?? '');
+	let history = $state<{ planet: string; points: HistoryPoint[] } | null>(null);
+	let copied = $state(false);
+
+	async function refresh() {
+		try {
+			war = await get<WarState>('/api/v1/war');
+			loadError = '';
+			stale = false;
+		} catch (err) {
+			if (war) stale = true;
+			else loadError = errorMessage(err);
+		}
+	}
+
+	onMount(() => {
+		refresh();
+		const timer = setInterval(() => {
+			if (!document.hidden) refresh();
+		}, REFRESH_MS);
+		const visible = () => {
+			if (!document.hidden) refresh();
+		};
+		document.addEventListener('visibilitychange', visible);
+		return () => {
+			clearInterval(timer);
+			document.removeEventListener('visibilitychange', visible);
+		};
+	});
+
+	// Lookups.
+	let colors = $derived(war ? factionColors(war.factions) : {});
+	let factionNames = $derived(Object.fromEntries((war?.factions ?? []).map((f) => [f.id, f.name])));
+	let names = (list: { id: string; name: string }[] | undefined) => Object.fromEntries((list ?? []).map((e) => [e.id, e.name]));
+	let sectorNames = $derived(names(war?.sectors));
+	let biomeNames = $derived(names(war?.biomes));
+	let missionNames = $derived(names(war?.mission_types));
+	let planetsById = $derived(new Map((war?.planets ?? []).map((p) => [p.id, p])));
+	let ours = $derived(war?.factions.find((f) => f.kind === 'player'));
+	let oursColor = $derived(ours ? colors[ours.id] : '#4ea1ff');
+
+	let held = $derived(
+		(war?.factions ?? []).map((f) => ({ ...f, color: colors[f.id], planets: war!.planets.filter((p) => p.owner === f.id).length }))
+	);
+	let attacked = $derived((war?.defense_events ?? []).map((e) => e.planet));
+	let arcs = $derived(
+		Object.fromEntries(
+			(war?.planets ?? []).filter((p) => p.liberation > 0 && p.liberation < 100).map((p) => [p.id, { value: p.liberation, color: oursColor }])
+		)
+	);
+	// Planets where something is happening: under attack, or partly liberated.
+	let fronts = $derived(
+		(war?.planets ?? [])
+			.filter((p) => attacked.includes(p.id) || (p.liberation > 0 && p.liberation < 100))
+			.toSorted((a, b) => Number(attacked.includes(b.id)) - Number(attacked.includes(a.id)) || b.liberation - a.liberation)
+	);
+	let bySector = $derived(
+		(war?.sectors ?? []).map((s) => ({ ...s, planets: war!.planets.filter((p) => p.sector === s.id) })).filter((s) => s.planets.length)
+	);
+	let neighbours = $derived.by(() => {
+		const out = new Map<string, string[]>();
+		for (const [a, b] of war?.supply_lines ?? []) {
+			out.set(a, [...(out.get(a) ?? []), b]);
+			out.set(b, [...(out.get(b) ?? []), a]);
+		}
+		return out;
+	});
+
+	let planet = $derived(selected ? planetsById.get(selected) : undefined);
+	let planetEvent = $derived(war?.defense_events.find((e) => e.planet === selected));
+
+	// The selected planet's history, read again whenever the war updates.
+	$effect(() => {
+		const id = planet?.id;
+		void war?.tick;
+		if (!id) return;
+		let cancelled = false;
+		get<PlanetHistory>(`/api/v1/war/history?planet=${encodeURIComponent(id)}`)
+			.then((h) => !cancelled && (history = { planet: id, points: h.points }))
+			.catch(() => !cancelled && (history = { planet: id, points: [] }));
+		return () => (cancelled = true);
+	});
+
+	async function select(id: string, scroll = false) {
+		selected = selected === id && !scroll ? '' : id;
+		const url = new URL(page.url.href);
+		if (selected) url.searchParams.set('planet', selected);
+		else url.searchParams.delete('planet');
+		replaceState(url, {});
+		if (scroll && selected) {
+			await nextFrame();
+			document.getElementById('planet')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+		}
+	}
+
+	function orderText(kind: string): string {
+		const s = kind.replace(/[_-]+/g, ' ');
+		return s.charAt(0).toUpperCase() + s.slice(1);
+	}
+
+	function orderPlanet(params: Record<string, unknown>): Planet | undefined {
+		return typeof params.planet === 'string' ? planetsById.get(params.planet) : undefined;
+	}
+
+	async function copyUrl() {
+		try {
+			await navigator.clipboard.writeText(manifest.public_url);
+			copied = true;
+			setTimeout(() => (copied = false), 2000);
+		} catch {
+			// Selecting the address by hand still works.
+		}
+	}
+
+	const registration: Record<string, string> = {
+		open: 'Anyone can join.',
+		invite: 'Joining needs an invite code from a GM.',
+		approval: 'A GM approves each new player.',
+		oidc: 'New players sign up with a sign-in provider.'
+	};
+	let browserSignIn = $derived(manifest.auth.passkeys || manifest.auth.providers.length > 0);
 </script>
 
 <svelte:head>
-	<title>{data.manifest.name} · LibreTroopers</title>
+	<title>{manifest.name} · LibreTroopers</title>
 </svelte:head>
 
-<h1>{data.manifest.name}</h1>
-<p>Registration: {data.manifest.registration}</p>
+<div class="app war">
+	<header>
+		<h1>{manifest.name}</h1>
+		{#if war}
+			<p class="status">
+				{#if war.paused}<span class="badge warn">War paused</span>{/if}
+				<span>Turn {war.tick.toLocaleString()}</span>
+				{#if war.last_tick_at}<span title={when(war.last_tick_at)}>last turn {ago(war.last_tick_at)}</span>{/if}
+				<span>{war.enlisted.toLocaleString()} {war.enlisted === 1 ? 'player' : 'players'}</span>
+				{#if stale}<span class="badge bad">Can't reach the server</span>{/if}
+			</p>
+		{/if}
+	</header>
 
-<!-- The live galaxy map, major order, war feed and planet pages go here. -->
-<p>The war map is not built yet.</p>
+	{#if loadError}
+		<div class="card">Couldn't load the war: {loadError}</div>
+	{:else if !war}
+		<p class="muted">Loading the war…</p>
+	{:else}
+		<section class="control" aria-label="Planets held">
+			<div class="bar" role="img" aria-label={held.map((f) => `${f.name}: ${f.planets}`).join(', ')}>
+				{#each held as f (f.id)}
+					{#if f.planets}<span style="flex: {f.planets}; background: {f.color}" title="{f.name}: {f.planets}"></span>{/if}
+				{/each}
+			</div>
+			<ul class="legend">
+				{#each held as f (f.id)}
+					<li><span class="dot" style="background: {f.color}"></span>{f.name} <strong>{f.planets}</strong></li>
+				{/each}
+			</ul>
+		</section>
+
+		<div class="layout">
+			<div class="map">
+				<GalaxyMap
+					planets={war.planets}
+					supplyLines={war.supply_lines}
+					{colors}
+					{factionNames}
+					{arcs}
+					alerts={attacked}
+					{selected}
+					label="Map of {manifest.name}"
+					onselect={(id) => select(id)}
+				/>
+				<p class="key muted">
+					<span><span class="ring-key" style="border-color: {oursColor}"></span>Liberation progress</span>
+					<span><span class="ring-key alert"></span>Under attack</span>
+					<span>Lines are supply lines.</span>
+				</p>
+			</div>
+
+			<aside>
+				{#if planet}
+					<section id="planet" class="card">
+						<div class="title">
+							<h2>{planet.name}</h2>
+							<button class="link" onclick={() => select('')} aria-label="Close">Close</button>
+						</div>
+						<p class="muted">{sectorNames[planet.sector] ?? planet.sector} · {biomeNames[planet.biome] ?? planet.biome}</p>
+						<p><span class="dot" style="background: {colors[planet.owner]}"></span>Held by {factionNames[planet.owner] ?? planet.owner}</p>
+						<div class="meter" aria-label="Liberation {Math.round(planet.liberation)}%">
+							<span style="width: {planet.liberation}%; background: {oursColor}"></span>
+						</div>
+						<p class="small">Liberation {planet.liberation.toFixed(1)}%</p>
+						{#if planetEvent}
+							<p class="alert-text">
+								Under attack by {factionNames[planetEvent.attacker] ?? planetEvent.attacker}. Defended {Math.round((100 * planetEvent.progress) / planetEvent.target_progress)}%,
+								ends {ago(planetEvent.deadline)}.
+							</p>
+						{/if}
+						{#if planet.description}<p>{planet.description}</p>{/if}
+						{#if planet.mission_types.length}
+							<h3>Missions</h3>
+							<ul class="plain">
+								{#each planet.mission_types as m}<li>{missionNames[m] ?? m}</li>{/each}
+							</ul>
+						{/if}
+						{#if neighbours.get(planet.id)?.length}
+							<h3>Supply lines to</h3>
+							<div class="links">
+								{#each neighbours.get(planet.id) ?? [] as n}
+									<button class="small" onclick={() => select(n, true)}>{planetsById.get(n)?.name ?? n}</button>
+								{/each}
+							</div>
+						{/if}
+						<h3>Liberation over the last 7 days</h3>
+						{#if history?.planet !== planet.id}
+							<p class="muted small">Loading…</p>
+						{:else if history.points.length}
+							<HistoryChart points={history.points} color={oursColor} {factionNames} />
+						{:else}
+							<p class="muted small">No turns recorded yet.</p>
+						{/if}
+					</section>
+				{:else}
+					<section class="card">
+						<h2>Fronts</h2>
+						{#if war.major_orders.length}
+							<h3>Major orders</h3>
+							<ul class="plain events">
+								{#each war.major_orders as o (o.id)}
+									{@const p = orderPlanet(o.params)}
+									<li>
+										<strong>{orderText(o.kind)}</strong>
+										{#if p}<button class="link" onclick={() => select(p.id, true)}>{p.name}</button>{/if}
+										<span class="muted small">Ends {ago(o.deadline)} · reward {o.reward.toLocaleString()}</span>
+									</li>
+								{/each}
+							</ul>
+						{/if}
+						{#if fronts.length}
+							<ul class="plain events">
+								{#each fronts as p (p.id)}
+									{@const e = war.defense_events.find((d) => d.planet === p.id)}
+									<li>
+										<button class="link" onclick={() => select(p.id, true)}>{p.name}</button>
+										{#if e}
+											<span class="alert-text small">under attack by {factionNames[e.attacker] ?? e.attacker}, ends {ago(e.deadline)}</span>
+										{:else}
+											<span class="muted small">{factionNames[p.owner] ?? p.owner}</span>
+										{/if}
+										{#if e}
+											{@const defended = Math.min(100, (100 * e.progress) / e.target_progress)}
+											<div class="meter thin"><span style="width: {defended}%; background: {oursColor}"></span></div>
+											<span class="small">{Math.round(defended)}% defended</span>
+										{:else}
+											<div class="meter thin"><span style="width: {p.liberation}%; background: {oursColor}"></span></div>
+											<span class="small">{Math.round(p.liberation)}% liberated</span>
+										{/if}
+									</li>
+								{/each}
+							</ul>
+						{:else if !war.major_orders.length}
+							<p class="muted">No planet is being fought over right now. Choose a planet on the map to see more.</p>
+						{/if}
+					</section>
+				{/if}
+
+				<section class="card join">
+					<h2>Join</h2>
+					<p>Add this galaxy in the LibreTroopers launcher:</p>
+					<div class="copy">
+						<code>{manifest.public_url}</code>
+						<button class="small" onclick={copyUrl}>{copied ? 'Copied' : 'Copy'}</button>
+					</div>
+					<p class="muted small">{registration[manifest.registration] ?? ''}</p>
+					{#if browserSignIn}
+						<p class="small"><a href="/login">Sign in on the website</a></p>
+					{/if}
+				</section>
+			</aside>
+		</div>
+
+		<h2>Sectors</h2>
+		<div class="sectors">
+			{#each bySector as s (s.id)}
+				<section class="card">
+					<h3>{s.name}</h3>
+					{#if s.description}<p class="muted small">{s.description}</p>{/if}
+					<table>
+						<thead><tr><th>Planet</th><th>Held by</th><th class="num">Liberation</th></tr></thead>
+						<tbody>
+							{#each s.planets as p (p.id)}
+								<tr class:current={p.id === selected}>
+									<td>
+										<button class="link" onclick={() => select(p.id, true)}>{p.name}</button>
+										{#if attacked.includes(p.id)}<span class="badge bad">Under attack</span>{/if}
+									</td>
+									<td><span class="owner"><span class="dot" style="background: {colors[p.owner]}"></span><span>{factionNames[p.owner] ?? p.owner}</span></span></td>
+									<td class="num">{Math.round(p.liberation)}%</td>
+								</tr>
+							{/each}
+						</tbody>
+					</table>
+				</section>
+			{/each}
+		</div>
+
+		<h2>Factions</h2>
+		<div class="cards">
+			{#each held as f (f.id)}
+				<section class="card faction" style="border-top-color: {f.color}">
+					<h3>{f.name}</h3>
+					<p class="muted small">{f.kind === 'player' ? 'Players' : 'Enemy'} · {f.planets} {f.planets === 1 ? 'planet' : 'planets'}</p>
+					{#if f.description}<p>{f.description}</p>{/if}
+				</section>
+			{/each}
+		</div>
+	{/if}
+</div>
+
+<style>
+	.war {
+		max-width: 82rem;
+		margin: 0 auto;
+	}
+	header h1 {
+		margin-bottom: 0.3rem;
+	}
+	.status {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.3rem 1rem;
+		margin: 0 0 1.2rem;
+		color: var(--muted);
+	}
+	.control {
+		margin-bottom: 1rem;
+	}
+	.bar {
+		display: flex;
+		gap: 2px;
+		height: 10px;
+		border-radius: 4px;
+		overflow: hidden;
+	}
+	.legend {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.3rem 1.4rem;
+		list-style: none;
+		margin: 0.5rem 0 0;
+		padding: 0;
+	}
+	.dot {
+		display: inline-block;
+		width: 0.65rem;
+		height: 0.65rem;
+		border-radius: 50%;
+		margin-right: 0.4rem;
+		vertical-align: baseline;
+	}
+	.layout {
+		display: grid;
+		gap: 1rem;
+		grid-template-columns: minmax(0, 1fr);
+	}
+	@media (min-width: 960px) {
+		.layout {
+			grid-template-columns: minmax(0, 1fr) 22rem;
+			align-items: start;
+		}
+	}
+	aside {
+		display: flex;
+		flex-direction: column;
+		gap: 1rem;
+	}
+	aside h2 {
+		margin-top: 0;
+	}
+	aside h3 {
+		font-size: 0.9rem;
+		margin: 1rem 0 0.4rem;
+	}
+	.title {
+		display: flex;
+		justify-content: space-between;
+		align-items: baseline;
+	}
+	.key {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.3rem 1.2rem;
+		font-size: 0.82rem;
+		margin: 0.5rem 0 0;
+	}
+	.ring-key {
+		display: inline-block;
+		width: 0.7rem;
+		height: 0.7rem;
+		border: 2px solid;
+		border-radius: 50%;
+		margin-right: 0.4rem;
+		vertical-align: -0.1rem;
+	}
+	.ring-key.alert {
+		border: 2px dashed var(--bad);
+	}
+	.meter {
+		height: 8px;
+		background: var(--panel-raised);
+		border-radius: 4px;
+		overflow: hidden;
+		margin: 0.6rem 0 0.25rem;
+	}
+	.meter.thin {
+		height: 5px;
+		margin: 0.3rem 0 0.15rem;
+	}
+	.meter span {
+		display: block;
+		height: 100%;
+		border-radius: 4px;
+	}
+	.small {
+		font-size: 0.85rem;
+	}
+	p.small {
+		margin: 0;
+	}
+	.alert-text {
+		color: var(--bad);
+	}
+	.plain {
+		list-style: none;
+		padding: 0;
+		margin: 0;
+	}
+	.events li {
+		padding: 0.55rem 0;
+		border-bottom: 1px solid var(--line);
+	}
+	.events li:last-child {
+		border-bottom: 0;
+	}
+	.events .link {
+		margin-right: 0.4rem;
+		font-weight: 600;
+	}
+	.links {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.4rem;
+	}
+	.copy {
+		display: flex;
+		gap: 0.5rem;
+		align-items: center;
+		margin-bottom: 0.6rem;
+	}
+	.copy code {
+		background: var(--bg);
+		border: 1px solid var(--line);
+		border-radius: 6px;
+		padding: 0.3rem 0.5rem;
+		overflow-wrap: anywhere;
+		flex: 1;
+	}
+	.join p {
+		margin: 0 0 0.5rem;
+	}
+	.sectors {
+		display: grid;
+		gap: 1rem;
+		grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));
+	}
+	.sectors h3,
+	.faction h3 {
+		margin: 0 0 0.3rem;
+	}
+	.sectors table {
+		margin-top: 0.4rem;
+		font-size: 0.9rem;
+	}
+	.sectors tr.current td {
+		background: var(--panel-raised);
+	}
+	.owner {
+		display: flex;
+		align-items: baseline;
+	}
+	.owner .dot {
+		flex: none;
+	}
+	.sectors .badge {
+		margin-left: 0.3rem;
+	}
+	.num {
+		text-align: right;
+		white-space: nowrap;
+	}
+	.faction {
+		border-top: 3px solid;
+	}
+	.faction p {
+		margin: 0.3rem 0 0;
+	}
+</style>

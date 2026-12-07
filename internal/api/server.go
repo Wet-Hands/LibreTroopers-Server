@@ -241,7 +241,12 @@ func (s *Server) GetWar(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, s.warState(snap))
+	counts, err := s.deps.Admin.CountPlayers(r.Context())
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, s.warState(snap, int(counts["active"])))
 }
 
 // GetWarHistory implements ServerInterface.

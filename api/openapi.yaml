@@ -1784,7 +1784,7 @@ components:
             type: string
     WarState:
       type: object
-      required: [tick, paused, tick_minutes, ruleset_version, factions, sectors, planets, supply_lines, defense_events, major_orders]
+      required: [tick, paused, tick_minutes, ruleset_version, enlisted, factions, sectors, biomes, mission_types, planets, supply_lines, defense_events, major_orders]
       properties:
         tick:
           type: integer
@@ -1799,6 +1799,9 @@ components:
           type: integer
         ruleset_version:
           type: string
+        enlisted:
+          type: integer
+          description: Players with an active account.
         factions:
           type: array
           items:
@@ -1807,6 +1810,15 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Sector"
+        biomes:
+          type: array
+          items:
+            $ref: "#/components/schemas/NamedEntry"
+        mission_types:
+          type: array
+          description: Names of the mission types planets list.
+          items:
+            $ref: "#/components/schemas/NamedEntry"
         planets:
           type: array
           items:
@@ -1842,6 +1854,8 @@ components:
         color:
           type: string
           description: "#rrggbb, if the ruleset sets one."
+        description:
+          type: string
     Sector:
       type: object
       required: [id, name]
@@ -1849,6 +1863,8 @@ components:
         id:
           type: string
         name:
+          type: string
+        description:
           type: string
     Planet:
       type: object
@@ -1875,6 +1891,8 @@ components:
           type: array
           items:
             type: string
+        description:
+          type: string
     Position:
       type: object
       required: [x, y]

@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { api, get } from '#lib/api.ts';
-	import { factionColors } from '#lib/admin/colors.ts';
+	import { factionColors } from '#lib/colors.ts';
 	import { act } from '#lib/admin/format.ts';
-	import GalaxyMap from '#lib/admin/GalaxyMap.svelte';
+	import GalaxyMap from '#lib/GalaxyMap.svelte';
 	import NamedList from '#lib/admin/NamedList.svelte';
 	import PlanetEditor from '#lib/admin/PlanetEditor.svelte';
 	import { refreshOverview } from '#lib/admin/state.svelte.ts';

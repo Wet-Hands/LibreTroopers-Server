@@ -104,6 +104,7 @@ export interface Faction {
 	name: string;
 	kind: 'player' | 'enemy';
 	color?: string;
+	description?: string;
 }
 
 export interface NamedEntry {
@@ -289,4 +290,66 @@ export interface AdminAuth {
 	callback_url: string;
 	passkeys: { enabled: boolean; rp_id: string; origin: string; problem?: string };
 	providers: AdminProvider[];
+}
+
+/** What the map needs to draw a planet. */
+export interface MapPlanet {
+	id: string;
+	name: string;
+	owner: string;
+	liberation: number;
+	position: Position;
+}
+
+export interface Planet extends MapPlanet {
+	sector: string;
+	biome: string;
+	mission_types: string[];
+	description?: string;
+}
+
+export interface DefenseEvent {
+	id: number;
+	planet: string;
+	attacker: string;
+	progress: number;
+	target_progress: number;
+	deadline: string;
+}
+
+export interface MajorOrder {
+	id: number;
+	kind: string;
+	params: Record<string, unknown>;
+	reward: number;
+	deadline: string;
+}
+
+export interface WarState {
+	tick: number;
+	paused: boolean;
+	last_tick_at?: string | null;
+	tick_minutes: number;
+	ruleset_version: string;
+	enlisted: number;
+	factions: Faction[];
+	sectors: NamedEntry[];
+	biomes: NamedEntry[];
+	mission_types: NamedEntry[];
+	planets: Planet[];
+	supply_lines: [string, string][];
+	defense_events: DefenseEvent[];
+	major_orders: MajorOrder[];
+}
+
+export interface HistoryPoint {
+	tick: number;
+	liberation: number;
+	owner: string;
+	recorded_at: string;
+}
+
+export interface PlanetHistory {
+	planet: string;
+	points: HistoryPoint[];
 }

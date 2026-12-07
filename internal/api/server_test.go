@@ -335,6 +335,19 @@ func TestWar(t *testing.T) {
 	if ws.DefenseEvents == nil || ws.MajorOrders == nil {
 		t.Error("empty lists should be [] not null")
 	}
+	if len(ws.Biomes) != 5 || len(ws.MissionTypes) != 3 || ws.Enlisted != 0 {
+		t.Errorf("war = %d biomes, %d mission types, %d enlisted", len(ws.Biomes), len(ws.MissionTypes), ws.Enlisted)
+	}
+	for _, f := range ws.Factions {
+		if f.Description == nil {
+			t.Errorf("faction %s has no description", f.Id)
+		}
+	}
+	ts.register(t, newPlayer(t), "Rookie", "")
+	ts.call(t, "GET", "/api/v1/war", "", nil, &ws)
+	if ws.Enlisted != 1 {
+		t.Errorf("enlisted = %d after one registration", ws.Enlisted)
+	}
 	for _, p := range ws.Planets {
 		if p.Id == "ochre" && (p.Owner != "brood" || p.Liberation != 20 || len(p.MissionTypes) != 2 || p.Sector != "dustway") {
 			t.Errorf("ochre = %+v", p)
