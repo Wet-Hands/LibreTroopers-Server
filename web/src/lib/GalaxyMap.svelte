@@ -253,7 +253,7 @@
 			['--map-sector-label', c.sector_labels],
 			['--map-attack', c.attack],
 			['--map-selection', c.selection],
-			['--map-territory', layout ? String(layout.territory_opacity) : undefined]
+			['--map-territory', typeof layout?.territory_opacity === 'number' ? String(layout.territory_opacity) : undefined]
 		];
 		return vars
 			.filter(([, v]) => v)

@@ -2,6 +2,8 @@ package api
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -50,6 +52,14 @@ func TestWarMap(t *testing.T) {
 	}
 	if !m.Layers.Sectors || m.View.Zoom != 1 || m.MaxZoom != ruleset.DefaultMaxZoom {
 		t.Errorf("map = %+v", m)
+	}
+
+	// The ETag is the body's hash, so a browser can't keep a map from an
+	// older server version that sent another shape for the same ruleset.
+	raw, body := ts.get(t, "/api/v1/war/map")
+	sum := sha256.Sum256([]byte(body))
+	if raw.Header.Get("ETag") != `"map-`+hex.EncodeToString(sum[:12])+`"` {
+		t.Errorf("ETag %s isn't the body's hash", raw.Header.Get("ETag"))
 	}
 
 	// The same ruleset gives the same map, so clients can revalidate cheaply.

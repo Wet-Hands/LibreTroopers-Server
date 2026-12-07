@@ -72,7 +72,7 @@
 	let missionNames = $derived(names(war?.mission_types));
 	let planetsById = $derived(new Map((war?.planets ?? []).map((p) => [p.id, p])));
 	let ours = $derived(war?.factions.find((f) => f.kind === 'player'));
-	let oursColor = $derived(layout?.colors.liberation ?? (ours ? colors[ours.id] : 'var(--accent)'));
+	let oursColor = $derived(layout?.colors?.liberation ?? (ours ? colors[ours.id] : 'var(--accent)'));
 
 	let held = $derived(
 		(war?.factions ?? []).map((f) => ({ ...f, color: colors[f.id], planets: war!.planets.filter((p) => p.owner === f.id).length }))

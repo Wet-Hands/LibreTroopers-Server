@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/wet-hands/libretroopers-server/internal/admin"
@@ -56,6 +57,8 @@ type Deps struct {
 type Server struct {
 	deps Deps
 	log  *slog.Logger
+	// mapCache holds the current ruleset's map, encoded.
+	mapCache atomic.Pointer[encodedMap]
 }
 
 var _ ServerInterface = (*Server)(nil)

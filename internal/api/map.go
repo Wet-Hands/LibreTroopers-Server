@@ -2,6 +2,8 @@ package api
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -23,15 +25,45 @@ const backgroundPrefix = "map/background."
 
 // GetWarMap implements ServerInterface.
 func (s *Server) GetWarMap(w http.ResponseWriter, r *http.Request) {
-	rs := s.deps.War.Ruleset()
-	etag := `"map-` + rs.SHA256 + `"`
-	w.Header().Set("ETag", etag)
+	m, err := s.encodedMap()
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	w.Header().Set("ETag", m.etag)
 	w.Header().Set("Cache-Control", "no-cache")
-	if r.Header.Get("If-None-Match") == etag {
+	if r.Header.Get("If-None-Match") == m.etag {
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}
-	writeJSON(w, http.StatusOK, mapLayout(rs))
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = w.Write(m.body)
+}
+
+// encodedMap is the map as GetWarMap sends it. Its ETag is a hash of
+// the body itself, not of the ruleset, so a browser never keeps a map
+// cached from an older server that sent it in another shape.
+type encodedMap struct {
+	rs   *ruleset.Ruleset
+	body []byte
+	etag string
+}
+
+// encodedMap encodes the current ruleset's map once, and reuses it until
+// the ruleset changes.
+func (s *Server) encodedMap() (*encodedMap, error) {
+	rs := s.deps.War.Ruleset()
+	if m := s.mapCache.Load(); m != nil && m.rs == rs {
+		return m, nil
+	}
+	body, err := json.Marshal(mapLayout(rs))
+	if err != nil {
+		return nil, err
+	}
+	sum := sha256.Sum256(body)
+	m := &encodedMap{rs: rs, body: body, etag: `"map-` + hex.EncodeToString(sum[:12]) + `"`}
+	s.mapCache.Store(m)
+	return m, nil
 }
 
 func mapLayout(rs *ruleset.Ruleset) MapLayout {
