@@ -25,7 +25,7 @@
 		'galaxy.registration': { open: 'Open', invite: 'Invite code', approval: 'GM approval', oidc: 'Sign-in provider only' },
 		'theme.scheme': { dark: 'Dark', light: 'Light', auto: "Follow each visitor's device" },
 		'format.clock': { browser: "Each visitor's browser", '24h': '24-hour', '12h': '12-hour' },
-		'home.sections': { control: 'Planets held bar', fronts: 'Fronts', join: 'Join box', sectors: 'Sectors list', factions: 'Factions' }
+		'home.sections': { control: 'Planets held bar', fronts: 'Fronts', news: 'News', join: 'Join box', sectors: 'Sectors list', factions: 'Factions' }
 	};
 	const label = (o: string) => LABELS[setting.key]?.[o] ?? o;
 

@@ -47,7 +47,7 @@ func TestSiteDefaults(t *testing.T) {
 	if site.Title != "Test Galaxy" || site.Scheme != "dark" || site.Colors.Dark.Accent != "#4ea1ff" || site.Fonts.Body.Id != "system" || site.Fonts.Headings.Id != "system" {
 		t.Errorf("site = %+v", site)
 	}
-	if site.Terms["planet"] != (SiteTerm{One: "planet", Other: "planets"}) || site.Words["fronts"] != "Fronts" || len(site.Home.Sections) != 5 || site.Nav.Map != "War map" {
+	if site.Terms["planet"] != (SiteTerm{One: "planet", Other: "planets"}) || site.Words["fronts"] != "Fronts" || len(site.Home.Sections) != 6 || site.Nav.Map != "War map" {
 		t.Errorf("site = %+v", site)
 	}
 	if site.LogoUrl != nil || site.CustomCssUrl != nil || len(site.FooterLinks) != 0 {

@@ -145,6 +145,8 @@ Send `Authorization: Bearer <token>` on authenticated requests. Sessions last 24
 | `GET /api/v1/war/history?planet=<id>&from=&to=` | None | A planet's liberation over time (RFC 3339 times; default the last 7 days) |
 | `GET /api/v1/war/map` | None | How to draw the map: bounds, background, grid, planet scale, default layers, starting view, and each sector's territory as polygons with its color, label spot and borders. Changes only with `ruleset_version`; it sends an `ETag`. |
 | `GET /api/v1/war/map/background` | None | The background image, if the map has one |
+| `GET /api/v1/posts?limit=&offset=` | None | The galaxy's news, pinned posts first, then newest first, with the total count. Bodies are Markdown. Scheduled posts appear once their time comes, so ask again rather than caching. |
+| `GET /api/v1/posts/<id>` | None | One published post |
 | `GET /api/v1/site` | None | The website's look as GMs set it: title, logo, colors (dark and light), fonts, and the names it uses for planets, sectors, players and so on. Use the names and colors to match the galaxy's website. |
 
 The war changes once per tick (`tick_minutes` in the war state, 5 by default), so polling `/api/v1/war` more often gains nothing. Live updates over a WebSocket come later.

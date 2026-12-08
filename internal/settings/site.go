@@ -67,7 +67,7 @@ var FontStacks = map[string]string{
 
 // HomeSections are the parts of the home page a GM can show, hide and
 // order.
-var HomeSections = []string{"control", "fronts", "join", "sectors", "factions"}
+var HomeSections = []string{"control", "fronts", "news", "join", "sectors", "factions"}
 
 // Palette names the colors of one color scheme, in the order the
 // settings page shows them, with their labels.
@@ -177,11 +177,12 @@ func buildSiteDefs() []Def {
 	defs = append(defs,
 		// Home page and formats.
 		Def{Key: "home.sections", Group: "Home page", Label: "Sections", Kind: KindList, Options: HomeSections, Default: slices.Clone(HomeSections),
-			Help: "Which parts of the home page show, and in what order. The map and planet details always show. Fronts and Join share the sidebar; Sectors and Factions go under the map."},
+			Help: "Which parts of the home page show, and in what order. The map and planet details always show. Fronts, News and Join share the sidebar; Sectors and Factions go under the map. News shows the latest posts once there are any."},
 		Def{Key: "home.show_player_count", Group: "Home page", Label: "Show the number of players", Kind: KindBool, Default: true},
 		Def{Key: "home.join_text", Group: "Home page", Label: "Join box text", Kind: KindText, Min: 1, Max: 300, Default: "Add this galaxy in the LibreTroopers launcher:",
 			Help: "Shown above the galaxy's address."},
 		Def{Key: "nav.map", Group: "Home page", Label: "Map link", Kind: KindString, Min: 1, Max: 40, Default: "War map"},
+		Def{Key: "nav.news", Group: "Home page", Label: "News link", Kind: KindString, Min: 1, Max: 40, Default: "News"},
 		Def{Key: "nav.account", Group: "Home page", Label: "Account link", Kind: KindString, Min: 1, Max: 40, Default: "Account"},
 		Def{Key: "nav.admin", Group: "Home page", Label: "Admin link", Kind: KindString, Min: 1, Max: 40, Default: "Admin"},
 		Def{Key: "format.locale", Group: "Home page", Label: "Date and number format", Kind: KindString, Min: 0, Max: 35, Pattern: localeRE, Default: "",

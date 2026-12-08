@@ -77,6 +77,7 @@
 		{ href: '/admin/players', label: 'Players' },
 		{ href: '/admin/invites', label: 'Invites' },
 		{ href: '/admin/galaxy', label: 'Galaxy' },
+		{ href: '/admin/posts', label: 'Posts' },
 		{ href: '/admin/settings', label: 'Settings' },
 		{ href: '/admin/signin', label: 'Sign-in' },
 		{ href: '/admin/audit', label: 'Audit log' }

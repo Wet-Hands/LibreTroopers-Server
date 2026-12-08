@@ -76,7 +76,7 @@ func (s *Server) site() Site {
 	out.Home.Sections = append([]string{}, v["home.sections"].([]string)...)
 	out.Home.ShowPlayerCount = v["home.show_player_count"].(bool)
 	out.Home.JoinText = str("home.join_text")
-	out.Nav.Map, out.Nav.Account, out.Nav.Admin = str("nav.map"), str("nav.account"), str("nav.admin")
+	out.Nav.Map, out.Nav.News, out.Nav.Account, out.Nav.Admin = str("nav.map"), str("nav.news"), str("nav.account"), str("nav.admin")
 	out.Format.Locale = str("format.locale")
 	out.Format.Clock = SiteFormatClock(str("format.clock"))
 	if css := str("theme.custom_css"); strings.TrimSpace(css) != "" {

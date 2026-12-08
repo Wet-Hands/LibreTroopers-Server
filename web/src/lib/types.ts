@@ -472,7 +472,7 @@ export interface SiteFont {
 	url?: string;
 }
 
-export type HomeSection = 'control' | 'fronts' | 'join' | 'sectors' | 'factions';
+export type HomeSection = 'control' | 'fronts' | 'news' | 'join' | 'sectors' | 'factions';
 
 /** The website's look and names, as GMs set them in Settings. */
 export interface Site {
@@ -490,9 +490,52 @@ export interface Site {
 	terms: Record<string, SiteTerm>;
 	words: Record<string, string>;
 	home: { sections: HomeSection[]; show_player_count: boolean; join_text: string };
-	nav: { map: string; account: string; admin: string };
+	nav: { map: string; news: string; account: string; admin: string };
 	format: { locale: string; clock: 'browser' | '24h' | '12h' };
 	theme_css_url: string;
 	custom_css_url?: string;
 	custom_css_admin: boolean;
+}
+
+/** A published news post. The body is Markdown. */
+export interface Post {
+	id: number;
+	title: string;
+	body: string;
+	pinned: boolean;
+	published_at: string;
+	updated_at: string;
+}
+
+export interface PostPage {
+	posts: Post[];
+	total: number;
+}
+
+export type PostStatus = 'draft' | 'published' | 'archived';
+
+/** A post as GMs see it; state is "scheduled" for a published post whose time is ahead. */
+export interface AdminPost {
+	id: number;
+	title: string;
+	body: string;
+	pinned: boolean;
+	status: PostStatus;
+	state: PostStatus | 'scheduled';
+	publish_at?: string | null;
+	created_by: string;
+	created_by_name: string;
+	created_at: string;
+	updated_by: string;
+	updated_by_name: string;
+	updated_at: string;
+}
+
+export interface PostDraft {
+	title: string;
+	body: string;
+	pinned: boolean;
+	status: PostStatus;
+	publish_at?: string | null;
+	publish_now?: boolean;
 }
