@@ -86,6 +86,22 @@ export interface AdminOverview {
 	warnings: string[];
 }
 
+export interface AIToken {
+	id: string;
+	player_id: string;
+	player_name?: string;
+	name: string;
+	scope: 'read';
+	created_at: string;
+	expires_at?: string;
+	last_used_at?: string;
+}
+
+export interface AITokenCreated {
+	token: AIToken;
+	secret: string;
+}
+
 export interface Invite {
 	code: string;
 	created_by: string;

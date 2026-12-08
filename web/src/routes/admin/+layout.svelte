@@ -80,6 +80,7 @@
 		{ href: '/admin/posts', label: 'Posts' },
 		{ href: '/admin/settings', label: 'Settings' },
 		{ href: '/admin/signin', label: 'Sign-in' },
+		{ href: '/admin/ai', label: 'AI assistants' },
 		{ href: '/admin/audit', label: 'Audit log' }
 	];
 

@@ -14,6 +14,21 @@ import (
 	"github.com/oapi-codegen/runtime"
 )
 
+// Defines values for AITokenScope.
+const (
+	Read AITokenScope = "read"
+)
+
+// Valid indicates whether the value is a known member of the AITokenScope enum.
+func (e AITokenScope) Valid() bool {
+	switch e {
+	case Read:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AdminFactionKind.
 const (
 	AdminFactionKindEnemy  AdminFactionKind = "enemy"
@@ -477,6 +492,46 @@ func (e AdminListPlayersParamsStatus) Valid() bool {
 	default:
 		return false
 	}
+}
+
+// AIToken defines model for AIToken.
+type AIToken struct {
+	CreatedAt  time.Time  `json:"created_at"`
+	ExpiresAt  *time.Time `json:"expires_at,omitempty"`
+	Id         string     `json:"id"`
+	LastUsedAt *time.Time `json:"last_used_at,omitempty"`
+
+	// Name What the GM called it, such as the assistant it's for.
+	Name string `json:"name"`
+
+	// PlayerId The GM the token acts for.
+	PlayerId   string  `json:"player_id"`
+	PlayerName *string `json:"player_name,omitempty"`
+
+	// Scope What the token may do. "read" can only look at the war.
+	Scope AITokenScope `json:"scope"`
+}
+
+// AITokenScope What the token may do. "read" can only look at the war.
+type AITokenScope string
+
+// AITokenCreated defines model for AITokenCreated.
+type AITokenCreated struct {
+	// Secret The token to give the assistant, as "Authorization: Bearer <secret>" on /mcp. Shown only this once.
+	Secret string  `json:"secret"`
+	Token  AIToken `json:"token"`
+}
+
+// AITokenList defines model for AITokenList.
+type AITokenList struct {
+	Tokens []AIToken `json:"tokens"`
+}
+
+// AITokenRequest defines model for AITokenRequest.
+type AITokenRequest struct {
+	// ExpiresInDays How long the token works. 0 means until revoked.
+	ExpiresInDays *int   `json:"expires_in_days,omitempty"`
+	Name          string `json:"name"`
 }
 
 // AddKeyRequest defines model for AddKeyRequest.
@@ -1805,6 +1860,9 @@ type GetWarHistoryParams struct {
 	To *time.Time `form:"to,omitempty" json:"to,omitempty"`
 }
 
+// AdminCreateAITokenJSONRequestBody defines body for AdminCreateAIToken for application/json ContentType.
+type AdminCreateAITokenJSONRequestBody = AITokenRequest
+
 // AdminPutProviderJSONRequestBody defines body for AdminPutProvider for application/json ContentType.
 type AdminPutProviderJSONRequestBody = ProviderInput
 
@@ -1900,6 +1958,15 @@ type ServerInterface interface {
 	// GetManifest Galaxy manifest
 	// (GET /.well-known/libretroopers.json)
 	GetManifest(w http.ResponseWriter, r *http.Request)
+	// AdminListAITokens Every GM's AI tokens, newest first
+	// (GET /api/v1/admin/ai-tokens)
+	AdminListAITokens(w http.ResponseWriter, r *http.Request)
+	// AdminCreateAIToken Make a read-only AI token for the calling GM
+	// (POST /api/v1/admin/ai-tokens)
+	AdminCreateAIToken(w http.ResponseWriter, r *http.Request)
+	// AdminRevokeAIToken Revoke an AI token
+	// (DELETE /api/v1/admin/ai-tokens/{id})
+	AdminRevokeAIToken(w http.ResponseWriter, r *http.Request, id string)
 	// AdminAuditLog The audit log, newest first
 	// (GET /api/v1/admin/audit)
 	AdminAuditLog(w http.ResponseWriter, r *http.Request, params AdminAuditLogParams)
@@ -2144,6 +2211,60 @@ func (siw *ServerInterfaceWrapper) GetManifest(w http.ResponseWriter, r *http.Re
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetManifest(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminListAITokens operation middleware
+func (siw *ServerInterfaceWrapper) AdminListAITokens(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminListAITokens(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminCreateAIToken operation middleware
+func (siw *ServerInterfaceWrapper) AdminCreateAIToken(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminCreateAIToken(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminRevokeAIToken operation middleware
+func (siw *ServerInterfaceWrapper) AdminRevokeAIToken(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminRevokeAIToken(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3971,6 +4092,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/admin/invites", wrapper.AdminListInvites)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/admin/invites", wrapper.AdminCreateInvite)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/v1/admin/invites/{code}", wrapper.AdminDeleteInvite)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/admin/ai-tokens", wrapper.AdminListAITokens)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/admin/ai-tokens", wrapper.AdminCreateAIToken)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/v1/admin/ai-tokens/{id}", wrapper.AdminRevokeAIToken)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/admin/galaxy", wrapper.AdminGetGalaxy)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/admin/galaxy/reset", wrapper.AdminResetGalaxy)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/v1/admin/galaxy/planets/{id}", wrapper.AdminDeletePlanet)

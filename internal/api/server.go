@@ -19,6 +19,7 @@ import (
 	"github.com/wet-hands/libretroopers-server/internal/admin"
 	"github.com/wet-hands/libretroopers-server/internal/auth"
 	"github.com/wet-hands/libretroopers-server/internal/config"
+	"github.com/wet-hands/libretroopers-server/internal/mcpserver"
 	"github.com/wet-hands/libretroopers-server/internal/news"
 	"github.com/wet-hands/libretroopers-server/internal/ops"
 	"github.com/wet-hands/libretroopers-server/internal/ruleset"
@@ -87,6 +88,16 @@ func NewHandler(deps Deps) http.Handler {
 		},
 	})
 	mux.Handle("GET /healthz", ops.Healthz(deps.Store))
+	mux.Handle(mcpserver.Path, mcpserver.NewHandler(mcpserver.Deps{
+		Settings: deps.Settings,
+		Store:    deps.Store,
+		Auth:     deps.Auth,
+		War:      deps.War,
+		Admin:    deps.Admin,
+		News:     deps.News,
+		Version:  deps.Version,
+		Log:      log,
+	}))
 	if deps.Web != nil {
 		mux.Handle("/", s.withSiteHead(deps.Web))
 	}

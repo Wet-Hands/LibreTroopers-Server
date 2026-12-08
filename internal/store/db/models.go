@@ -9,6 +9,17 @@ import (
 	"time"
 )
 
+type AiToken struct {
+	ID         string       `json:"id"`
+	PlayerID   string       `json:"player_id"`
+	Name       string       `json:"name"`
+	Scope      string       `json:"scope"`
+	TokenHash  []byte       `json:"token_hash"`
+	CreatedAt  time.Time    `json:"created_at"`
+	ExpiresAt  sql.NullTime `json:"expires_at"`
+	LastUsedAt sql.NullTime `json:"last_used_at"`
+}
+
 type AuditLog struct {
 	ID      int64     `json:"id"`
 	At      time.Time `json:"at"`
