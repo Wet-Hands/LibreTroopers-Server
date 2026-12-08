@@ -71,24 +71,6 @@ func (e AdminOverviewRegistration) Valid() bool {
 	}
 }
 
-// Defines values for AdminPlayerRole.
-const (
-	AdminPlayerRoleGm     AdminPlayerRole = "gm"
-	AdminPlayerRolePlayer AdminPlayerRole = "player"
-)
-
-// Valid indicates whether the value is a known member of the AdminPlayerRole enum.
-func (e AdminPlayerRole) Valid() bool {
-	switch e {
-	case AdminPlayerRoleGm:
-		return true
-	case AdminPlayerRolePlayer:
-		return true
-	default:
-		return false
-	}
-}
-
 // Defines values for AdminPlayerStatus.
 const (
 	AdminPlayerStatusActive  AdminPlayerStatus = "active"
@@ -164,6 +146,27 @@ func (e AdminProviderKind) Valid() bool {
 	case AdminProviderKindOauth2:
 		return true
 	case AdminProviderKindOidc:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AdminRoleBuiltin.
+const (
+	AdminRoleBuiltinEmpty      AdminRoleBuiltin = ""
+	AdminRoleBuiltinEveryone   AdminRoleBuiltin = "everyone"
+	AdminRoleBuiltinGamemaster AdminRoleBuiltin = "gamemaster"
+)
+
+// Valid indicates whether the value is a known member of the AdminRoleBuiltin enum.
+func (e AdminRoleBuiltin) Valid() bool {
+	switch e {
+	case AdminRoleBuiltinEmpty:
+		return true
+	case AdminRoleBuiltinEveryone:
+		return true
+	case AdminRoleBuiltinGamemaster:
 		return true
 	default:
 		return false
@@ -278,6 +281,90 @@ func (e BanRequestCategory) Valid() bool {
 	case BanRequestCategoryHarassment:
 		return true
 	case BanRequestCategoryOther:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ClanDetailJoinMode.
+const (
+	ClanDetailJoinModeInvite  ClanDetailJoinMode = "invite"
+	ClanDetailJoinModeOpen    ClanDetailJoinMode = "open"
+	ClanDetailJoinModeRequest ClanDetailJoinMode = "request"
+)
+
+// Valid indicates whether the value is a known member of the ClanDetailJoinMode enum.
+func (e ClanDetailJoinMode) Valid() bool {
+	switch e {
+	case ClanDetailJoinModeInvite:
+		return true
+	case ClanDetailJoinModeOpen:
+		return true
+	case ClanDetailJoinModeRequest:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ClanDraftJoinMode.
+const (
+	ClanDraftJoinModeInvite  ClanDraftJoinMode = "invite"
+	ClanDraftJoinModeOpen    ClanDraftJoinMode = "open"
+	ClanDraftJoinModeRequest ClanDraftJoinMode = "request"
+)
+
+// Valid indicates whether the value is a known member of the ClanDraftJoinMode enum.
+func (e ClanDraftJoinMode) Valid() bool {
+	switch e {
+	case ClanDraftJoinModeInvite:
+		return true
+	case ClanDraftJoinModeOpen:
+		return true
+	case ClanDraftJoinModeRequest:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ClanRankKind.
+const (
+	ClanRankKindEmpty  ClanRankKind = ""
+	ClanRankKindLeader ClanRankKind = "leader"
+	ClanRankKindMember ClanRankKind = "member"
+)
+
+// Valid indicates whether the value is a known member of the ClanRankKind enum.
+func (e ClanRankKind) Valid() bool {
+	switch e {
+	case ClanRankKindEmpty:
+		return true
+	case ClanRankKindLeader:
+		return true
+	case ClanRankKindMember:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ClanSummaryJoinMode.
+const (
+	ClanSummaryJoinModeInvite  ClanSummaryJoinMode = "invite"
+	ClanSummaryJoinModeOpen    ClanSummaryJoinMode = "open"
+	ClanSummaryJoinModeRequest ClanSummaryJoinMode = "request"
+)
+
+// Valid indicates whether the value is a known member of the ClanSummaryJoinMode enum.
+func (e ClanSummaryJoinMode) Valid() bool {
+	switch e {
+	case ClanSummaryJoinModeInvite:
+		return true
+	case ClanSummaryJoinModeOpen:
+		return true
+	case ClanSummaryJoinModeRequest:
 		return true
 	default:
 		return false
@@ -410,24 +497,6 @@ func (e ProviderInputKind) Valid() bool {
 	case ProviderInputKindOauth2:
 		return true
 	case ProviderInputKindOidc:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for RoleRequestRole.
-const (
-	RoleRequestRoleGm     RoleRequestRole = "gm"
-	RoleRequestRolePlayer RoleRequestRole = "player"
-)
-
-// Valid indicates whether the value is a known member of the RoleRequestRole enum.
-func (e RoleRequestRole) Valid() bool {
-	switch e {
-	case RoleRequestRoleGm:
-		return true
-	case RoleRequestRolePlayer:
 		return true
 	default:
 		return false
@@ -608,12 +677,15 @@ type AdminOverview struct {
 	Me         AdminPlayer `json:"me"`
 
 	// OverriddenSettings Settings a GM changed in the admin panel, which win over the config.
-	OverriddenSettings []string                  `json:"overridden_settings"`
-	Players            PlayerCounts              `json:"players"`
-	Registration       AdminOverviewRegistration `json:"registration"`
-	Ruleset            AdminRulesetInfo          `json:"ruleset"`
-	ServerVersion      string                    `json:"server_version"`
-	War                WarStatus                 `json:"war"`
+	OverriddenSettings []string `json:"overridden_settings"`
+
+	// Permissions What the caller may do; the admin panel shows only the pages they allow.
+	Permissions   []string                  `json:"permissions"`
+	Players       PlayerCounts              `json:"players"`
+	Registration  AdminOverviewRegistration `json:"registration"`
+	Ruleset       AdminRulesetInfo          `json:"ruleset"`
+	ServerVersion string                    `json:"server_version"`
+	War           WarStatus                 `json:"war"`
 
 	// Warnings Things a GM should know, from the server's last start.
 	Warnings []string `json:"warnings"`
@@ -668,14 +740,13 @@ type AdminPlayer struct {
 	Name string `json:"name"`
 
 	// Passkeys How many passkeys the player has.
-	Passkeys   int               `json:"passkeys"`
-	Role       AdminPlayerRole   `json:"role"`
+	Passkeys int `json:"passkeys"`
+
+	// Roles The roles the player holds, highest first, including ones whose end date has passed.
+	Roles      []HeldRole        `json:"roles"`
 	Status     AdminPlayerStatus `json:"status"`
 	TrustLevel int64             `json:"trust_level"`
 }
-
-// AdminPlayerRole defines model for AdminPlayer.Role.
-type AdminPlayerRole string
 
 // AdminPlayerStatus defines model for AdminPlayer.Status.
 type AdminPlayerStatus string
@@ -744,6 +815,28 @@ type AdminProvider struct {
 // AdminProviderKind defines model for AdminProvider.Kind.
 type AdminProviderKind string
 
+// AdminRole defines model for AdminRole.
+type AdminRole struct {
+	Builtin AdminRoleBuiltin `json:"builtin"`
+
+	// CanManage The caller may change the role and give it.
+	CanManage bool   `json:"can_manage"`
+	Color     string `json:"color"`
+
+	// Holders How many players hold the role now.
+	Holders     int      `json:"holders"`
+	Id          int64    `json:"id"`
+	Name        string   `json:"name"`
+	Permissions []string `json:"permissions"`
+
+	// Position The role's rank; higher ranks higher. Everyone is 0.
+	Position int64 `json:"position"`
+	Public   bool  `json:"public"`
+}
+
+// AdminRoleBuiltin defines model for AdminRole.Builtin.
+type AdminRoleBuiltin string
+
 // AdminRulesetInfo defines model for AdminRulesetInfo.
 type AdminRulesetInfo struct {
 	Base       *RulesetRef `json:"base,omitempty"`
@@ -807,6 +900,9 @@ type AdminSetting struct {
 	Site      bool       `json:"site"`
 	UpdatedAt *time.Time `json:"updated_at,omitempty"`
 	UpdatedBy *string    `json:"updated_by,omitempty"`
+
+	// UpdatedByName The name of who changed it; empty for the command line or an account that is gone.
+	UpdatedByName *string `json:"updated_by_name,omitempty"`
 
 	// Value The value the galaxy uses now.
 	Value any `json:"value"`
@@ -933,6 +1029,200 @@ type ChallengeRequest struct {
 	PublicKey string `json:"public_key"`
 }
 
+// ClanCodeRequest defines model for ClanCodeRequest.
+type ClanCodeRequest struct {
+	Code string `json:"code"`
+}
+
+// ClanDetail defines model for ClanDetail.
+type ClanDetail struct {
+	CreatedAt   time.Time          `json:"created_at"`
+	Description string             `json:"description"`
+	Faction     string             `json:"faction"`
+	FactionName string             `json:"faction_name"`
+	Id          int64              `json:"id"`
+	JoinMode    ClanDetailJoinMode `json:"join_mode"`
+	LogoUrl     *string            `json:"logo_url,omitempty"`
+	MaxMembers  int                `json:"max_members"`
+
+	// Members Oldest first.
+	Members []ClanMember `json:"members"`
+	Name    string       `json:"name"`
+
+	// RankPermissions The permissions a rank can have.
+	RankPermissions []ClanPermissionInfo `json:"rank_permissions"`
+
+	// Ranks Highest first.
+	Ranks  []ClanRank  `json:"ranks"`
+	Tag    string      `json:"tag"`
+	Viewer *ClanViewer `json:"viewer,omitempty"`
+}
+
+// ClanDetailJoinMode defines model for ClanDetail.JoinMode.
+type ClanDetailJoinMode string
+
+// ClanDraft defines model for ClanDraft.
+type ClanDraft struct {
+	Description *string           `json:"description,omitempty"`
+	JoinMode    ClanDraftJoinMode `json:"join_mode"`
+	Name        string            `json:"name"`
+
+	// Tag 2 to 5 letters and digits; stored in capitals.
+	Tag string `json:"tag"`
+}
+
+// ClanDraftJoinMode defines model for ClanDraft.JoinMode.
+type ClanDraftJoinMode string
+
+// ClanHandOver defines model for ClanHandOver.
+type ClanHandOver struct {
+	MemberId int64 `json:"member_id"`
+}
+
+// ClanInvite defines model for ClanInvite.
+type ClanInvite struct {
+	Code          string     `json:"code"`
+	CreatedAt     time.Time  `json:"created_at"`
+	CreatedByName string     `json:"created_by_name"`
+	ExpiresAt     *time.Time `json:"expires_at,omitempty"`
+	UsesLeft      int64      `json:"uses_left"`
+}
+
+// ClanInviteDraft defines model for ClanInviteDraft.
+type ClanInviteDraft struct {
+	ExpiresInHours *int `json:"expires_in_hours,omitempty"`
+	Uses           *int `json:"uses,omitempty"`
+}
+
+// ClanInviteList defines model for ClanInviteList.
+type ClanInviteList struct {
+	Invites []ClanInvite `json:"invites"`
+}
+
+// ClanJoinRequest defines model for ClanJoinRequest.
+type ClanJoinRequest struct {
+	// Message For a clan that takes requests.
+	Message *string `json:"message,omitempty"`
+}
+
+// ClanJoinResult defines model for ClanJoinResult.
+type ClanJoinResult struct {
+	Clan ClanDetail `json:"clan"`
+
+	// Joined False when the player asked to join instead.
+	Joined bool `json:"joined"`
+}
+
+// ClanList defines model for ClanList.
+type ClanList struct {
+	Clans      []ClanSummary `json:"clans"`
+	MaxMembers int           `json:"max_members"`
+}
+
+// ClanMember defines model for ClanMember.
+type ClanMember struct {
+	// Id The membership's ID.
+	Id       int64     `json:"id"`
+	JoinedAt time.Time `json:"joined_at"`
+	Name     string    `json:"name"`
+	RankId   int64     `json:"rank_id"`
+
+	// Roles The member's public galaxy roles.
+	Roles []HeldRole `json:"roles"`
+}
+
+// ClanMemberRank defines model for ClanMemberRank.
+type ClanMemberRank struct {
+	RankId int64 `json:"rank_id"`
+}
+
+// ClanPermissionInfo defines model for ClanPermissionInfo.
+type ClanPermissionInfo struct {
+	Help  string `json:"help"`
+	Id    string `json:"id"`
+	Label string `json:"label"`
+}
+
+// ClanRank defines model for ClanRank.
+type ClanRank struct {
+	Color string `json:"color"`
+	Id    int64  `json:"id"`
+
+	// Kind Every clan has one leader rank and one member rank, which new members get.
+	Kind ClanRankKind `json:"kind"`
+	Name string       `json:"name"`
+
+	// Permissions The leader rank has every permission.
+	Permissions []string `json:"permissions"`
+
+	// Position Higher ranks higher.
+	Position int64 `json:"position"`
+}
+
+// ClanRankKind Every clan has one leader rank and one member rank, which new members get.
+type ClanRankKind string
+
+// ClanRankDraft defines model for ClanRankDraft.
+type ClanRankDraft struct {
+	Color       *string  `json:"color,omitempty"`
+	Name        string   `json:"name"`
+	Permissions []string `json:"permissions"`
+}
+
+// ClanRankOrder defines model for ClanRankOrder.
+type ClanRankOrder struct {
+	Ids []int64 `json:"ids"`
+}
+
+// ClanRequest defines model for ClanRequest.
+type ClanRequest struct {
+	CreatedAt time.Time `json:"created_at"`
+	Id        int64     `json:"id"`
+	Message   string    `json:"message"`
+	Name      string    `json:"name"`
+}
+
+// ClanRequestList defines model for ClanRequestList.
+type ClanRequestList struct {
+	Requests []ClanRequest `json:"requests"`
+}
+
+// ClanSummary defines model for ClanSummary.
+type ClanSummary struct {
+	Faction  string              `json:"faction"`
+	Id       int64               `json:"id"`
+	JoinMode ClanSummaryJoinMode `json:"join_mode"`
+	LogoUrl  *string             `json:"logo_url,omitempty"`
+	Members  int                 `json:"members"`
+	Name     string              `json:"name"`
+
+	// Tag 2 to 5 letters and digits, shown as [TAG].
+	Tag string `json:"tag"`
+}
+
+// ClanSummaryJoinMode defines model for ClanSummary.JoinMode.
+type ClanSummaryJoinMode string
+
+// ClanViewer defines model for ClanViewer.
+type ClanViewer struct {
+	// InClan The caller is in a clan, this one or another.
+	InClan bool `json:"in_clan"`
+	Leader bool `json:"leader"`
+
+	// MemberId The caller's membership, if they are in this clan.
+	MemberId *int64 `json:"member_id,omitempty"`
+
+	// Moderator The caller can moderate clans.
+	Moderator bool `json:"moderator"`
+
+	// Permissions What the caller's rank lets them do in this clan.
+	Permissions []string `json:"permissions"`
+	RankId      *int64   `json:"rank_id,omitempty"`
+
+	// Requested The caller has asked to join this clan.
+	Requested bool `json:"requested"`
+}
+
 // ConfigEntry defines model for ConfigEntry.
 type ConfigEntry struct {
 	Key   string `json:"key"`
@@ -1001,6 +1291,12 @@ type FactionDefinition struct {
 // FactionDefinitionKind Exactly one faction is the players'.
 type FactionDefinitionKind string
 
+// GiveRoleRequest defines model for GiveRoleRequest.
+type GiveRoleRequest struct {
+	// ExpiresAt When the role ends, such as the end of a term. Left out or null for no end date.
+	ExpiresAt *time.Time `json:"expires_at"`
+}
+
 // Handoff defines model for Handoff.
 type Handoff struct {
 	Code      string    `json:"code"`
@@ -1014,6 +1310,20 @@ type HandoffRequest struct {
 
 	// RedirectUri Example: http://127.0.0.1:43123/callback
 	RedirectUri string `json:"redirect_uri"`
+}
+
+// HeldRole defines model for HeldRole.
+type HeldRole struct {
+	// Color "#rrggbb", or empty for none.
+	Color string `json:"color"`
+
+	// ExpiresAt When the role ends, if it does.
+	ExpiresAt *time.Time `json:"expires_at,omitempty"`
+	Id        int64      `json:"id"`
+	Name      string     `json:"name"`
+
+	// Public Shown as a badge next to the player's name.
+	Public bool `json:"public"`
 }
 
 // HistoryPoint defines model for HistoryPoint.
@@ -1040,10 +1350,13 @@ type Invite struct {
 	Code      string    `json:"code"`
 	CreatedAt time.Time `json:"created_at"`
 
-	// CreatedBy Fingerprint of the GM who made it, or "cli".
-	CreatedBy string     `json:"created_by"`
-	ExpiresAt *time.Time `json:"expires_at,omitempty"`
-	UsesLeft  int64      `json:"uses_left"`
+	// CreatedBy The account ID of the GM who made it, or "cli".
+	CreatedBy string `json:"created_by"`
+
+	// CreatedByName Their name; empty for the command line or an account that is gone.
+	CreatedByName string     `json:"created_by_name"`
+	ExpiresAt     *time.Time `json:"expires_at,omitempty"`
+	UsesLeft      int64      `json:"uses_left"`
 }
 
 // InviteList defines model for InviteList.
@@ -1299,6 +1612,17 @@ type PendingApproval struct {
 // PendingApprovalStatus defines model for PendingApproval.Status.
 type PendingApprovalStatus string
 
+// PermissionInfo defines model for PermissionInfo.
+type PermissionInfo struct {
+	Group string `json:"group"`
+	Help  string `json:"help"`
+	Id    string `json:"id"`
+	Label string `json:"label"`
+
+	// Staff Opens the admin panel.
+	Staff bool `json:"staff"`
+}
+
 // Planet defines model for Planet.
 type Planet struct {
 	Biome       string  `json:"biome"`
@@ -1359,8 +1683,10 @@ type PlanetStateChange struct {
 
 // PlayerCounts defines model for PlayerCounts.
 type PlayerCounts struct {
-	Active  int64 `json:"active"`
-	Banned  int64 `json:"banned"`
+	Active int64 `json:"active"`
+	Banned int64 `json:"banned"`
+
+	// Gms Players with Administrator.
 	Gms     int64 `json:"gms"`
 	Pending int64 `json:"pending"`
 }
@@ -1417,7 +1743,10 @@ type PostPage struct {
 
 // Profile defines model for Profile.
 type Profile struct {
-	CreatedAt time.Time `json:"created_at"`
+	// AdminPanel The player's roles let them use the admin panel.
+	AdminPanel bool         `json:"admin_panel"`
+	Clan       *ProfileClan `json:"clan,omitempty"`
+	CreatedAt  time.Time    `json:"created_at"`
 
 	// Id The account's ID. Accounts made before accounts had IDs of
 	// their own use their first key's fingerprint.
@@ -1425,15 +1754,34 @@ type Profile struct {
 	MissionsCompleted int    `json:"missions_completed"`
 	Name              string `json:"name"`
 
+	// Permissions What the player's roles let them do.
+	Permissions []string `json:"permissions"`
+
 	// Probation On probation, a player can't host missions and contributes at a reduced rate.
-	Probation  bool        `json:"probation"`
-	Progress   Progress    `json:"progress"`
-	Role       ProfileRole `json:"role"`
-	TrustLevel int         `json:"trust_level"`
+	Probation bool     `json:"probation"`
+	Progress  Progress `json:"progress"`
+
+	// Role "gm" for a player with Administrator. Kept for older launchers: use roles and permissions.
+	Role ProfileRole `json:"role"`
+
+	// Roles The roles the player holds now, highest first, without Everyone.
+	Roles      []HeldRole `json:"roles"`
+	TrustLevel int        `json:"trust_level"`
 }
 
-// ProfileRole defines model for Profile.Role.
+// ProfileRole "gm" for a player with Administrator. Kept for older launchers: use roles and permissions.
 type ProfileRole string
+
+// ProfileClan defines model for ProfileClan.
+type ProfileClan struct {
+	Id      int64   `json:"id"`
+	LogoUrl *string `json:"logo_url,omitempty"`
+	Name    string  `json:"name"`
+
+	// Rank The player's rank in the clan.
+	Rank string `json:"rank"`
+	Tag  string `json:"tag"`
+}
 
 // Progress defines model for Progress.
 type Progress struct {
@@ -1534,13 +1882,28 @@ type RegisterRequest struct {
 	Timestamp int64 `json:"timestamp"`
 }
 
-// RoleRequest defines model for RoleRequest.
-type RoleRequest struct {
-	Role RoleRequestRole `json:"role"`
+// RoleDraft defines model for RoleDraft.
+type RoleDraft struct {
+	// Color "#rrggbb", or empty for none.
+	Color       *string  `json:"color,omitempty"`
+	Name        string   `json:"name"`
+	Permissions []string `json:"permissions"`
+	Public      *bool    `json:"public,omitempty"`
 }
 
-// RoleRequestRole defines model for RoleRequest.Role.
-type RoleRequestRole string
+// RoleList defines model for RoleList.
+type RoleList struct {
+	// Permissions Every permission there is.
+	Permissions []PermissionInfo `json:"permissions"`
+
+	// Roles Highest first; Everyone last.
+	Roles []AdminRole `json:"roles"`
+}
+
+// RoleOrder defines model for RoleOrder.
+type RoleOrder struct {
+	Ids []int64 `json:"ids"`
+}
 
 // RulesetInfo defines model for RulesetInfo.
 type RulesetInfo struct {
@@ -1695,6 +2058,7 @@ type Site struct {
 	Nav     struct {
 		Account string `json:"account"`
 		Admin   string `json:"admin"`
+		Clans   string `json:"clans"`
 		Map     string `json:"map"`
 		News    string `json:"news"`
 	} `json:"nav"`
@@ -1793,6 +2157,21 @@ type WarStatus struct {
 	TickMinutes int        `json:"tick_minutes"`
 }
 
+// ClanID defines model for ClanID.
+type ClanID = int64
+
+// ClanInviteCode defines model for ClanInviteCode.
+type ClanInviteCode = string
+
+// ClanMemberID defines model for ClanMemberID.
+type ClanMemberID = int64
+
+// ClanRankID defines model for ClanRankID.
+type ClanRankID = int64
+
+// ClanRequestID defines model for ClanRequestID.
+type ClanRequestID = int64
+
 // CredentialID defines model for CredentialID.
 type CredentialID = string
 
@@ -1807,6 +2186,9 @@ type PostID = int64
 
 // ProviderID defines model for ProviderID.
 type ProviderID = string
+
+// RoleID defines model for RoleID.
+type RoleID = int64
 
 // RulesetID defines model for RulesetID.
 type RulesetID = string
@@ -1893,14 +2275,23 @@ type AdminBanPlayerJSONRequestBody = BanRequest
 // AdminReplacePlayerKeyJSONRequestBody defines body for AdminReplacePlayerKey for application/json ContentType.
 type AdminReplacePlayerKeyJSONRequestBody = KeyRequest
 
-// AdminSetPlayerRoleJSONRequestBody defines body for AdminSetPlayerRole for application/json ContentType.
-type AdminSetPlayerRoleJSONRequestBody = RoleRequest
+// AdminGivePlayerRoleJSONRequestBody defines body for AdminGivePlayerRole for application/json ContentType.
+type AdminGivePlayerRoleJSONRequestBody = GiveRoleRequest
 
 // AdminCreatePostJSONRequestBody defines body for AdminCreatePost for application/json ContentType.
 type AdminCreatePostJSONRequestBody = PostDraft
 
 // AdminUpdatePostJSONRequestBody defines body for AdminUpdatePost for application/json ContentType.
 type AdminUpdatePostJSONRequestBody = PostDraft
+
+// AdminCreateRoleJSONRequestBody defines body for AdminCreateRole for application/json ContentType.
+type AdminCreateRoleJSONRequestBody = RoleDraft
+
+// AdminOrderRolesJSONRequestBody defines body for AdminOrderRoles for application/json ContentType.
+type AdminOrderRolesJSONRequestBody = RoleOrder
+
+// AdminUpdateRoleJSONRequestBody defines body for AdminUpdateRole for application/json ContentType.
+type AdminUpdateRoleJSONRequestBody = RoleDraft
 
 // AdminSetSettingJSONRequestBody defines body for AdminSetSetting for application/json ContentType.
 type AdminSetSettingJSONRequestBody = SettingValue
@@ -1940,6 +2331,36 @@ type RedeemLoginCodeJSONRequestBody = TokenRequest
 
 // VerifyLoginJSONRequestBody defines body for VerifyLogin for application/json ContentType.
 type VerifyLoginJSONRequestBody = SignedRequest
+
+// FoundClanJSONRequestBody defines body for FoundClan for application/json ContentType.
+type FoundClanJSONRequestBody = ClanDraft
+
+// JoinClanWithCodeJSONRequestBody defines body for JoinClanWithCode for application/json ContentType.
+type JoinClanWithCodeJSONRequestBody = ClanCodeRequest
+
+// UpdateClanJSONRequestBody defines body for UpdateClan for application/json ContentType.
+type UpdateClanJSONRequestBody = ClanDraft
+
+// CreateClanInviteJSONRequestBody defines body for CreateClanInvite for application/json ContentType.
+type CreateClanInviteJSONRequestBody = ClanInviteDraft
+
+// JoinClanJSONRequestBody defines body for JoinClan for application/json ContentType.
+type JoinClanJSONRequestBody = ClanJoinRequest
+
+// HandOverClanJSONRequestBody defines body for HandOverClan for application/json ContentType.
+type HandOverClanJSONRequestBody = ClanHandOver
+
+// SetClanMemberRankJSONRequestBody defines body for SetClanMemberRank for application/json ContentType.
+type SetClanMemberRankJSONRequestBody = ClanMemberRank
+
+// CreateClanRankJSONRequestBody defines body for CreateClanRank for application/json ContentType.
+type CreateClanRankJSONRequestBody = ClanRankDraft
+
+// OrderClanRanksJSONRequestBody defines body for OrderClanRanks for application/json ContentType.
+type OrderClanRanksJSONRequestBody = ClanRankOrder
+
+// UpdateClanRankJSONRequestBody defines body for UpdateClanRank for application/json ContentType.
+type UpdateClanRankJSONRequestBody = ClanRankDraft
 
 // FinishLinkProviderJSONRequestBody defines body for FinishLinkProvider for application/json ContentType.
 type FinishLinkProviderJSONRequestBody = TokenRequest
@@ -2054,9 +2475,12 @@ type ServerInterface interface {
 	// AdminRejectPlayer Delete a pending player's account
 	// (POST /api/v1/admin/players/{player}/reject)
 	AdminRejectPlayer(w http.ResponseWriter, r *http.Request, player PlayerID)
-	// AdminSetPlayerRole Make a player a GM, or a GM a player
-	// (PUT /api/v1/admin/players/{player}/role)
-	AdminSetPlayerRole(w http.ResponseWriter, r *http.Request, player PlayerID)
+	// AdminTakePlayerRole Take a role from a player
+	// (DELETE /api/v1/admin/players/{player}/roles/{role})
+	AdminTakePlayerRole(w http.ResponseWriter, r *http.Request, player PlayerID, role RoleID)
+	// AdminGivePlayerRole Give a player a role
+	// (PUT /api/v1/admin/players/{player}/roles/{role})
+	AdminGivePlayerRole(w http.ResponseWriter, r *http.Request, player PlayerID, role RoleID)
 	// AdminListPosts Every news post, drafts and scheduled ones included
 	// (GET /api/v1/admin/posts)
 	AdminListPosts(w http.ResponseWriter, r *http.Request)
@@ -2072,6 +2496,21 @@ type ServerInterface interface {
 	// AdminUpdatePost Edit, publish, schedule, unpublish or archive a post
 	// (PUT /api/v1/admin/posts/{id})
 	AdminUpdatePost(w http.ResponseWriter, r *http.Request, id PostID)
+	// AdminListRoles The galaxy's roles, highest first, and the permissions there are
+	// (GET /api/v1/admin/roles)
+	AdminListRoles(w http.ResponseWriter, r *http.Request)
+	// AdminCreateRole Create a role, ranked just above Everyone
+	// (POST /api/v1/admin/roles)
+	AdminCreateRole(w http.ResponseWriter, r *http.Request)
+	// AdminOrderRoles Rank the roles
+	// (PUT /api/v1/admin/roles/order)
+	AdminOrderRoles(w http.ResponseWriter, r *http.Request)
+	// AdminDeleteRole Delete a role, taking it from everyone who holds it
+	// (DELETE /api/v1/admin/roles/{role})
+	AdminDeleteRole(w http.ResponseWriter, r *http.Request, role RoleID)
+	// AdminUpdateRole Change a role
+	// (PUT /api/v1/admin/roles/{role})
+	AdminUpdateRole(w http.ResponseWriter, r *http.Request, role RoleID)
 	// AdminListSettings Settings GMs can change, and the config they can't
 	// (GET /api/v1/admin/settings)
 	AdminListSettings(w http.ResponseWriter, r *http.Request)
@@ -2129,12 +2568,87 @@ type ServerInterface interface {
 	// VerifyLogin Finish a login
 	// (POST /api/v1/auth/verify)
 	VerifyLogin(w http.ResponseWriter, r *http.Request)
+	// ListClans Every clan, by name
+	// (GET /api/v1/clans)
+	ListClans(w http.ResponseWriter, r *http.Request)
+	// FoundClan Found a clan and lead it
+	// (POST /api/v1/clans)
+	FoundClan(w http.ResponseWriter, r *http.Request)
+	// JoinClanWithCode Join a clan with an invite code
+	// (POST /api/v1/clans/join)
+	JoinClanWithCode(w http.ResponseWriter, r *http.Request)
+	// DisbandClan Disband a clan
+	// (DELETE /api/v1/clans/{clan})
+	DisbandClan(w http.ResponseWriter, r *http.Request, clan ClanID)
+	// GetClan A clan, its ranks and members
+	// (GET /api/v1/clans/{clan})
+	GetClan(w http.ResponseWriter, r *http.Request, clan ClanID)
+	// UpdateClan Change a clan's name, tag, description and join mode
+	// (PUT /api/v1/clans/{clan})
+	UpdateClan(w http.ResponseWriter, r *http.Request, clan ClanID)
+	// ListClanInvites A clan's invite codes
+	// (GET /api/v1/clans/{clan}/invites)
+	ListClanInvites(w http.ResponseWriter, r *http.Request, clan ClanID)
+	// CreateClanInvite Make an invite code
+	// (POST /api/v1/clans/{clan}/invites)
+	CreateClanInvite(w http.ResponseWriter, r *http.Request, clan ClanID)
+	// RevokeClanInvite Revoke an invite code
+	// (DELETE /api/v1/clans/{clan}/invites/{code})
+	RevokeClanInvite(w http.ResponseWriter, r *http.Request, clan ClanID, code ClanInviteCode)
+	// CancelClanRequest Withdraw a request to join
+	// (DELETE /api/v1/clans/{clan}/join)
+	CancelClanRequest(w http.ResponseWriter, r *http.Request, clan ClanID)
+	// JoinClan Join an open clan, or ask to join one that takes requests
+	// (POST /api/v1/clans/{clan}/join)
+	JoinClan(w http.ResponseWriter, r *http.Request, clan ClanID)
+	// HandOverClan Make another member the leader
+	// (POST /api/v1/clans/{clan}/leader)
+	HandOverClan(w http.ResponseWriter, r *http.Request, clan ClanID)
+	// RemoveClanLogo Remove a clan's logo
+	// (DELETE /api/v1/clans/{clan}/logo)
+	RemoveClanLogo(w http.ResponseWriter, r *http.Request, clan ClanID)
+	// GetClanLogo A clan's logo
+	// (GET /api/v1/clans/{clan}/logo)
+	GetClanLogo(w http.ResponseWriter, r *http.Request, clan ClanID)
+	// SetClanLogo Set a clan's logo
+	// (PUT /api/v1/clans/{clan}/logo)
+	SetClanLogo(w http.ResponseWriter, r *http.Request, clan ClanID)
+	// RemoveClanMember Remove a member
+	// (DELETE /api/v1/clans/{clan}/members/{member})
+	RemoveClanMember(w http.ResponseWriter, r *http.Request, clan ClanID, member ClanMemberID)
+	// SetClanMemberRank Change a member's rank
+	// (PUT /api/v1/clans/{clan}/members/{member}/rank)
+	SetClanMemberRank(w http.ResponseWriter, r *http.Request, clan ClanID, member ClanMemberID)
+	// CreateClanRank Add a rank, just above the member rank
+	// (POST /api/v1/clans/{clan}/ranks)
+	CreateClanRank(w http.ResponseWriter, r *http.Request, clan ClanID)
+	// OrderClanRanks Rank a clan's ranks
+	// (PUT /api/v1/clans/{clan}/ranks/order)
+	OrderClanRanks(w http.ResponseWriter, r *http.Request, clan ClanID)
+	// DeleteClanRank Delete a rank; its members get the member rank
+	// (DELETE /api/v1/clans/{clan}/ranks/{rank})
+	DeleteClanRank(w http.ResponseWriter, r *http.Request, clan ClanID, rank ClanRankID)
+	// UpdateClanRank Change a rank
+	// (PUT /api/v1/clans/{clan}/ranks/{rank})
+	UpdateClanRank(w http.ResponseWriter, r *http.Request, clan ClanID, rank ClanRankID)
+	// ListClanRequests Requests to join a clan
+	// (GET /api/v1/clans/{clan}/requests)
+	ListClanRequests(w http.ResponseWriter, r *http.Request, clan ClanID)
+	// DeclineClanRequest Turn down a request to join
+	// (DELETE /api/v1/clans/{clan}/requests/{request})
+	DeclineClanRequest(w http.ResponseWriter, r *http.Request, clan ClanID, request ClanRequestID)
+	// AcceptClanRequest Take a player who asked into the clan
+	// (POST /api/v1/clans/{clan}/requests/{request}/accept)
+	AcceptClanRequest(w http.ResponseWriter, r *http.Request, clan ClanID, request ClanRequestID)
 	// DeleteMe Delete the logged-in player's account
 	// (DELETE /api/v1/me)
 	DeleteMe(w http.ResponseWriter, r *http.Request)
 	// GetMe The logged-in player's profile and progress
 	// (GET /api/v1/me)
 	GetMe(w http.ResponseWriter, r *http.Request)
+	// LeaveClan Leave your clan
+	// (POST /api/v1/me/clan/leave)
+	LeaveClan(w http.ResponseWriter, r *http.Request)
 	// ListMyCredentials The logged-in player's ways to log in
 	// (GET /api/v1/me/credentials)
 	ListMyCredentials(w http.ResponseWriter, r *http.Request)
@@ -2935,8 +3449,8 @@ func (siw *ServerInterfaceWrapper) AdminRejectPlayer(w http.ResponseWriter, r *h
 	handler.ServeHTTP(w, r)
 }
 
-// AdminSetPlayerRole operation middleware
-func (siw *ServerInterfaceWrapper) AdminSetPlayerRole(w http.ResponseWriter, r *http.Request) {
+// AdminTakePlayerRole operation middleware
+func (siw *ServerInterfaceWrapper) AdminTakePlayerRole(w http.ResponseWriter, r *http.Request) {
 
 	var err error
 	_ = err
@@ -2950,8 +3464,52 @@ func (siw *ServerInterfaceWrapper) AdminSetPlayerRole(w http.ResponseWriter, r *
 		return
 	}
 
+	// ------------- Path parameter "role" -------------
+	var role RoleID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "role", r.PathValue("role"), &role, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "role", Err: err})
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.AdminSetPlayerRole(w, r, player)
+		siw.Handler.AdminTakePlayerRole(w, r, player, role)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminGivePlayerRole operation middleware
+func (siw *ServerInterfaceWrapper) AdminGivePlayerRole(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "player" -------------
+	var player PlayerID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "player", r.PathValue("player"), &player, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "player", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "role" -------------
+	var role RoleID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "role", r.PathValue("role"), &role, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "role", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminGivePlayerRole(w, r, player, role)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3058,6 +3616,100 @@ func (siw *ServerInterfaceWrapper) AdminUpdatePost(w http.ResponseWriter, r *htt
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.AdminUpdatePost(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminListRoles operation middleware
+func (siw *ServerInterfaceWrapper) AdminListRoles(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminListRoles(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminCreateRole operation middleware
+func (siw *ServerInterfaceWrapper) AdminCreateRole(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminCreateRole(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminOrderRoles operation middleware
+func (siw *ServerInterfaceWrapper) AdminOrderRoles(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminOrderRoles(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminDeleteRole operation middleware
+func (siw *ServerInterfaceWrapper) AdminDeleteRole(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "role" -------------
+	var role RoleID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "role", r.PathValue("role"), &role, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "role", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminDeleteRole(w, r, role)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminUpdateRole operation middleware
+func (siw *ServerInterfaceWrapper) AdminUpdateRole(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "role" -------------
+	var role RoleID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "role", r.PathValue("role"), &role, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "role", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminUpdateRole(w, r, role)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3451,6 +4103,657 @@ func (siw *ServerInterfaceWrapper) VerifyLogin(w http.ResponseWriter, r *http.Re
 	handler.ServeHTTP(w, r)
 }
 
+// ListClans operation middleware
+func (siw *ServerInterfaceWrapper) ListClans(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListClans(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// FoundClan operation middleware
+func (siw *ServerInterfaceWrapper) FoundClan(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.FoundClan(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// JoinClanWithCode operation middleware
+func (siw *ServerInterfaceWrapper) JoinClanWithCode(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.JoinClanWithCode(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DisbandClan operation middleware
+func (siw *ServerInterfaceWrapper) DisbandClan(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "clan" -------------
+	var clan ClanID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "clan", r.PathValue("clan"), &clan, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "clan", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DisbandClan(w, r, clan)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetClan operation middleware
+func (siw *ServerInterfaceWrapper) GetClan(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "clan" -------------
+	var clan ClanID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "clan", r.PathValue("clan"), &clan, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "clan", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetClan(w, r, clan)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateClan operation middleware
+func (siw *ServerInterfaceWrapper) UpdateClan(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "clan" -------------
+	var clan ClanID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "clan", r.PathValue("clan"), &clan, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "clan", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateClan(w, r, clan)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListClanInvites operation middleware
+func (siw *ServerInterfaceWrapper) ListClanInvites(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "clan" -------------
+	var clan ClanID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "clan", r.PathValue("clan"), &clan, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "clan", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListClanInvites(w, r, clan)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateClanInvite operation middleware
+func (siw *ServerInterfaceWrapper) CreateClanInvite(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "clan" -------------
+	var clan ClanID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "clan", r.PathValue("clan"), &clan, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "clan", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateClanInvite(w, r, clan)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RevokeClanInvite operation middleware
+func (siw *ServerInterfaceWrapper) RevokeClanInvite(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "clan" -------------
+	var clan ClanID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "clan", r.PathValue("clan"), &clan, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "clan", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "code" -------------
+	var code ClanInviteCode
+
+	err = runtime.BindStyledParameterWithOptions("simple", "code", r.PathValue("code"), &code, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "code", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RevokeClanInvite(w, r, clan, code)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CancelClanRequest operation middleware
+func (siw *ServerInterfaceWrapper) CancelClanRequest(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "clan" -------------
+	var clan ClanID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "clan", r.PathValue("clan"), &clan, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "clan", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CancelClanRequest(w, r, clan)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// JoinClan operation middleware
+func (siw *ServerInterfaceWrapper) JoinClan(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "clan" -------------
+	var clan ClanID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "clan", r.PathValue("clan"), &clan, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "clan", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.JoinClan(w, r, clan)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// HandOverClan operation middleware
+func (siw *ServerInterfaceWrapper) HandOverClan(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "clan" -------------
+	var clan ClanID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "clan", r.PathValue("clan"), &clan, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "clan", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.HandOverClan(w, r, clan)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RemoveClanLogo operation middleware
+func (siw *ServerInterfaceWrapper) RemoveClanLogo(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "clan" -------------
+	var clan ClanID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "clan", r.PathValue("clan"), &clan, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "clan", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RemoveClanLogo(w, r, clan)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetClanLogo operation middleware
+func (siw *ServerInterfaceWrapper) GetClanLogo(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "clan" -------------
+	var clan ClanID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "clan", r.PathValue("clan"), &clan, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "clan", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetClanLogo(w, r, clan)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetClanLogo operation middleware
+func (siw *ServerInterfaceWrapper) SetClanLogo(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "clan" -------------
+	var clan ClanID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "clan", r.PathValue("clan"), &clan, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "clan", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetClanLogo(w, r, clan)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RemoveClanMember operation middleware
+func (siw *ServerInterfaceWrapper) RemoveClanMember(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "clan" -------------
+	var clan ClanID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "clan", r.PathValue("clan"), &clan, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "clan", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "member" -------------
+	var member ClanMemberID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "member", r.PathValue("member"), &member, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "member", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RemoveClanMember(w, r, clan, member)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetClanMemberRank operation middleware
+func (siw *ServerInterfaceWrapper) SetClanMemberRank(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "clan" -------------
+	var clan ClanID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "clan", r.PathValue("clan"), &clan, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "clan", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "member" -------------
+	var member ClanMemberID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "member", r.PathValue("member"), &member, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "member", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetClanMemberRank(w, r, clan, member)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateClanRank operation middleware
+func (siw *ServerInterfaceWrapper) CreateClanRank(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "clan" -------------
+	var clan ClanID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "clan", r.PathValue("clan"), &clan, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "clan", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateClanRank(w, r, clan)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// OrderClanRanks operation middleware
+func (siw *ServerInterfaceWrapper) OrderClanRanks(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "clan" -------------
+	var clan ClanID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "clan", r.PathValue("clan"), &clan, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "clan", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.OrderClanRanks(w, r, clan)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteClanRank operation middleware
+func (siw *ServerInterfaceWrapper) DeleteClanRank(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "clan" -------------
+	var clan ClanID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "clan", r.PathValue("clan"), &clan, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "clan", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "rank" -------------
+	var rank ClanRankID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "rank", r.PathValue("rank"), &rank, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "rank", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteClanRank(w, r, clan, rank)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateClanRank operation middleware
+func (siw *ServerInterfaceWrapper) UpdateClanRank(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "clan" -------------
+	var clan ClanID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "clan", r.PathValue("clan"), &clan, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "clan", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "rank" -------------
+	var rank ClanRankID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "rank", r.PathValue("rank"), &rank, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "rank", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateClanRank(w, r, clan, rank)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListClanRequests operation middleware
+func (siw *ServerInterfaceWrapper) ListClanRequests(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "clan" -------------
+	var clan ClanID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "clan", r.PathValue("clan"), &clan, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "clan", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListClanRequests(w, r, clan)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeclineClanRequest operation middleware
+func (siw *ServerInterfaceWrapper) DeclineClanRequest(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "clan" -------------
+	var clan ClanID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "clan", r.PathValue("clan"), &clan, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "clan", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "request" -------------
+	var request ClanRequestID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "request", r.PathValue("request"), &request, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "request", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeclineClanRequest(w, r, clan, request)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AcceptClanRequest operation middleware
+func (siw *ServerInterfaceWrapper) AcceptClanRequest(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "clan" -------------
+	var clan ClanID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "clan", r.PathValue("clan"), &clan, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "clan", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "request" -------------
+	var request ClanRequestID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "request", r.PathValue("request"), &request, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "request", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AcceptClanRequest(w, r, clan, request)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // DeleteMe operation middleware
 func (siw *ServerInterfaceWrapper) DeleteMe(w http.ResponseWriter, r *http.Request) {
 
@@ -3470,6 +4773,20 @@ func (siw *ServerInterfaceWrapper) GetMe(w http.ResponseWriter, r *http.Request)
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetMe(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// LeaveClan operation middleware
+func (siw *ServerInterfaceWrapper) LeaveClan(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.LeaveClan(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -4073,6 +5390,31 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/site", wrapper.GetSite)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/posts", wrapper.ListPosts)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/posts/{id}", wrapper.GetPost)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/clans", wrapper.ListClans)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/clans", wrapper.FoundClan)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/clans/join", wrapper.JoinClanWithCode)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/v1/clans/{clan}", wrapper.DisbandClan)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/clans/{clan}", wrapper.GetClan)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1/clans/{clan}", wrapper.UpdateClan)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/v1/clans/{clan}/logo", wrapper.RemoveClanLogo)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/clans/{clan}/logo", wrapper.GetClanLogo)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1/clans/{clan}/logo", wrapper.SetClanLogo)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/v1/clans/{clan}/join", wrapper.CancelClanRequest)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/clans/{clan}/join", wrapper.JoinClan)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/clans/{clan}/requests", wrapper.ListClanRequests)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/clans/{clan}/requests/{request}/accept", wrapper.AcceptClanRequest)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/v1/clans/{clan}/requests/{request}", wrapper.DeclineClanRequest)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/clans/{clan}/invites", wrapper.ListClanInvites)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/clans/{clan}/invites", wrapper.CreateClanInvite)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/v1/clans/{clan}/invites/{code}", wrapper.RevokeClanInvite)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/v1/clans/{clan}/members/{member}", wrapper.RemoveClanMember)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1/clans/{clan}/members/{member}/rank", wrapper.SetClanMemberRank)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/clans/{clan}/leader", wrapper.HandOverClan)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/clans/{clan}/ranks", wrapper.CreateClanRank)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1/clans/{clan}/ranks/order", wrapper.OrderClanRanks)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/v1/clans/{clan}/ranks/{rank}", wrapper.DeleteClanRank)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1/clans/{clan}/ranks/{rank}", wrapper.UpdateClanRank)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/me/clan/leave", wrapper.LeaveClan)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/site/theme.css", wrapper.GetThemeCSS)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/site/custom.css", wrapper.GetCustomCSS)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/site/assets/{name}", wrapper.GetSiteAsset)
@@ -4080,7 +5422,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/admin/players", wrapper.AdminListPlayers)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/admin/players/{player}/approve", wrapper.AdminApprovePlayer)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/admin/players/{player}/reject", wrapper.AdminRejectPlayer)
-	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1/admin/players/{player}/role", wrapper.AdminSetPlayerRole)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/v1/admin/players/{player}/roles/{role}", wrapper.AdminTakePlayerRole)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1/admin/players/{player}/roles/{role}", wrapper.AdminGivePlayerRole)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/v1/admin/players/{player}/ban", wrapper.AdminUnbanPlayer)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1/admin/players/{player}/ban", wrapper.AdminBanPlayer)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/v1/admin/players/{player}", wrapper.AdminDeletePlayer)
@@ -4089,6 +5432,11 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/admin/auth", wrapper.AdminGetAuth)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/v1/admin/auth/providers/{provider}", wrapper.AdminDeleteProvider)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1/admin/auth/providers/{provider}", wrapper.AdminPutProvider)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/admin/roles", wrapper.AdminListRoles)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/admin/roles", wrapper.AdminCreateRole)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1/admin/roles/order", wrapper.AdminOrderRoles)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/v1/admin/roles/{role}", wrapper.AdminDeleteRole)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1/admin/roles/{role}", wrapper.AdminUpdateRole)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/admin/invites", wrapper.AdminListInvites)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/admin/invites", wrapper.AdminCreateInvite)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/v1/admin/invites/{code}", wrapper.AdminDeleteInvite)

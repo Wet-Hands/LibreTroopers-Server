@@ -5,9 +5,10 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"testing"
+	"time"
 
 	"github.com/wet-hands/libretroopers-server/internal/config"
-	"github.com/wet-hands/libretroopers-server/internal/store/db"
+	"github.com/wet-hands/libretroopers-server/internal/roles"
 )
 
 // pkce returns a verifier and its S256 challenge.
@@ -141,11 +142,11 @@ func TestLastGMCantDeleteAccount(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.st.SetPlayerRole(ctx, db.SetPlayerRoleParams{Role: "gm", ID: sess.PlayerID}); err != nil {
+	if err := roles.GiveGamemaster(ctx, f.st.Queries, "test", sess.PlayerID, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	err = f.svc.DeleteAccount(ctx, f.principal(sess))
-	if err == nil || err.Error() != "Overseer is the galaxy's last GM" {
+	if err == nil || err.Error() != "Overseer is the galaxy's last administrator" {
 		t.Fatalf("err = %v", err)
 	}
 }

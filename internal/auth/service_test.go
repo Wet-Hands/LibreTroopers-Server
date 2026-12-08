@@ -20,6 +20,7 @@ import (
 	"github.com/wet-hands/libretroopers-server/internal/admin"
 	"github.com/wet-hands/libretroopers-server/internal/config"
 	"github.com/wet-hands/libretroopers-server/internal/players"
+	"github.com/wet-hands/libretroopers-server/internal/roles"
 	"github.com/wet-hands/libretroopers-server/internal/store"
 	"github.com/wet-hands/libretroopers-server/internal/store/db"
 )
@@ -391,7 +392,11 @@ func TestGMAddedByFingerprintClaimsOnFirstLogin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !p.IsGM() || p.PlayerID != gm.ID {
+	access, err := roles.Load(ctx, f.st.Queries, p.PlayerID, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !access.Admin() || p.PlayerID != gm.ID {
 		t.Errorf("principal = %+v, want GM %s", p, gm.ID)
 	}
 	prof, err := players.GetProfile(ctx, f.st, p.PlayerID)

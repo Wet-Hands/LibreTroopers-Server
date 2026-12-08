@@ -55,6 +55,60 @@ type BanListSubscription struct {
 	LastFetchedAt sql.NullTime `json:"last_fetched_at"`
 }
 
+type Clan struct {
+	ID          int64     `json:"id"`
+	Name        string    `json:"name"`
+	Tag         string    `json:"tag"`
+	Faction     string    `json:"faction"`
+	Description string    `json:"description"`
+	JoinMode    string    `json:"join_mode"`
+	LogoHash    string    `json:"logo_hash"`
+	CreatedBy   string    `json:"created_by"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
+}
+
+type ClanInvite struct {
+	Code      string       `json:"code"`
+	ClanID    int64        `json:"clan_id"`
+	CreatedBy string       `json:"created_by"`
+	UsesLeft  int64        `json:"uses_left"`
+	ExpiresAt sql.NullTime `json:"expires_at"`
+	CreatedAt time.Time    `json:"created_at"`
+}
+
+type ClanLogo struct {
+	ClanID      int64  `json:"clan_id"`
+	ContentType string `json:"content_type"`
+	Data        []byte `json:"data"`
+}
+
+type ClanMember struct {
+	ID       int64     `json:"id"`
+	PlayerID string    `json:"player_id"`
+	ClanID   int64     `json:"clan_id"`
+	RoleID   int64     `json:"role_id"`
+	JoinedAt time.Time `json:"joined_at"`
+}
+
+type ClanRequest struct {
+	ID        int64     `json:"id"`
+	ClanID    int64     `json:"clan_id"`
+	PlayerID  string    `json:"player_id"`
+	Message   string    `json:"message"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+type ClanRole struct {
+	ID          int64  `json:"id"`
+	ClanID      int64  `json:"clan_id"`
+	Name        string `json:"name"`
+	Color       string `json:"color"`
+	Position    int64  `json:"position"`
+	Permissions string `json:"permissions"`
+	Kind        string `json:"kind"`
+}
+
 type DefenseEvent struct {
 	ID             int64     `json:"id"`
 	PlanetID       string    `json:"planet_id"`
@@ -131,7 +185,6 @@ type Planet struct {
 type Player struct {
 	ID                string         `json:"id"`
 	Name              string         `json:"name"`
-	Role              string         `json:"role"`
 	Status            string         `json:"status"`
 	TrustLevel        int64          `json:"trust_level"`
 	MissionsCompleted int64          `json:"missions_completed"`
@@ -165,6 +218,14 @@ type PlayerProgress struct {
 	Unlocks  string `json:"unlocks"`
 }
 
+type PlayerRole struct {
+	PlayerID  string       `json:"player_id"`
+	RoleID    int64        `json:"role_id"`
+	ExpiresAt sql.NullTime `json:"expires_at"`
+	GivenBy   string       `json:"given_by"`
+	GivenAt   time.Time    `json:"given_at"`
+}
+
 type Post struct {
 	ID        int64        `json:"id"`
 	Title     string       `json:"title"`
@@ -176,6 +237,18 @@ type Post struct {
 	CreatedAt time.Time    `json:"created_at"`
 	UpdatedBy string       `json:"updated_by"`
 	UpdatedAt time.Time    `json:"updated_at"`
+}
+
+type Role struct {
+	ID          int64     `json:"id"`
+	Name        string    `json:"name"`
+	Color       string    `json:"color"`
+	Position    int64     `json:"position"`
+	Permissions string    `json:"permissions"`
+	Public      int64     `json:"public"`
+	Builtin     string    `json:"builtin"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
 }
 
 type Sector struct {

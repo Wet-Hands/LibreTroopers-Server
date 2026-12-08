@@ -15,7 +15,9 @@ import (
 
 	"github.com/wet-hands/libretroopers-server/internal/news"
 	"github.com/wet-hands/libretroopers-server/internal/players"
+	"github.com/wet-hands/libretroopers-server/internal/roles"
 	"github.com/wet-hands/libretroopers-server/internal/ruleset"
+	"github.com/wet-hands/libretroopers-server/internal/store/db"
 	"github.com/wet-hands/libretroopers-server/internal/war"
 )
 
@@ -148,15 +150,25 @@ type majorOrdeOut struct {
 type playerCounts struct {
 	Active  int `json:"active"`
 	Pending int `json:"pending" jsonschema:"waiting for a GM to approve them"`
-	GMs     int `json:"gms"`
+	GMs     int `json:"gms" jsonschema:"players with Administrator"`
 }
 
-func (s *server) galaxyOverview(ctx context.Context, _ *mcp.CallToolRequest, _ overviewIn) (*mcp.CallToolResult, overviewOut, error) {
+func (s *server) galaxyOverview(ctx context.Context, req *mcp.CallToolRequest, _ overviewIn) (*mcp.CallToolResult, overviewOut, error) {
 	const tool = "galaxy_overview"
 	rs := s.deps.War.Ruleset()
 	snap, err := s.deps.War.Snapshot(ctx)
 	if err != nil {
 		return nil, overviewOut{}, s.internal(tool, err)
+	}
+	if !seesHidden(req) {
+		snap.Planets = slices.DeleteFunc(snap.Planets, func(p db.Planet) bool {
+			rp, ok := rs.Planet(p.ID)
+			return ok && rp.Hidden
+		})
+		snap.DefenseEvents = slices.DeleteFunc(snap.DefenseEvents, func(e db.DefenseEvent) bool {
+			rp, ok := rs.Planet(e.PlanetID)
+			return ok && rp.Hidden
+		})
 	}
 	cfg := s.deps.Settings.Config()
 	out := overviewOut{
@@ -219,20 +231,18 @@ func (s *server) galaxyOverview(ctx context.Context, _ *mcp.CallToolRequest, _ o
 		out.MajorOrders[i] = mo
 	}
 
-	list, err := s.deps.Store.ListPlayers(ctx)
+	list, err := s.deps.Admin.ListPlayers(ctx, "")
 	if err != nil {
 		return nil, overviewOut{}, s.internal(tool, err)
 	}
+	now := time.Now()
 	for _, p := range list {
-		if p.ID == players.ConsoleID {
-			continue
-		}
 		if p.Status == players.StatusPending {
 			out.Players.Pending++
 		} else {
 			out.Players.Active++
 		}
-		if p.Role == players.RoleGM {
+		if slices.ContainsFunc(p.Roles, func(h roles.Held) bool { return h.Active(now) && h.Has(roles.Administrator) }) {
 			out.Players.GMs++
 		}
 	}
@@ -285,8 +295,9 @@ type planetOut struct {
 	Y               float64  `json:"y"`
 }
 
-func (s *server) listPlanets(ctx context.Context, _ *mcp.CallToolRequest, in listPlanetsIn) (*mcp.CallToolResult, listPlanetsOut, error) {
+func (s *server) listPlanets(ctx context.Context, req *mcp.CallToolRequest, in listPlanetsIn) (*mcp.CallToolResult, listPlanetsOut, error) {
 	rs := s.deps.War.Ruleset()
+	hidden := seesHidden(req)
 	if in.Sector != "" && !slices.ContainsFunc(rs.Sectors, func(sec ruleset.Sector) bool { return sec.ID == in.Sector }) {
 		return nil, listPlanetsOut{}, fmt.Errorf("no sector %q; galaxy_overview lists them", in.Sector)
 	}
@@ -320,10 +331,15 @@ func (s *server) listPlanets(ctx context.Context, _ *mcp.CallToolRequest, in lis
 		if !ok {
 			cur = state{rp.Owner, rs.StartingLiberation(rp)}
 		}
-		if (in.Sector != "" && rp.Sector != in.Sector) || (in.Owner != "" && cur.owner != in.Owner) {
+		if (in.Sector != "" && rp.Sector != in.Sector) || (in.Owner != "" && cur.owner != in.Owner) || (rp.Hidden && !hidden) {
 			continue
 		}
-		n := append([]string{}, neighbors[rp.ID]...)
+		n := []string{}
+		for _, id := range neighbors[rp.ID] {
+			if np, ok := rs.Planet(id); ok && (!np.Hidden || hidden) {
+				n = append(n, id)
+			}
+		}
 		sort.Strings(n)
 		out.Planets = append(out.Planets, planetOut{
 			ID: rp.ID, Name: rp.Name, Sector: rp.Sector, Biome: rp.Biome,
@@ -367,7 +383,10 @@ type ownerChangeOut struct {
 	To   string `json:"to"`
 }
 
-func (s *server) planetHistory(ctx context.Context, _ *mcp.CallToolRequest, in historyIn) (*mcp.CallToolResult, historyOut, error) {
+func (s *server) planetHistory(ctx context.Context, req *mcp.CallToolRequest, in historyIn) (*mcp.CallToolResult, historyOut, error) {
+	if rp, ok := s.deps.War.Ruleset().Planet(in.Planet); ok && rp.Hidden && !seesHidden(req) {
+		return nil, historyOut{}, fmt.Errorf("no planet %q; list_planets lists them", in.Planet)
+	}
 	hours := in.Hours
 	if hours == 0 {
 		hours = DefaultHistoryHours
@@ -442,8 +461,11 @@ type auditEntry struct {
 	Details   map[string]any `json:"details"`
 }
 
-func (s *server) auditLog(ctx context.Context, _ *mcp.CallToolRequest, in auditIn) (*mcp.CallToolResult, auditOut, error) {
+func (s *server) auditLog(ctx context.Context, req *mcp.CallToolRequest, in auditIn) (*mcp.CallToolResult, auditOut, error) {
 	const tool = "audit_log"
+	if err := need(req, "viewing the audit log", roles.ViewAudit); err != nil {
+		return nil, auditOut{}, err
+	}
 	limit := in.Limit
 	if limit == 0 {
 		limit = DefaultAuditEntries
@@ -500,7 +522,10 @@ type postOut struct {
 	Excerpt   string `json:"excerpt,omitempty"`
 }
 
-func (s *server) listPosts(ctx context.Context, _ *mcp.CallToolRequest, in postsIn) (*mcp.CallToolResult, postsOut, error) {
+func (s *server) listPosts(ctx context.Context, req *mcp.CallToolRequest, in postsIn) (*mcp.CallToolResult, postsOut, error) {
+	if err := need(req, "reading news posts", roles.WritePosts, roles.PublishPosts); err != nil {
+		return nil, postsOut{}, err
+	}
 	switch in.State {
 	case "", news.StatusDraft, news.StatusPublished, news.StateScheduled, news.StatusArchived:
 	default:

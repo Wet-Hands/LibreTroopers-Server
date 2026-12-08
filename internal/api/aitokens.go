@@ -10,10 +10,11 @@ import (
 
 // AdminListAITokens implements ServerInterface.
 func (s *Server) AdminListAITokens(w http.ResponseWriter, r *http.Request) {
-	if _, ok := s.requireGM(w, r); !ok {
+	p, access, ok := s.require(w, r)
+	if !ok {
 		return
 	}
-	list, err := s.deps.Auth.ListAITokens(r.Context())
+	list, err := s.deps.Auth.ListAITokens(r.Context(), p, access)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -32,7 +33,7 @@ func (s *Server) AdminListAITokens(w http.ResponseWriter, r *http.Request) {
 
 // AdminCreateAIToken implements ServerInterface.
 func (s *Server) AdminCreateAIToken(w http.ResponseWriter, r *http.Request) {
-	p, ok := s.requireGM(w, r)
+	p, access, ok := s.require(w, r)
 	if !ok {
 		return
 	}
@@ -44,7 +45,7 @@ func (s *Server) AdminCreateAIToken(w http.ResponseWriter, r *http.Request) {
 	if req.ExpiresInDays != nil {
 		days = *req.ExpiresInDays
 	}
-	secret, t, err := s.deps.Auth.CreateAIToken(r.Context(), p, req.Name, time.Duration(days)*24*time.Hour)
+	secret, t, err := s.deps.Auth.CreateAIToken(r.Context(), p, access, req.Name, time.Duration(days)*24*time.Hour)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -60,11 +61,11 @@ func (s *Server) AdminCreateAIToken(w http.ResponseWriter, r *http.Request) {
 
 // AdminRevokeAIToken implements ServerInterface.
 func (s *Server) AdminRevokeAIToken(w http.ResponseWriter, r *http.Request, id string) {
-	p, ok := s.requireGM(w, r)
+	p, access, ok := s.require(w, r)
 	if !ok {
 		return
 	}
-	if err := s.deps.Auth.RevokeAIToken(r.Context(), p.PlayerID, id); err != nil {
+	if err := s.deps.Auth.RevokeAIToken(r.Context(), p, access, id); err != nil {
 		if errors.Is(err, auth.ErrUnknownAIToken) {
 			writeError(w, http.StatusNotFound, "not_found", "no such AI token")
 			return

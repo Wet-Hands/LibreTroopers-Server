@@ -5,24 +5,43 @@ import (
 	"encoding/json"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/wet-hands/libretroopers-server/internal/config"
+	"github.com/wet-hands/libretroopers-server/internal/ruleset"
 )
 
-// gmToken registers a player, makes them a GM, and returns their ID and
-// session token.
+// gmToken registers a player, gives them the Gamemaster role, and
+// returns their ID and session token.
 func (ts *testServer) gmToken(t *testing.T, name string) (string, string) {
 	t.Helper()
-	id, token := ts.register(t, newPlayer(t), name, "")
-	var ap AdminPlayer
-	if resp := ts.call(t, "PUT", "/api/v1/admin/players/"+id+"/role", ts.consoleToken(t), RoleRequest{Role: "gm"}, &ap); resp.StatusCode != http.StatusOK {
-		t.Fatalf("make GM: %d", resp.StatusCode)
+	return ts.withRole(t, newPlayer(t), name, "Gamemaster")
+}
+
+// withRole registers p and gives them the named role.
+func (ts *testServer) withRole(t *testing.T, p player, name, role string) (string, string) {
+	t.Helper()
+	id, token := ts.register(t, p, name, "")
+	console := ts.consoleToken(t)
+	rid := strconv.FormatInt(ts.roleID(t, console, role), 10)
+	if resp := ts.call(t, "PUT", "/api/v1/admin/players/"+id+"/roles/"+rid, console, GiveRoleRequest{}, nil); resp.StatusCode != http.StatusOK {
+		t.Fatalf("give %s: %d", role, resp.StatusCode)
 	}
 	return id, token
+}
+
+// aiToken makes an AI token with a session token.
+func (ts *testServer) aiToken(t *testing.T, session string) string {
+	t.Helper()
+	var created AITokenCreated
+	if resp := ts.call(t, "POST", "/api/v1/admin/ai-tokens", session, AITokenRequest{Name: "Claude"}, &created); resp.StatusCode != http.StatusCreated {
+		t.Fatalf("create AI token: %d", resp.StatusCode)
+	}
+	return created.Secret
 }
 
 // bearer adds a bearer token to every request.
@@ -304,5 +323,75 @@ func TestMCPTools(t *testing.T) {
 	callTool(t, cs, "audit_log", map[string]any{"limit": 1}, &after)
 	if len(after.Entries) != 1 || after.Entries[0].Action != "post.create" {
 		t.Errorf("latest audit entry = %+v", after)
+	}
+}
+
+// A token can do what its owner's roles allow: a writer sees posts but
+// not the audit log, and not hidden planets.
+func TestMCPPermissions(t *testing.T) {
+	ctx := context.Background()
+	ts := newTestServer(t, config.RegistrationOpen)
+	console := ts.consoleToken(t)
+	if resp := ts.call(t, "POST", "/api/v1/admin/roles", console, RoleDraft{Name: "Writer", Permissions: []string{"write_posts"}}, nil); resp.StatusCode != http.StatusCreated {
+		t.Fatalf("create role: %d", resp.StatusCode)
+	}
+	_, writer := ts.withRole(t, newPlayerKey(t), "Wren", "Writer")
+	cs, err := ts.mcpSession(t, ts.aiToken(t, writer))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	rs := ts.war.Ruleset()
+	hidden := rs.Planets[0]
+	_, _, err = ts.war.EditRuleset(ctx, "test", "galaxy.planet.put", nil, func(d *ruleset.Doc) error {
+		def := ruleset.PlanetDef{Planet: hidden}
+		def.Hidden = true
+		_, err := d.PutPlanet(def)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if msg := callTool(t, cs, "audit_log", nil, nil); !strings.Contains(msg, "don't allow viewing the audit log") {
+		t.Errorf("writer read the audit log: %q", msg)
+	}
+	if msg := callTool(t, cs, "list_posts", nil, nil); msg != "" {
+		t.Errorf("writer can't list posts: %q", msg)
+	}
+	var planets struct {
+		Planets []struct {
+			ID        string
+			Neighbors []string
+		}
+	}
+	if msg := callTool(t, cs, "list_planets", nil, &planets); msg != "" {
+		t.Fatal(msg)
+	}
+	if len(planets.Planets) != len(rs.Planets)-1 {
+		t.Errorf("writer sees %d planets, want %d", len(planets.Planets), len(rs.Planets)-1)
+	}
+	for _, p := range planets.Planets {
+		if p.ID == hidden.ID || slices.Contains(p.Neighbors, hidden.ID) {
+			t.Errorf("writer sees hidden planet %s via %s", hidden.ID, p.ID)
+		}
+	}
+	if msg := callTool(t, cs, "planet_history", map[string]any{"planet": hidden.ID}, nil); !strings.Contains(msg, "no planet") {
+		t.Errorf("writer read a hidden planet's history: %q", msg)
+	}
+	var overview struct{ War struct{ Planets int } }
+	callTool(t, cs, "galaxy_overview", nil, &overview)
+	if overview.War.Planets != len(rs.Planets)-1 {
+		t.Errorf("overview counts %d planets for the writer", overview.War.Planets)
+	}
+
+	// A GM sees it all.
+	_, gm := ts.gmToken(t, "Ada")
+	gcs, err := ts.mcpSession(t, ts.aiToken(t, gm))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if msg := callTool(t, gcs, "list_planets", nil, &planets); msg != "" || len(planets.Planets) != len(rs.Planets) {
+		t.Errorf("GM sees %d planets (%q)", len(planets.Planets), msg)
 	}
 }

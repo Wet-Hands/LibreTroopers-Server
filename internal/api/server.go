@@ -18,10 +18,12 @@ import (
 
 	"github.com/wet-hands/libretroopers-server/internal/admin"
 	"github.com/wet-hands/libretroopers-server/internal/auth"
+	"github.com/wet-hands/libretroopers-server/internal/clans"
 	"github.com/wet-hands/libretroopers-server/internal/config"
 	"github.com/wet-hands/libretroopers-server/internal/mcpserver"
 	"github.com/wet-hands/libretroopers-server/internal/news"
 	"github.com/wet-hands/libretroopers-server/internal/ops"
+	"github.com/wet-hands/libretroopers-server/internal/roles"
 	"github.com/wet-hands/libretroopers-server/internal/ruleset"
 	"github.com/wet-hands/libretroopers-server/internal/serverkey"
 	"github.com/wet-hands/libretroopers-server/internal/settings"
@@ -46,6 +48,8 @@ type Deps struct {
 	War      *war.Service
 	Admin    *admin.Service
 	News     *news.Service
+	Roles    *roles.Service
+	Clans    *clans.Service
 	// Assets keeps the images and fonts GMs upload in Settings.
 	Assets  *siteassets.Store
 	Version string
@@ -78,7 +82,13 @@ func NewHandler(deps Deps) http.Handler {
 	if deps.News == nil {
 		deps.News = news.New(deps.Store)
 	}
+	if deps.Roles == nil {
+		deps.Roles = roles.New(deps.Store)
+	}
 	s := &Server{deps: deps, log: log}
+	if deps.Clans == nil {
+		s.deps.Clans = clans.New(deps.Store, s.maxClanMembers)
+	}
 	mux := http.NewServeMux()
 
 	HandlerWithOptions(s, StdHTTPServerOptions{
@@ -109,6 +119,8 @@ func NewHandler(deps Deps) http.Handler {
 			limit = ruleset.MaxFileBytes
 		case strings.HasPrefix(r.URL.Path, "/api/v1/admin/settings/") && strings.HasSuffix(r.URL.Path, "/file"):
 			limit = siteassets.MaxBytes
+		case strings.HasPrefix(r.URL.Path, "/api/v1/clans/") && strings.HasSuffix(r.URL.Path, "/logo"):
+			limit = clans.MaxLogoBytes
 		case strings.HasPrefix(r.URL.Path, "/api/v1/admin/posts"):
 			// A long post, with its quotes and line breaks escaped in JSON.
 			limit = 4 * news.MaxBodyBytes
@@ -337,7 +349,7 @@ func (s *Server) decode(w http.ResponseWriter, r *http.Request, v any) bool {
 // fail answers with the error's code and status, or 500 for errors
 // that aren't the client's fault.
 func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
-	if failAdmin(w, err) || failNews(w, err) {
+	if failAdmin(w, err) || failNews(w, err) || failRoles(w, err) || failClans(w, err) {
 		return
 	}
 	var ae *auth.Error

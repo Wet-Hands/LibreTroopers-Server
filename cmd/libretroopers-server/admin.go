@@ -93,7 +93,7 @@ func cmdGMAdd(args []string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Printf("account %s is now a GM\n", p.ID)
+	fmt.Printf("account %s now has the Gamemaster role\n", p.ID)
 	return nil
 }
 
@@ -161,7 +161,8 @@ func cmdPlayerList(args []string) error {
 		return err
 	}
 	tw := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
-	_, _ = fmt.Fprintln(tw, "ID\tNAME\tROLE\tSTATUS\tTRUST\tSIGN-IN\tCREATED")
+	_, _ = fmt.Fprintln(tw, "ID\tNAME\tROLES\tSTATUS\tTRUST\tSIGN-IN\tCREATED")
+	now := time.Now()
 	for _, p := range list {
 		name := p.Name
 		if !p.LoggedIn() {
@@ -171,7 +172,17 @@ func cmdPlayerList(args []string) error {
 		if p.Ban != nil {
 			status += ", banned"
 		}
-		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%d\t%s\t%s\n", p.ID, name, p.Role, status, p.TrustLevel, signInSummary(p), p.CreatedAt.UTC().Format(time.DateTime))
+		var held []string
+		for _, h := range p.Roles {
+			if h.Active(now) {
+				held = append(held, h.Name)
+			}
+		}
+		roleNames := strings.Join(held, ", ")
+		if roleNames == "" {
+			roleNames = "-"
+		}
+		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%d\t%s\t%s\n", p.ID, name, roleNames, status, p.TrustLevel, signInSummary(p), p.CreatedAt.UTC().Format(time.DateTime))
 	}
 	return tw.Flush()
 }

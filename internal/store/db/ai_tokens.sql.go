@@ -101,6 +101,27 @@ func (q *Queries) GetAIToken(ctx context.Context, arg GetAITokenParams) (AiToken
 	return i, err
 }
 
+const getAITokenByID = `-- name: GetAITokenByID :one
+SELECT id, player_id, name, scope, token_hash, created_at, expires_at, last_used_at FROM ai_tokens
+WHERE id = ?
+`
+
+func (q *Queries) GetAITokenByID(ctx context.Context, id string) (AiToken, error) {
+	row := q.db.QueryRowContext(ctx, getAITokenByID, id)
+	var i AiToken
+	err := row.Scan(
+		&i.ID,
+		&i.PlayerID,
+		&i.Name,
+		&i.Scope,
+		&i.TokenHash,
+		&i.CreatedAt,
+		&i.ExpiresAt,
+		&i.LastUsedAt,
+	)
+	return i, err
+}
+
 const listAITokens = `-- name: ListAITokens :many
 SELECT id, player_id, name, scope, token_hash, created_at, expires_at, last_used_at FROM ai_tokens
 ORDER BY created_at DESC, id

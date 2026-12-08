@@ -4,11 +4,12 @@ import (
 	"net/http"
 
 	"github.com/wet-hands/libretroopers-server/internal/auth"
+	"github.com/wet-hands/libretroopers-server/internal/roles"
 )
 
 // AdminDeletePlayer implements ServerInterface.
 func (s *Server) AdminDeletePlayer(w http.ResponseWriter, r *http.Request, player PlayerID) {
-	p, ok := s.requireGM(w, r)
+	p, _, ok := s.require(w, r, roles.ManageAccounts)
 	if !ok {
 		return
 	}
@@ -21,7 +22,7 @@ func (s *Server) AdminDeletePlayer(w http.ResponseWriter, r *http.Request, playe
 
 // AdminReplacePlayerKey implements ServerInterface.
 func (s *Server) AdminReplacePlayerKey(w http.ResponseWriter, r *http.Request, player PlayerID) {
-	p, ok := s.requireGM(w, r)
+	p, _, ok := s.require(w, r, roles.ManageAccounts)
 	if !ok {
 		return
 	}
@@ -39,7 +40,7 @@ func (s *Server) AdminReplacePlayerKey(w http.ResponseWriter, r *http.Request, p
 
 // AdminAddGM implements ServerInterface.
 func (s *Server) AdminAddGM(w http.ResponseWriter, r *http.Request) {
-	p, ok := s.requireGM(w, r)
+	p, _, ok := s.require(w, r, roles.Administrator)
 	if !ok {
 		return
 	}
@@ -57,7 +58,7 @@ func (s *Server) AdminAddGM(w http.ResponseWriter, r *http.Request) {
 
 // AdminGetAuth implements ServerInterface.
 func (s *Server) AdminGetAuth(w http.ResponseWriter, r *http.Request) {
-	if _, ok := s.requireGM(w, r); !ok {
+	if _, _, ok := s.require(w, r, roles.ManageSignIn); !ok {
 		return
 	}
 	ctx := r.Context()
@@ -108,7 +109,7 @@ func adminProvider(p auth.Provider, accounts int64) AdminProvider {
 
 // AdminPutProvider implements ServerInterface.
 func (s *Server) AdminPutProvider(w http.ResponseWriter, r *http.Request, provider ProviderID) {
-	gm, ok := s.requireGM(w, r)
+	gm, _, ok := s.require(w, r, roles.ManageSignIn)
 	if !ok {
 		return
 	}
@@ -153,7 +154,7 @@ func (s *Server) AdminPutProvider(w http.ResponseWriter, r *http.Request, provid
 
 // AdminDeleteProvider implements ServerInterface.
 func (s *Server) AdminDeleteProvider(w http.ResponseWriter, r *http.Request, provider ProviderID) {
-	gm, ok := s.requireGM(w, r)
+	gm, _, ok := s.require(w, r, roles.ManageSignIn)
 	if !ok {
 		return
 	}

@@ -24,3 +24,7 @@ WHERE id = ?;
 DELETE FROM ai_tokens
 WHERE id = ?
 RETURNING *;
+
+-- name: GetAITokenByID :one
+SELECT * FROM ai_tokens
+WHERE id = ?;

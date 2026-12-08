@@ -3,14 +3,14 @@
 	import { api, errorMessage, get } from '#lib/api.ts';
 	import { act, ago, when } from '#lib/admin/format.ts';
 	import SettingField from '#lib/admin/SettingField.svelte';
-	import { notify, refreshOverview } from '#lib/admin/state.svelte.ts';
+	import { can, notify, refreshOverview } from '#lib/admin/state.svelte.ts';
 	import ThemePreview from '#lib/admin/ThemePreview.svelte';
 	import { fontStack, reloadSite } from '#lib/site.svelte.ts';
 	import type { AdminSetting, AdminSettings, SettingValue } from '#lib/types.ts';
 
 	let data = $state<AdminSettings | null>(null);
 	let values = $state<Record<string, SettingValue>>({});
-	let names = $state<Record<string, string>>({});
+	
 	let busy = $state('');
 
 	// A snapshot is a plain deep copy, safe to edit without touching the saved value.
@@ -21,13 +21,13 @@
 		if (!out.ok) return;
 		data = out.value;
 		values = Object.fromEntries(out.value.settings.map((s) => [s.key, copy(s.value)]));
-		const ps = await act(() => get<{ players: { id: string; name: string }[] }>('/api/v1/admin/players'));
-		if (ps.ok) names = Object.fromEntries(ps.value.players.map((p) => [p.id, p.name]));
+		
 	}
 
 	let groups = $derived.by(() => {
 		const out: { name: string; settings: AdminSetting[] }[] = [];
-		for (const s of data?.settings ?? []) {
+		// With Change sign-in alone, only the sign-in settings can be changed.
+		for (const s of (data?.settings ?? []).filter((x) => can('manage_settings') || x.key.startsWith('auth.'))) {
 			let g = out.find((x) => x.name === s.group);
 			if (!g) out.push((g = { name: s.group, settings: [] }));
 			g.settings.push(s);
@@ -131,10 +131,10 @@
 		}
 	}
 
-	function who(by: string | undefined) {
-		if (!by) return '';
-		if (by === 'console') return 'the server console';
-		return names[by] || by.slice(0, 8);
+	function who(s: AdminSetting) {
+		if (!s.updated_by) return '';
+		if (s.updated_by === 'cli') return 'the command line';
+		return s.updated_by_name || 'a former GM';
 	}
 
 	/** A value short enough to show as the default or config value. */
@@ -200,7 +200,7 @@
 						{#if s.overridden}
 							<p class="muted small">
 								{#if shown(s)}{s.site ? 'Default' : 'Config'}: <code>{shown(s)}</code> ·{/if}
-								changed by {who(s.updated_by)} <span title={when(s.updated_at)}>{ago(s.updated_at)}</span> ·
+								changed by {who(s)} <span title={when(s.updated_at)}>{ago(s.updated_at)}</span> ·
 								<button type="button" class="link" disabled={!!busy} onclick={() => reset(s)}>{s.site ? 'Use the default' : 'Use config'}</button>
 							</p>
 						{/if}

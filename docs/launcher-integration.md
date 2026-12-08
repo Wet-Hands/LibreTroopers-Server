@@ -140,11 +140,14 @@ Send `Authorization: Bearer <token>` on authenticated requests. Sessions last 24
 
 | Endpoint | Auth | Returns |
 | --- | --- | --- |
-| `GET /api/v1/me` | Session | Profile: name, role, trust level, probation, XP, level, currency, unlocks |
+| `GET /api/v1/me` | Session | Profile: name, roles (with colors and end dates), permissions, whether the admin panel is open to them, their clan and rank, trust level, probation, XP, level, currency, unlocks. `role` is `gm` for an Administrator, kept for older launchers. |
 | `GET /api/v1/war` | None | Tick, enlisted players, factions with colors and descriptions, sectors, biome and mission type names, planets (owner, liberation, position, mission types), supply lines, defense events, major orders |
 | `GET /api/v1/war/history?planet=<id>&from=&to=` | None | A planet's liberation over time (RFC 3339 times; default the last 7 days) |
 | `GET /api/v1/war/map` | None | How to draw the map: bounds, background, grid, planet scale, default layers, starting view, and each sector's territory as polygons with its color, label spot and borders. Changes only with `ruleset_version`; it sends an `ETag`. |
 | `GET /api/v1/war/map/background` | None | The background image, if the map has one |
+| `GET /api/v1/clans` | None | Every clan: name, tag, member count, join mode and logo |
+| `GET /api/v1/clans/<id>` | None (a session adds what the player can do there) | A clan, its ranks and members, with members' public role badges |
+| `POST /api/v1/clans/join` | Session | Join a clan with an invite code (`{"code": "C-..."}`) |
 | `GET /api/v1/posts?limit=&offset=` | None | The galaxy's news, pinned posts first, then newest first, with the total count. Bodies are Markdown. Scheduled posts appear once their time comes, so ask again rather than caching. |
 | `GET /api/v1/posts/<id>` | None | One published post |
 | `GET /api/v1/site` | None | The website's look as GMs set it: title, logo, colors (dark and light), fonts, and the names it uses for planets, sectors, players and so on. Use the names and colors to match the galaxy's website. |

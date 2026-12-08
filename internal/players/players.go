@@ -22,13 +22,10 @@ import (
 	"github.com/wet-hands/libretroopers-server/internal/store/db"
 )
 
-// Player statuses and roles, as stored in the players table.
+// Player statuses, as stored in the players table.
 const (
 	StatusActive  = "active"
 	StatusPending = "pending"
-
-	RolePlayer = "player"
-	RoleGM     = "gm"
 )
 
 // ConsoleID is the account that command-line login links sign in as. It
@@ -59,7 +56,6 @@ func NewID() (string, error) {
 type Profile struct {
 	ID                string
 	Name              string
-	Role              string
 	Status            string
 	TrustLevel        int64
 	MissionsCompleted int64
@@ -71,8 +67,9 @@ type Profile struct {
 }
 
 // OnProbation reports whether the player is still on probation.
+// Administrators never are; callers that know a player's roles check that.
 func (p Profile) OnProbation() bool {
-	return p.TrustLevel == 0 && p.Role != RoleGM
+	return p.TrustLevel == 0
 }
 
 // GetProfile reads a player's profile and progress.
@@ -87,7 +84,6 @@ func GetProfile(ctx context.Context, st *store.Store, id string) (Profile, error
 	prof := Profile{
 		ID:                p.ID,
 		Name:              p.Name,
-		Role:              p.Role,
 		Status:            p.Status,
 		TrustLevel:        p.TrustLevel,
 		MissionsCompleted: p.MissionsCompleted,
@@ -115,13 +111,15 @@ type NewPlayer struct {
 	// ID is the account's ID; "" makes a new random one.
 	ID     string
 	Name   string
-	Role   string // RolePlayer if empty
 	Status string
-	Now    time.Time
+	// Trusted skips probation, for GMs added by the command line or by
+	// another GM.
+	Trusted bool
+	Now     time.Time
 }
 
 // Create adds an account with empty progress, and
-// returns the ID. Players start on probation; GMs don't.
+// returns the ID. Players start on probation unless trusted.
 func Create(ctx context.Context, q *db.Queries, np NewPlayer) (string, error) {
 	id := np.ID
 	if id == "" {
@@ -130,17 +128,13 @@ func Create(ctx context.Context, q *db.Queries, np NewPlayer) (string, error) {
 			return "", err
 		}
 	}
-	role, trust := np.Role, int64(0)
-	if role == "" {
-		role = RolePlayer
-	}
-	if role == RoleGM {
+	trust := int64(0)
+	if np.Trusted {
 		trust = 1
 	}
 	if err := q.CreatePlayer(ctx, db.CreatePlayerParams{
 		ID:         id,
 		Name:       np.Name,
-		Role:       role,
 		Status:     np.Status,
 		TrustLevel: trust,
 		CreatedAt:  np.Now,

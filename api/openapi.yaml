@@ -879,6 +879,658 @@ paths:
                 $ref: "#/components/schemas/Post"
         "404":
           $ref: "#/components/responses/Error"
+  /api/v1/clans:
+    get:
+      operationId: listClans
+      summary: Every clan, by name
+      tags: [clans]
+      responses:
+        "200":
+          description: The clans.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClanList"
+    post:
+      operationId: foundClan
+      summary: Found a clan and lead it
+      description: |
+        Needs the Found a clan permission (which Everyone has unless a GM changed it). The founder must not be in a clan.
+      tags: [clans]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ClanDraft"
+      responses:
+        "201":
+          description: The new clan.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClanDetail"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/v1/clans/join:
+    post:
+      operationId: joinClanWithCode
+      summary: Join a clan with an invite code
+      description: |
+        Invite codes work whatever the clan's join mode.
+      tags: [clans]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ClanCodeRequest"
+      responses:
+        "200":
+          description: The clan joined.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClanDetail"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "410":
+          $ref: "#/components/responses/Error"
+  /api/v1/clans/{clan}:
+    get:
+      operationId: getClan
+      summary: A clan, its ranks and members
+      description: |
+        Public. With a session, viewer says what the caller can do in the clan.
+      tags: [clans]
+      parameters:
+        - $ref: "#/components/parameters/ClanID"
+      responses:
+        "200":
+          description: The clan.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClanDetail"
+        "404":
+          $ref: "#/components/responses/Error"
+    put:
+      operationId: updateClan
+      summary: Change a clan's name, tag, description and join mode
+      description: |
+        Members whose rank has Edit the clan, and moderators.
+      tags: [clans]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ClanID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ClanDraft"
+      responses:
+        "200":
+          description: The clan.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClanDetail"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: disbandClan
+      summary: Disband a clan
+      description: |
+        The leader, or a moderator.
+      tags: [clans]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ClanID"
+      responses:
+        "204":
+          description: Disbanded.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/v1/clans/{clan}/logo:
+    get:
+      operationId: getClanLogo
+      summary: A clan's logo
+      tags: [clans]
+      parameters:
+        - $ref: "#/components/parameters/ClanID"
+      responses:
+        "200":
+          description: The image.
+          content:
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/webp:
+              schema:
+                type: string
+                format: binary
+        "404":
+          $ref: "#/components/responses/Error"
+    put:
+      operationId: setClanLogo
+      summary: Set a clan's logo
+      description: |
+        The request body is the image: PNG, JPEG or WebP, up to 256 KiB and 1024 pixels on each side. Members whose rank has Edit the clan.
+      tags: [clans]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ClanID"
+      requestBody:
+        required: true
+        content:
+          image/png:
+            schema:
+              type: string
+              format: binary
+          image/jpeg:
+            schema:
+              type: string
+              format: binary
+          image/webp:
+            schema:
+              type: string
+              format: binary
+      responses:
+        "200":
+          description: The clan.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClanDetail"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "413":
+          $ref: "#/components/responses/Error"
+        "415":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: removeClanLogo
+      summary: Remove a clan's logo
+      description: |
+        Members whose rank has Edit the clan, and moderators.
+      tags: [clans]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ClanID"
+      responses:
+        "200":
+          description: The clan.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClanDetail"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/v1/clans/{clan}/join:
+    post:
+      operationId: joinClan
+      summary: Join an open clan, or ask to join one that takes requests
+      tags: [clans]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ClanID"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ClanJoinRequest"
+      responses:
+        "200":
+          description: Joined, or asked.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClanJoinResult"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: cancelClanRequest
+      summary: Withdraw a request to join
+      tags: [clans]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ClanID"
+      responses:
+        "204":
+          description: Withdrawn.
+        "401":
+          $ref: "#/components/responses/Error"
+  /api/v1/clans/{clan}/requests:
+    get:
+      operationId: listClanRequests
+      summary: Requests to join a clan
+      description: |
+        Members whose rank has Recruit.
+      tags: [clans]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ClanID"
+      responses:
+        "200":
+          description: The requests, oldest first.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClanRequestList"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/v1/clans/{clan}/requests/{request}/accept:
+    post:
+      operationId: acceptClanRequest
+      summary: Take a player who asked into the clan
+      tags: [clans]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ClanID"
+        - $ref: "#/components/parameters/ClanRequestID"
+      responses:
+        "200":
+          description: The clan.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClanDetail"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/v1/clans/{clan}/requests/{request}:
+    delete:
+      operationId: declineClanRequest
+      summary: Turn down a request to join
+      tags: [clans]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ClanID"
+        - $ref: "#/components/parameters/ClanRequestID"
+      responses:
+        "204":
+          description: Turned down.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/v1/clans/{clan}/invites:
+    get:
+      operationId: listClanInvites
+      summary: A clan's invite codes
+      description: |
+        Members whose rank has Recruit.
+      tags: [clans]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ClanID"
+      responses:
+        "200":
+          description: The codes, newest first.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClanInviteList"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: createClanInvite
+      summary: Make an invite code
+      tags: [clans]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ClanID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ClanInviteDraft"
+      responses:
+        "201":
+          description: The code.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClanInvite"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/v1/clans/{clan}/invites/{code}:
+    delete:
+      operationId: revokeClanInvite
+      summary: Revoke an invite code
+      tags: [clans]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ClanID"
+        - $ref: "#/components/parameters/ClanInviteCode"
+      responses:
+        "204":
+          description: Revoked.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/v1/clans/{clan}/members/{member}:
+    delete:
+      operationId: removeClanMember
+      summary: Remove a member
+      description: |
+        Members whose rank has Remove members, for members ranked below them; moderators, for anyone. A removed leader's place goes to the next in rank.
+      tags: [clans]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ClanID"
+        - $ref: "#/components/parameters/ClanMemberID"
+      responses:
+        "200":
+          description: The clan.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClanDetail"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/v1/clans/{clan}/members/{member}/rank:
+    put:
+      operationId: setClanMemberRank
+      summary: Change a member's rank
+      description: |
+        Members whose rank has Manage ranks, for members and ranks below their own.
+      tags: [clans]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ClanID"
+        - $ref: "#/components/parameters/ClanMemberID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ClanMemberRank"
+      responses:
+        "200":
+          description: The clan.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClanDetail"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/v1/clans/{clan}/leader:
+    post:
+      operationId: handOverClan
+      summary: Make another member the leader
+      description: |
+        The leader only. They take the new leader's rank.
+      tags: [clans]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ClanID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ClanHandOver"
+      responses:
+        "200":
+          description: The clan.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClanDetail"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/v1/clans/{clan}/ranks:
+    post:
+      operationId: createClanRank
+      summary: Add a rank, just above the member rank
+      description: |
+        Members whose rank has Manage ranks; they can only grant permissions their rank has.
+      tags: [clans]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ClanID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ClanRankDraft"
+      responses:
+        "200":
+          description: The clan.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClanDetail"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/v1/clans/{clan}/ranks/order:
+    put:
+      operationId: orderClanRanks
+      summary: Rank a clan's ranks
+      description: |
+        Lists every rank but the leader and member ranks, highest first. Ranks at or above the caller's keep their places.
+      tags: [clans]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ClanID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ClanRankOrder"
+      responses:
+        "200":
+          description: The clan.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClanDetail"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/v1/clans/{clan}/ranks/{rank}:
+    put:
+      operationId: updateClanRank
+      summary: Change a rank
+      tags: [clans]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ClanID"
+        - $ref: "#/components/parameters/ClanRankID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ClanRankDraft"
+      responses:
+        "200":
+          description: The clan.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClanDetail"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: deleteClanRank
+      summary: Delete a rank; its members get the member rank
+      tags: [clans]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ClanID"
+        - $ref: "#/components/parameters/ClanRankID"
+      responses:
+        "200":
+          description: The clan.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClanDetail"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/v1/me/clan/leave:
+    post:
+      operationId: leaveClan
+      summary: Leave your clan
+      description: |
+        The leader must hand the clan over first, unless they are its last member: then it is disbanded.
+      tags: [clans]
+      security:
+        - bearerAuth: []
+      responses:
+        "204":
+          description: Left.
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
   /site/theme.css:
     get:
       operationId: getThemeCSS
@@ -1010,24 +1662,28 @@ paths:
           $ref: "#/components/responses/Error"
         "409":
           $ref: "#/components/responses/Error"
-  /api/v1/admin/players/{player}/role:
+  /api/v1/admin/players/{player}/roles/{role}:
     put:
-      operationId: adminSetPlayerRole
-      summary: Make a player a GM, or a GM a player
+      operationId: adminGivePlayerRole
+      summary: Give a player a role
       description: |
-        A GM can't change their own role, and the last GM can't be made a
-        player. Making a pending player a GM approves them.
+        Gives the role until expires_at, or with no end date. Giving a role
+        the player has sets its end date again. Others than administrators
+        can only give roles ranked below their own highest role, whose
+        permissions they have, to players ranked below them. A role with
+        Administrator can't have an end date.
       tags: [admin]
       security:
         - bearerAuth: []
       parameters:
         - $ref: "#/components/parameters/PlayerID"
+        - $ref: "#/components/parameters/RoleID"
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/RoleRequest"
+              $ref: "#/components/schemas/GiveRoleRequest"
       responses:
         "200":
           description: The player.
@@ -1036,20 +1692,45 @@ paths:
               schema:
                 $ref: "#/components/schemas/AdminPlayer"
         "400":
-          $ref: "#/components/responses/Error"
+            $ref: "#/components/responses/Error"
         "401":
-          $ref: "#/components/responses/Error"
+            $ref: "#/components/responses/Error"
         "403":
-          $ref: "#/components/responses/Error"
+            $ref: "#/components/responses/Error"
         "404":
-          $ref: "#/components/responses/Error"
+            $ref: "#/components/responses/Error"
         "409":
-          $ref: "#/components/responses/Error"
+            $ref: "#/components/responses/Error"
+    delete:
+      operationId: adminTakePlayerRole
+      summary: Take a role from a player
+      description: The galaxy keeps at least one administrator, and nobody can take Administrator from themselves.
+      tags: [admin]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/PlayerID"
+        - $ref: "#/components/parameters/RoleID"
+      responses:
+        "200":
+          description: The player.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminPlayer"
+        "401":
+            $ref: "#/components/responses/Error"
+        "403":
+            $ref: "#/components/responses/Error"
+        "404":
+            $ref: "#/components/responses/Error"
+        "409":
+            $ref: "#/components/responses/Error"
   /api/v1/admin/players/{player}/ban:
     put:
       operationId: adminBanPlayer
       summary: Ban a player
-      description: Ends the player's sessions. Banning again replaces the ban. GMs can't be banned.
+      description: Ends the player's sessions. Banning again replaces the ban. Players with Administrator can't be banned, and others only by someone ranked above them.
       tags: [admin]
       security:
         - bearerAuth: []
@@ -1258,6 +1939,140 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
+  /api/v1/admin/roles:
+    get:
+      operationId: adminListRoles
+      summary: The galaxy's roles, highest first, and the permissions there are
+      tags: [admin]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The roles.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RoleList"
+        "401":
+            $ref: "#/components/responses/Error"
+        "403":
+            $ref: "#/components/responses/Error"
+    post:
+      operationId: adminCreateRole
+      summary: Create a role, ranked just above Everyone
+      description: Others than administrators can only grant permissions they have, and never Administrator.
+      tags: [admin]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RoleDraft"
+      responses:
+        "201":
+          description: The roles, with the new one.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RoleList"
+        "400":
+            $ref: "#/components/responses/Error"
+        "401":
+            $ref: "#/components/responses/Error"
+        "403":
+            $ref: "#/components/responses/Error"
+        "409":
+            $ref: "#/components/responses/Error"
+  /api/v1/admin/roles/order:
+    put:
+      operationId: adminOrderRoles
+      summary: Rank the roles
+      description: Lists every role but Everyone, highest first. Roles ranked at or above the caller's highest role must keep their places, unless the caller is an administrator.
+      tags: [admin]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RoleOrder"
+      responses:
+        "200":
+          description: The roles in their new order.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RoleList"
+        "400":
+            $ref: "#/components/responses/Error"
+        "401":
+            $ref: "#/components/responses/Error"
+        "403":
+            $ref: "#/components/responses/Error"
+  /api/v1/admin/roles/{role}:
+    put:
+      operationId: adminUpdateRole
+      summary: Change a role
+      description: |
+        Everyone only takes permissions, and never Administrator.
+        Gamemaster always has Administrator. Others than administrators
+        can only change roles ranked below their own highest role, and only
+        grant or take away permissions they have.
+      tags: [admin]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/RoleID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RoleDraft"
+      responses:
+        "200":
+          description: The roles.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RoleList"
+        "400":
+            $ref: "#/components/responses/Error"
+        "401":
+            $ref: "#/components/responses/Error"
+        "403":
+            $ref: "#/components/responses/Error"
+        "404":
+            $ref: "#/components/responses/Error"
+        "409":
+            $ref: "#/components/responses/Error"
+    delete:
+      operationId: adminDeleteRole
+      summary: Delete a role, taking it from everyone who holds it
+      description: Everyone and Gamemaster are built in and stay.
+      tags: [admin]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/RoleID"
+      responses:
+        "200":
+          description: The roles that are left.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RoleList"
+        "401":
+            $ref: "#/components/responses/Error"
+        "403":
+            $ref: "#/components/responses/Error"
+        "404":
+            $ref: "#/components/responses/Error"
+        "409":
+            $ref: "#/components/responses/Error"
   /api/v1/admin/invites:
     get:
       operationId: adminListInvites
@@ -2069,6 +2884,49 @@ components:
       type: http
       scheme: bearer
   parameters:
+    ClanID:
+      name: clan
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+    ClanMemberID:
+      name: member
+      in: path
+      required: true
+      description: A membership's ID (ClanMember.id), not an account ID.
+      schema:
+        type: integer
+        format: int64
+    ClanRankID:
+      name: rank
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+    ClanRequestID:
+      name: request
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+    ClanInviteCode:
+      name: code
+      in: path
+      required: true
+      schema:
+        type: string
+    RoleID:
+      name: role
+      in: path
+      required: true
+      description: A role's ID.
+      schema:
+        type: integer
+        format: int64
     PostID:
       name: id
       in: path
@@ -2332,7 +3190,7 @@ components:
           type: string
     Profile:
       type: object
-      required: [id, name, role, trust_level, probation, missions_completed, created_at, progress]
+      required: [id, name, role, roles, permissions, admin_panel, trust_level, probation, missions_completed, created_at, progress]
       properties:
         id:
           type: string
@@ -2344,6 +3202,22 @@ components:
         role:
           type: string
           enum: [player, gm]
+          description: '"gm" for a player with Administrator. Kept for older launchers: use roles and permissions.'
+        roles:
+          type: array
+          description: The roles the player holds now, highest first, without Everyone.
+          items:
+            $ref: "#/components/schemas/HeldRole"
+        permissions:
+          type: array
+          description: What the player's roles let them do.
+          items:
+            type: string
+        admin_panel:
+          type: boolean
+          description: The player's roles let them use the admin panel.
+        clan:
+          $ref: "#/components/schemas/ProfileClan"
         trust_level:
           type: integer
         probation:
@@ -2570,7 +3444,7 @@ components:
           format: date-time
     AdminOverview:
       type: object
-      required: [galaxy_name, server_version, registration, me, players, war, ruleset, overridden_settings, warnings]
+      required: [galaxy_name, server_version, registration, me, permissions, players, war, ruleset, overridden_settings, warnings]
       properties:
         galaxy_name:
           type: string
@@ -2581,6 +3455,11 @@ components:
           enum: [open, invite, approval, oidc]
         me:
           $ref: "#/components/schemas/AdminPlayer"
+        permissions:
+          type: array
+          description: What the caller may do; the admin panel shows only the pages they allow.
+          items:
+            type: string
         players:
           $ref: "#/components/schemas/PlayerCounts"
         war:
@@ -2610,6 +3489,7 @@ components:
         gms:
           type: integer
           format: int64
+          description: Players with Administrator.
         banned:
           type: integer
           format: int64
@@ -2639,16 +3519,18 @@ components:
             $ref: "#/components/schemas/AdminPlayer"
     AdminPlayer:
       type: object
-      required: [id, name, role, status, trust_level, missions_completed, created_at, logged_in, keys, identities, passkeys]
+      required: [id, name, roles, status, trust_level, missions_completed, created_at, logged_in, keys, identities, passkeys]
       properties:
         id:
           type: string
         name:
           type: string
           description: Empty for a GM added by fingerprint who hasn't logged in yet.
-        role:
-          type: string
-          enum: [player, gm]
+        roles:
+          type: array
+          description: The roles the player holds, highest first, including ones whose end date has passed.
+          items:
+            $ref: "#/components/schemas/HeldRole"
         status:
           type: string
           enum: [active, pending]
@@ -2733,13 +3615,426 @@ components:
           type: string
           format: date-time
           description: When the ban ends. Leave out for a permanent ban.
-    RoleRequest:
+    ClanSummary:
       type: object
-      required: [role]
+      required: [id, name, tag, faction, join_mode, members]
       properties:
-        role:
+        id:
+          type: integer
+          format: int64
+        name:
           type: string
-          enum: [player, gm]
+        tag:
+          type: string
+          description: 2 to 5 letters and digits, shown as [TAG].
+        faction:
+          type: string
+        join_mode:
+          type: string
+          enum: [open, request, invite]
+        members:
+          type: integer
+        logo_url:
+          type: string
+    ClanList:
+      type: object
+      required: [clans, max_members]
+      properties:
+        clans:
+          type: array
+          items:
+            $ref: "#/components/schemas/ClanSummary"
+        max_members:
+          type: integer
+    ClanRank:
+      type: object
+      required: [id, name, color, position, kind, permissions]
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        color:
+          type: string
+        position:
+          type: integer
+          format: int64
+          description: Higher ranks higher.
+        kind:
+          type: string
+          enum: ["", leader, member]
+          description: Every clan has one leader rank and one member rank, which new members get.
+        permissions:
+          type: array
+          description: The leader rank has every permission.
+          items:
+            type: string
+    ClanMember:
+      type: object
+      required: [id, name, rank_id, joined_at, roles]
+      properties:
+        id:
+          type: integer
+          format: int64
+          description: The membership's ID.
+        name:
+          type: string
+        rank_id:
+          type: integer
+          format: int64
+        joined_at:
+          type: string
+          format: date-time
+        roles:
+          type: array
+          description: The member's public galaxy roles.
+          items:
+            $ref: "#/components/schemas/HeldRole"
+    ClanViewer:
+      type: object
+      required: [permissions, leader, moderator, requested, in_clan]
+      properties:
+        member_id:
+          type: integer
+          format: int64
+          description: The caller's membership, if they are in this clan.
+        rank_id:
+          type: integer
+          format: int64
+        permissions:
+          type: array
+          description: What the caller's rank lets them do in this clan.
+          items:
+            type: string
+        leader:
+          type: boolean
+        moderator:
+          type: boolean
+          description: The caller can moderate clans.
+        requested:
+          type: boolean
+          description: The caller has asked to join this clan.
+        in_clan:
+          type: boolean
+          description: The caller is in a clan, this one or another.
+    ClanPermissionInfo:
+      type: object
+      required: [id, label, help]
+      properties:
+        id:
+          type: string
+        label:
+          type: string
+        help:
+          type: string
+    ClanDetail:
+      type: object
+      required: [id, name, tag, faction, faction_name, description, join_mode, created_at, max_members, ranks, members, rank_permissions]
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        tag:
+          type: string
+        faction:
+          type: string
+        faction_name:
+          type: string
+        description:
+          type: string
+        join_mode:
+          type: string
+          enum: [open, request, invite]
+        logo_url:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        max_members:
+          type: integer
+        ranks:
+          type: array
+          description: Highest first.
+          items:
+            $ref: "#/components/schemas/ClanRank"
+        members:
+          type: array
+          description: Oldest first.
+          items:
+            $ref: "#/components/schemas/ClanMember"
+        rank_permissions:
+          type: array
+          description: The permissions a rank can have.
+          items:
+            $ref: "#/components/schemas/ClanPermissionInfo"
+        viewer:
+          $ref: "#/components/schemas/ClanViewer"
+    ClanDraft:
+      type: object
+      required: [name, tag, join_mode]
+      properties:
+        name:
+          type: string
+          minLength: 3
+          maxLength: 32
+        tag:
+          type: string
+          description: 2 to 5 letters and digits; stored in capitals.
+        description:
+          type: string
+          maxLength: 1000
+        join_mode:
+          type: string
+          enum: [open, request, invite]
+    ClanRankDraft:
+      type: object
+      required: [name, permissions]
+      properties:
+        name:
+          type: string
+          maxLength: 24
+        color:
+          type: string
+        permissions:
+          type: array
+          items:
+            type: string
+    ClanRankOrder:
+      type: object
+      required: [ids]
+      properties:
+        ids:
+          type: array
+          items:
+            type: integer
+            format: int64
+    ClanMemberRank:
+      type: object
+      required: [rank_id]
+      properties:
+        rank_id:
+          type: integer
+          format: int64
+    ClanHandOver:
+      type: object
+      required: [member_id]
+      properties:
+        member_id:
+          type: integer
+          format: int64
+    ClanJoinRequest:
+      type: object
+      properties:
+        message:
+          type: string
+          maxLength: 300
+          description: For a clan that takes requests.
+    ClanJoinResult:
+      type: object
+      required: [joined, clan]
+      properties:
+        joined:
+          type: boolean
+          description: False when the player asked to join instead.
+        clan:
+          $ref: "#/components/schemas/ClanDetail"
+    ClanCodeRequest:
+      type: object
+      required: [code]
+      properties:
+        code:
+          type: string
+    ClanRequest:
+      type: object
+      required: [id, name, message, created_at]
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        message:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+    ClanRequestList:
+      type: object
+      required: [requests]
+      properties:
+        requests:
+          type: array
+          items:
+            $ref: "#/components/schemas/ClanRequest"
+    ClanInvite:
+      type: object
+      required: [code, uses_left, created_at, created_by_name]
+      properties:
+        code:
+          type: string
+        uses_left:
+          type: integer
+          format: int64
+        expires_at:
+          type: string
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        created_by_name:
+          type: string
+    ClanInviteList:
+      type: object
+      required: [invites]
+      properties:
+        invites:
+          type: array
+          items:
+            $ref: "#/components/schemas/ClanInvite"
+    ClanInviteDraft:
+      type: object
+      properties:
+        uses:
+          type: integer
+          minimum: 1
+          maximum: 500
+          default: 1
+        expires_in_hours:
+          type: integer
+          minimum: 1
+          maximum: 720
+          default: 168
+    ProfileClan:
+      type: object
+      required: [id, name, tag, rank]
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        tag:
+          type: string
+        logo_url:
+          type: string
+        rank:
+          type: string
+          description: The player's rank in the clan.
+    HeldRole:
+      type: object
+      required: [id, name, color, public]
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        color:
+          type: string
+          description: '"#rrggbb", or empty for none.'
+        public:
+          type: boolean
+          description: Shown as a badge next to the player's name.
+        expires_at:
+          type: string
+          format: date-time
+          description: When the role ends, if it does.
+    AdminRole:
+      type: object
+      required: [id, name, color, position, permissions, public, builtin, holders, can_manage]
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        color:
+          type: string
+        position:
+          type: integer
+          format: int64
+          description: The role's rank; higher ranks higher. Everyone is 0.
+        permissions:
+          type: array
+          items:
+            type: string
+        public:
+          type: boolean
+        builtin:
+          type: string
+          enum: ["", everyone, gamemaster]
+        holders:
+          type: integer
+          description: How many players hold the role now.
+        can_manage:
+          type: boolean
+          description: The caller may change the role and give it.
+    PermissionInfo:
+      type: object
+      required: [id, group, label, help, staff]
+      properties:
+        id:
+          type: string
+        group:
+          type: string
+        label:
+          type: string
+        help:
+          type: string
+        staff:
+          type: boolean
+          description: Opens the admin panel.
+    RoleList:
+      type: object
+      required: [roles, permissions]
+      properties:
+        roles:
+          type: array
+          description: Highest first; Everyone last.
+          items:
+            $ref: "#/components/schemas/AdminRole"
+        permissions:
+          type: array
+          description: Every permission there is.
+          items:
+            $ref: "#/components/schemas/PermissionInfo"
+    RoleDraft:
+      type: object
+      required: [name, permissions]
+      properties:
+        name:
+          type: string
+          maxLength: 32
+        color:
+          type: string
+          description: '"#rrggbb", or empty for none.'
+        permissions:
+          type: array
+          items:
+            type: string
+        public:
+          type: boolean
+          default: true
+    RoleOrder:
+      type: object
+      required: [ids]
+      properties:
+        ids:
+          type: array
+          items:
+            type: integer
+            format: int64
+    GiveRoleRequest:
+      type: object
+      properties:
+        expires_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: When the role ends, such as the end of a term. Left out or null for no end date.
     AITokenList:
       type: object
       required: [tokens]
@@ -2810,14 +4105,17 @@ components:
             $ref: "#/components/schemas/Invite"
     Invite:
       type: object
-      required: [code, created_by, uses_left, created_at]
+      required: [code, created_by, created_by_name, uses_left, created_at]
       properties:
         code:
           type: string
           example: K7QM-WX3R
         created_by:
           type: string
-          description: Fingerprint of the GM who made it, or "cli".
+          description: The account ID of the GM who made it, or "cli".
+        created_by_name:
+          type: string
+          description: Their name; empty for the command line or an account that is gone.
         uses_left:
           type: integer
           format: int64
@@ -3420,11 +4718,13 @@ components:
               type: string
         nav:
           type: object
-          required: [map, news, account, admin]
+          required: [map, news, clans, account, admin]
           properties:
             map:
               type: string
             news:
+              type: string
+            clans:
               type: string
             account:
               type: string
@@ -3673,6 +4973,9 @@ components:
           type: boolean
         updated_by:
           type: string
+        updated_by_name:
+          type: string
+          description: The name of who changed it; empty for the command line or an account that is gone.
         updated_at:
           type: string
           format: date-time

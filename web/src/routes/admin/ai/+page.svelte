@@ -46,7 +46,7 @@
 	// by fingerprint has no name until they first log in.
 	function owner(t: AIToken) {
 		if (t.player_id === panel.overview?.me.id) return 'You';
-		return t.player_name || 'Unnamed GM';
+		return t.player_name || 'Unnamed account';
 	}
 
 	function expired(t: AIToken) {
@@ -65,12 +65,13 @@
 </p>
 <p class="muted">
 	The assistant connects to <span class="mono">{endpoint}</span> (Model Context Protocol, Streamable HTTP) with a token
-	made here. A token acts for the GM who made it, and stops working if they stop being a GM.
+	made here. A token acts for you, with your roles' permissions: the assistant sees what you could see in the admin
+	panel. It stops working if your roles stop letting you into the admin panel.
 </p>
 
 {#if isConsole}
 	<p class="note">
-		A token belongs to a GM's own account. Log in as yourself, not as the server console, to make one.
+		A token belongs to your own account. Log in as yourself, not as the server console, to make one.
 	</p>
 {:else}
 	<form class="card create" onsubmit={create}>
@@ -112,6 +113,9 @@
 {/if}
 
 <h2>Tokens</h2>
+{#if !panel.overview?.permissions?.includes('administrator')}
+	<p class="muted">Your tokens. Administrators see everyone's.</p>
+{/if}
 {#if tokens === null}
 	<p class="muted">Loading…</p>
 {:else if tokens.length === 0}
@@ -120,7 +124,7 @@
 	<div class="table-wrap">
 		<table>
 			<thead>
-				<tr><th>Name</th><th>GM</th><th>Access</th><th>Last used</th><th>Expires</th><th>Created</th><th></th></tr>
+				<tr><th>Name</th><th>Owner</th><th>Access</th><th>Last used</th><th>Expires</th><th>Created</th><th></th></tr>
 			</thead>
 			<tbody>
 				{#each tokens as t (t.id)}
