@@ -576,7 +576,7 @@ type AIConnectInfo struct {
 	// DenyUrl Where to send the browser if the player says no.
 	DenyUrl string `json:"deny_url"`
 
-	// RedirectHost Where the sign-in returns to, such as claude.ai, or the app's scheme.
+	// RedirectHost Where the sign-in returns to, a website's host or an app's scheme.
 	RedirectHost string `json:"redirect_host"`
 	RedirectUri  string `json:"redirect_uri"`
 }

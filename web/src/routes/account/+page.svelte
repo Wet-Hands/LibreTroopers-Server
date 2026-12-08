@@ -391,7 +391,7 @@
 							<div>
 								<h2>AI assistants</h2>
 								<p class="muted small">
-									Let an AI assistant, such as Claude, look at the war for you. It uses your assistant's own subscription, acts as you
+									Let an AI assistant look at the war for you. It uses your assistant's own subscription, acts as you
 									and sees what you can, and for now can only read: it can't change anything.
 								</p>
 							</div>
@@ -417,7 +417,7 @@
 							<form class="ai-form" onsubmit={createAIToken}>
 								<label class="field">
 									<span>Name</span>
-									<input type="text" maxlength="64" placeholder="Claude on my laptop" bind:value={aiName} required />
+									<input type="text" maxlength="64" placeholder="Assistant on my laptop" bind:value={aiName} required />
 								</label>
 								<label class="field">
 									<span>Works for</span>

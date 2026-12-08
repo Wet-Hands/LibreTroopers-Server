@@ -13,7 +13,7 @@ import (
 	gauth "github.com/wet-hands/libretroopers-server/internal/auth"
 )
 
-// An assistant such as Claude can connect by having the player sign in
+// An assistant can connect by having the player sign in
 // through it, as the MCP authorization spec describes, instead of being
 // given a token:
 //
