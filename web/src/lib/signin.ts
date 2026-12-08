@@ -13,6 +13,7 @@ import type { Credentials, PendingApproval, Session } from './types.ts';
 const VERIFIER = 'libretroopers.verifier';
 const NEXT = 'libretroopers.next';
 const HANDOFF = 'libretroopers.handoff';
+const LINK_VERIFIER = 'libretroopers.link-verifier';
 
 function store(key: string, value: string | null) {
 	try {
@@ -89,11 +90,24 @@ export function forgetVerifier() {
 	store(VERIFIER, null);
 }
 
-/** Sends the browser to a provider to add it to the signed-in account. */
+/**
+ * Sends the browser to a provider to add it to the signed-in account.
+ * The provider sends it back to /account with a link code that only
+ * this tab's verifier, signed in as this account, can finish.
+ */
 export async function linkProvider(id: string): Promise<never> {
-	const { url } = await api<{ url: string }>('POST', `/api/v1/me/identities/${encodeURIComponent(id)}/start`);
+	const { verifier, challenge } = await newPkce();
+	const { url } = await api<{ url: string }>('POST', `/api/v1/me/identities/${encodeURIComponent(id)}/start`, { code_challenge: challenge });
+	store(LINK_VERIFIER, verifier);
 	location.assign(url);
 	return new Promise(() => {});
+}
+
+/** Finishes linking a provider with the code it came back with. */
+export async function finishLink(code: string): Promise<Credentials> {
+	const verifier = load(LINK_VERIFIER) ?? '';
+	store(LINK_VERIFIER, null);
+	return api<Credentials>('POST', '/api/v1/me/identities/link', { code, code_verifier: verifier });
 }
 
 // Passkeys.

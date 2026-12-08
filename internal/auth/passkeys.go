@@ -118,11 +118,14 @@ func loadCredentials(ctx context.Context, q *db.Queries, playerID string) ([]web
 	return out, nil
 }
 
-// PasskeyLoginOptions starts a passkey sign-in. Any of the galaxy's
-// passkeys will do, so the browser offers the player theirs.
-func (s *Service) PasskeyLoginOptions(ctx context.Context) (flow string, options any, err error) {
+// PasskeyLoginOptions starts a passkey sign-in from address ip. Any of
+// the galaxy's passkeys will do, so the browser offers the player theirs.
+func (s *Service) PasskeyLoginOptions(ctx context.Context, ip string) (flow string, options any, err error) {
 	wa, err := s.webAuthn()
 	if err != nil {
+		return "", nil, err
+	}
+	if err := s.allowFlow(ip); err != nil {
 		return "", nil, err
 	}
 	assertion, session, err := wa.BeginDiscoverableLogin()
@@ -188,11 +191,14 @@ func (s *Service) PasskeyLogin(ctx context.Context, flow string, credential json
 	return session, err
 }
 
-// PasskeySignupOptions starts making an account with a passkey. It checks
-// what it can before the player makes the passkey.
-func (s *Service) PasskeySignupOptions(ctx context.Context, rawName, invite string) (flow string, options any, err error) {
+// PasskeySignupOptions starts making an account with a passkey, from
+// address ip. It checks what it can before the player makes the passkey.
+func (s *Service) PasskeySignupOptions(ctx context.Context, ip, rawName, invite string) (flow string, options any, err error) {
 	wa, err := s.webAuthn()
 	if err != nil {
+		return "", nil, err
+	}
+	if err := s.allowFlow(ip); err != nil {
 		return "", nil, err
 	}
 	name, err := players.CleanName(rawName)
@@ -253,6 +259,9 @@ func (s *Service) PasskeySignup(ctx context.Context, ip, flow string, credential
 func (s *Service) PasskeyAddOptions(ctx context.Context, p Principal) (flow string, options any, err error) {
 	wa, err := s.webAuthn()
 	if err != nil {
+		return "", nil, err
+	}
+	if err := s.allowFlow(accountClient(p)); err != nil {
 		return "", nil, err
 	}
 	pl, err := s.store.GetPlayer(ctx, p.PlayerID)

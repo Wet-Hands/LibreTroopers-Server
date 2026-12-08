@@ -1883,6 +1883,12 @@ type RedeemLoginCodeJSONRequestBody = TokenRequest
 // VerifyLoginJSONRequestBody defines body for VerifyLogin for application/json ContentType.
 type VerifyLoginJSONRequestBody = SignedRequest
 
+// FinishLinkProviderJSONRequestBody defines body for FinishLinkProvider for application/json ContentType.
+type FinishLinkProviderJSONRequestBody = TokenRequest
+
+// StartLinkProviderJSONRequestBody defines body for StartLinkProvider for application/json ContentType.
+type StartLinkProviderJSONRequestBody = ProviderStartRequest
+
 // AddMyKeyJSONRequestBody defines body for AddMyKey for application/json ContentType.
 type AddMyKeyJSONRequestBody = AddKeyRequest
 
@@ -2065,6 +2071,9 @@ type ServerInterface interface {
 	// ListMyCredentials The logged-in player's ways to log in
 	// (GET /api/v1/me/credentials)
 	ListMyCredentials(w http.ResponseWriter, r *http.Request)
+	// FinishLinkProvider Finish linking a provider account
+	// (POST /api/v1/me/identities/link)
+	FinishLinkProvider(w http.ResponseWriter, r *http.Request)
 	// RemoveMyIdentity Unlink a provider account
 	// (DELETE /api/v1/me/identities/{credential})
 	RemoveMyIdentity(w http.ResponseWriter, r *http.Request, credential CredentialID)
@@ -3363,6 +3372,20 @@ func (siw *ServerInterfaceWrapper) ListMyCredentials(w http.ResponseWriter, r *h
 	handler.ServeHTTP(w, r)
 }
 
+// FinishLinkProvider operation middleware
+func (siw *ServerInterfaceWrapper) FinishLinkProvider(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.FinishLinkProvider(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // RemoveMyIdentity operation middleware
 func (siw *ServerInterfaceWrapper) RemoveMyIdentity(w http.ResponseWriter, r *http.Request) {
 
@@ -3920,6 +3943,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/me/passkeys", wrapper.AddMyPasskey)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/v1/me/passkeys/{credential}", wrapper.RemoveMyPasskey)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/me/identities/{provider}/start", wrapper.StartLinkProvider)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/me/identities/link", wrapper.FinishLinkProvider)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/v1/me/identities/{credential}", wrapper.RemoveMyIdentity)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/war", wrapper.GetWar)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/war/history", wrapper.GetWarHistory)

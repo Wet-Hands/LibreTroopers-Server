@@ -31,7 +31,11 @@ import (
 //     (ProviderSignup) for a session, with its verifier.
 //
 // Linking a provider to an account works the same way, starting from
-// StartLink and coming back to the account page.
+// StartLink: the callback sends the browser to the account page with a
+// link code, and the page trades it and its verifier for the link
+// (FinishLink), signed in as the account that started it. Without that
+// last step, anyone could start a link to their own account and have
+// someone else's browser finish it with that person's provider account.
 
 // providerFlow is a sign-in waiting for the provider to send the
 // browser back.
@@ -39,7 +43,7 @@ type providerFlow struct {
 	provider string
 	// linkTo is the account to add the identity to, when linking.
 	linkTo string
-	// challenge is the sign-in page's, for the code or ticket.
+	// challenge is the web page's, for the code, ticket or link code.
 	challenge string
 	// verifier and nonce are ours, for the provider.
 	verifier string
@@ -51,6 +55,15 @@ type providerFlow struct {
 type signupTicket struct {
 	identity  identity
 	provider  string
+	challenge string
+}
+
+// pendingLink is a provider identity waiting to be added to the account
+// that started linking it.
+type pendingLink struct {
+	playerID  string
+	provider  string
+	identity  identity
 	challenge string
 }
 
@@ -66,18 +79,28 @@ type identity struct {
 
 func (i identity) banSubject() string { return players.IdentitySubject(i.issuer, i.subject) }
 
-// StartProvider begins signing in with a provider and returns the
-// address to send the browser to.
-func (s *Service) StartProvider(ctx context.Context, providerID, challenge string) (string, error) {
+// StartProvider begins signing in with a provider from address ip and
+// returns the address to send the browser to.
+func (s *Service) StartProvider(ctx context.Context, ip, providerID, challenge string) (string, error) {
 	if !validChallenge(challenge) {
 		return "", fail(http.StatusBadRequest, "invalid_request", "code_challenge must be the unpadded base64url SHA-256 of the verifier")
+	}
+	if err := s.allowFlow(ip); err != nil {
+		return "", err
 	}
 	return s.startProvider(ctx, providerID, providerFlow{challenge: challenge})
 }
 
 // StartLink begins adding a provider account to the player's account.
-func (s *Service) StartLink(ctx context.Context, p Principal, providerID string) (string, error) {
-	return s.startProvider(ctx, providerID, providerFlow{linkTo: p.PlayerID})
+// challenge is the web page's, for FinishLink.
+func (s *Service) StartLink(ctx context.Context, p Principal, providerID, challenge string) (string, error) {
+	if !validChallenge(challenge) {
+		return "", fail(http.StatusBadRequest, "invalid_request", "code_challenge must be the unpadded base64url SHA-256 of the verifier")
+	}
+	if err := s.allowFlow(accountClient(p)); err != nil {
+		return "", err
+	}
+	return s.startProvider(ctx, providerID, providerFlow{linkTo: p.PlayerID, challenge: challenge})
 }
 
 func (s *Service) startProvider(ctx context.Context, providerID string, flow providerFlow) (string, error) {
@@ -172,10 +195,13 @@ func (s *Service) Callback(ctx context.Context, state, code, providerError, prov
 	}
 
 	if flow.linkTo != "" {
-		if err := s.link(ctx, now, flow.linkTo, p, id); err != nil {
+		// The browser that came back may not be the one that started
+		// the link: the account page finishes it, signed in.
+		code, _, err := s.links.put(now, pendingLink{playerID: flow.linkTo, provider: p.ID, identity: id, challenge: flow.challenge})
+		if err != nil {
 			return failed(err)
 		}
-		return pageWith(page, url.Values{"linked": {p.ID}})
+		return pageWith(page, url.Values{"link": {code}, "provider": {p.ID}})
 	}
 
 	var out url.Values
@@ -230,6 +256,25 @@ func (s *Service) Callback(ctx context.Context, state, code, providerError, prov
 
 func pageWith(page string, v url.Values) string {
 	return page + "#" + v.Encode()
+}
+
+// FinishLink adds the provider identity of a link code to the player's
+// account. Only the account that started the link, with the verifier of
+// its challenge, can finish it.
+func (s *Service) FinishLink(ctx context.Context, p Principal, code, verifier string) (players.Credentials, error) {
+	now := s.now()
+	l, ok := s.links.take(now, code)
+	if !ok || l.playerID != p.PlayerID || !verifierMatches(verifier, l.challenge) {
+		return players.Credentials{}, fail(http.StatusBadRequest, "invalid_code", "the link code is unknown, used or expired, or wasn't started from this account; link again")
+	}
+	prov, err := s.enabledProvider(ctx, l.provider)
+	if err != nil {
+		return players.Credentials{}, err
+	}
+	if err := s.link(ctx, now, p.PlayerID, prov, l.identity); err != nil {
+		return players.Credentials{}, err
+	}
+	return s.Credentials(ctx, p)
 }
 
 // link adds a provider identity to an account.

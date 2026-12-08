@@ -3,13 +3,18 @@ package auth
 import (
 	"crypto/rand"
 	"encoding/base64"
-	"errors"
+	"net/http"
 	"sync"
 	"time"
 )
 
 // errBusy means too many logins are in progress at once.
-var errBusy = errors.New("too many pending challenges")
+var errBusy = &Error{
+	Status:     http.StatusServiceUnavailable,
+	Code:       "busy",
+	Message:    "the server is handling too many sign-ins; try again shortly",
+	RetryAfter: 30 * time.Second,
+}
 
 // pendingChallenge is a nonce waiting for its signature.
 type pendingChallenge struct {
