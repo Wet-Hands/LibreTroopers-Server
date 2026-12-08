@@ -151,7 +151,14 @@ func (s *Server) writeRoles(w http.ResponseWriter, r *http.Request, status int, 
 		}
 	}
 	for i, info := range roles.Catalog {
-		out.Permissions[i] = PermissionInfo{Id: string(info.ID), Group: info.Group, Label: info.Label, Help: info.Help, Staff: info.Staff}
+		pi := PermissionInfo{Id: string(info.ID), Group: info.Group, Label: info.Label, Help: info.Help, Staff: info.Staff}
+		if info.AIArea != "" {
+			mode, tools := PermissionInfoAiMode(info.AIMode), aiTools(info)
+			pi.AiArea, pi.AiMode, pi.AiTools = &info.AIArea, &mode, &tools
+			needs := permissionNames(info.Needs)
+			pi.Needs = &needs
+		}
+		out.Permissions[i] = pi
 	}
 	writeJSON(w, status, out)
 }

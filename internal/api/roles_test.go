@@ -55,7 +55,7 @@ func TestRolesAndPermissions(t *testing.T) {
 
 	// The press officer sees only what writing posts needs.
 	var o AdminOverview
-	if resp := ts.call(t, "GET", "/api/v1/admin/overview", editor, nil, &o); resp.StatusCode != http.StatusOK || !slices.Equal(o.Permissions, []string{"write_posts", "found_clans"}) {
+	if resp := ts.call(t, "GET", "/api/v1/admin/overview", editor, nil, &o); resp.StatusCode != http.StatusOK || !slices.Equal(o.Permissions, []string{"write_posts", "found_clans", "ai_read_war_map", "ai_read_account"}) {
 		t.Fatalf("editor overview: %d %v", resp.StatusCode, o.Permissions)
 	}
 	ts.call(t, "GET", "/api/v1/me", editor, nil, &me)

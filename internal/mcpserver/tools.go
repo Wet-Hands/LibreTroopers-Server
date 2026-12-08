@@ -65,6 +65,7 @@ func (s *server) addTools(m *mcp.Server) {
 		Description: "News posts GMs wrote, newest first, including drafts, scheduled and archived posts. Bodies are Markdown; by default only an excerpt is returned.",
 		Annotations: readOnly,
 	}, s.listPosts)
+	s.addAccountTools(m)
 }
 
 // galaxy_overview
@@ -155,6 +156,9 @@ type playerCounts struct {
 
 func (s *server) galaxyOverview(ctx context.Context, req *mcp.CallToolRequest, _ overviewIn) (*mcp.CallToolResult, overviewOut, error) {
 	const tool = "galaxy_overview"
+	if err := needAI(req, "war_map", roles.AIRead); err != nil {
+		return nil, overviewOut{}, err
+	}
 	rs := s.deps.War.Ruleset()
 	snap, err := s.deps.War.Snapshot(ctx)
 	if err != nil {
@@ -296,6 +300,9 @@ type planetOut struct {
 }
 
 func (s *server) listPlanets(ctx context.Context, req *mcp.CallToolRequest, in listPlanetsIn) (*mcp.CallToolResult, listPlanetsOut, error) {
+	if err := needAI(req, "war_map", roles.AIRead); err != nil {
+		return nil, listPlanetsOut{}, err
+	}
 	rs := s.deps.War.Ruleset()
 	hidden := seesHidden(req)
 	if in.Sector != "" && !slices.ContainsFunc(rs.Sectors, func(sec ruleset.Sector) bool { return sec.ID == in.Sector }) {
@@ -384,6 +391,9 @@ type ownerChangeOut struct {
 }
 
 func (s *server) planetHistory(ctx context.Context, req *mcp.CallToolRequest, in historyIn) (*mcp.CallToolResult, historyOut, error) {
+	if err := needAI(req, "war_map", roles.AIRead); err != nil {
+		return nil, historyOut{}, err
+	}
 	if rp, ok := s.deps.War.Ruleset().Planet(in.Planet); ok && rp.Hidden && !seesHidden(req) {
 		return nil, historyOut{}, fmt.Errorf("no planet %q; list_planets lists them", in.Planet)
 	}
@@ -463,7 +473,7 @@ type auditEntry struct {
 
 func (s *server) auditLog(ctx context.Context, req *mcp.CallToolRequest, in auditIn) (*mcp.CallToolResult, auditOut, error) {
 	const tool = "audit_log"
-	if err := need(req, "viewing the audit log", roles.ViewAudit); err != nil {
+	if err := needAI(req, "audit", roles.AIRead); err != nil {
 		return nil, auditOut{}, err
 	}
 	limit := in.Limit
@@ -523,7 +533,7 @@ type postOut struct {
 }
 
 func (s *server) listPosts(ctx context.Context, req *mcp.CallToolRequest, in postsIn) (*mcp.CallToolResult, postsOut, error) {
-	if err := need(req, "reading news posts", roles.WritePosts, roles.PublishPosts); err != nil {
+	if err := needAI(req, "news", roles.AIRead); err != nil {
 		return nil, postsOut{}, err
 	}
 	switch in.State {

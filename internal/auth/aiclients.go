@@ -14,6 +14,7 @@ import (
 
 	"github.com/wet-hands/libretroopers-server/internal/admin"
 	"github.com/wet-hands/libretroopers-server/internal/players"
+	"github.com/wet-hands/libretroopers-server/internal/roles"
 	"github.com/wet-hands/libretroopers-server/internal/store/db"
 )
 
@@ -67,7 +68,7 @@ type aiCode struct {
 	playerID    string
 	redirectURI string
 	challenge   string
-	scope       string
+	scopes      []string
 }
 
 // ErrUnknownAIClient means no assistant registered with the ID.
@@ -245,14 +246,28 @@ type AIApproval struct {
 	RedirectURI         string
 	CodeChallenge       string
 	CodeChallengeMethod string
-	Scope               string
-	Resource            string
+	// Scope is what the assistant asked for; Scopes what the player
+	// chose to allow (see RequestedAIScopes). The player's choice wins;
+	// without one, the assistant gets what it asked for that the roles
+	// allow, or if none of that, reading what they allow.
+	Scope    string
+	Scopes   []string
+	Resource string
 }
 
-// grantedScope returns the scope a sign-in grants. Only reading exists
-// so far, so it is granted whatever was asked; offline_access, which
-// some assistants ask for to get a refresh token, needs no grant.
-func grantedScope(string) string { return ScopeRead }
+// RequestedAIScopes picks out of an assistant's scope parameter the AI
+// areas it asked for. Assistants ask for other things too, such as
+// offline_access for a refresh token, which needs no grant, or "read"
+// from before there were areas; none of them names an area.
+func RequestedAIScopes(scope string) []string {
+	var out []string
+	for _, s := range strings.Fields(scope) {
+		if slices.Contains(roles.AllAIScopes(), s) {
+			out = append(out, s)
+		}
+	}
+	return out
+}
 
 // ApproveAIClient records that p lets an assistant act for them, and
 // returns the code to send back to the assistant.
@@ -272,6 +287,21 @@ func (s *Service) ApproveAIClient(ctx context.Context, p Principal, a AIApproval
 	if err := s.allowFlow(accountClient(p)); err != nil {
 		return "", err
 	}
+	access, err := roles.Load(ctx, s.store.Queries, p.PlayerID, s.now())
+	if err != nil {
+		return "", err
+	}
+	asked := a.Scopes
+	if asked == nil {
+		// Without the player's choice, what the assistant asked for that
+		// the roles allow. Assistants often ask for every scope there is.
+		allowed := access.AIScopes()
+		asked = slices.DeleteFunc(RequestedAIScopes(a.Scope), func(s string) bool { return !slices.Contains(allowed, s) })
+	}
+	scopes, err := chooseAIScopes(access, asked)
+	if err != nil {
+		return "", err
+	}
 	// Refuse here, where the player sees why, rather than when the
 	// assistant swaps the code.
 	if err := checkAITokenCount(ctx, s.store.Queries, p.PlayerID, a.ClientID); err != nil {
@@ -279,7 +309,7 @@ func (s *Service) ApproveAIClient(ctx context.Context, p Principal, a AIApproval
 	}
 	code, _, err := s.aiCodes.put(s.now(), aiCode{
 		clientID: a.ClientID, playerID: p.PlayerID, redirectURI: a.RedirectURI,
-		challenge: a.CodeChallenge, scope: grantedScope(a.Scope),
+		challenge: a.CodeChallenge, scopes: scopes,
 	})
 	return code, err
 }
@@ -289,7 +319,8 @@ type AIGrant struct {
 	AccessToken  string
 	RefreshToken string
 	ExpiresIn    time.Duration
-	Scope        string
+	// Scope is the areas allowed, space-separated, as OAuth sends them.
+	Scope string
 }
 
 // errBadGrant is the token endpoint's answer to a code or refresh token
@@ -331,7 +362,7 @@ func (s *Service) ExchangeAICode(ctx context.Context, clientID, code, redirectUR
 	if err != nil {
 		return AIGrant{}, err
 	}
-	g, access, refresh, err := newAIGrant(now, c.scope)
+	g, access, refresh, err := newAIGrant(now, strings.Join(c.scopes, " "))
 	if err != nil {
 		return AIGrant{}, err
 	}
@@ -348,14 +379,14 @@ func (s *Service) ExchangeAICode(ctx context.Context, clientID, code, redirectUR
 			return err
 		}
 		if err := q.CreateAIToken(ctx, db.CreateAITokenParams{
-			ID: id, PlayerID: c.playerID, Name: client.Name, Scope: c.scope,
+			ID: id, PlayerID: c.playerID, Name: client.Name, Scope: strings.Join(c.scopes, " "),
 			TokenHash: access, CreatedAt: now, ExpiresAt: sql.NullTime{Time: now.Add(AIAccessTTL), Valid: true},
 			ClientID: cid, RefreshHash: refresh, RefreshExpiresAt: sql.NullTime{Time: now.Add(AIRefreshTTL), Valid: true},
 		}); err != nil {
 			return err
 		}
 		return admin.Audit(ctx, q, c.playerID, "ai_token.create", map[string]any{
-			"token": id, "name": client.Name, "scope": c.scope, "client": clientID, "signed_in": true,
+			"token": id, "name": client.Name, "scopes": c.scopes, "client": clientID, "signed_in": true,
 		})
 	})
 	if err != nil {

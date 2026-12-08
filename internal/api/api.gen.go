@@ -14,21 +14,6 @@ import (
 	"github.com/oapi-codegen/runtime"
 )
 
-// Defines values for AITokenScope.
-const (
-	Read AITokenScope = "read"
-)
-
-// Valid indicates whether the value is a known member of the AITokenScope enum.
-func (e AITokenScope) Valid() bool {
-	switch e {
-	case Read:
-		return true
-	default:
-		return false
-	}
-}
-
 // Defines values for AdminFactionKind.
 const (
 	AdminFactionKindEnemy  AdminFactionKind = "enemy"
@@ -446,6 +431,24 @@ func (e PendingApprovalStatus) Valid() bool {
 	}
 }
 
+// Defines values for PermissionInfoAiMode.
+const (
+	Read  PermissionInfoAiMode = "read"
+	Write PermissionInfoAiMode = "write"
+)
+
+// Valid indicates whether the value is a known member of the PermissionInfoAiMode enum.
+func (e PermissionInfoAiMode) Valid() bool {
+	switch e {
+	case Read:
+		return true
+	case Write:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PostDraftStatus.
 const (
 	PostDraftStatusArchived  PostDraftStatus = "archived"
@@ -563,6 +566,37 @@ func (e AdminListPlayersParamsStatus) Valid() bool {
 	}
 }
 
+// AIArea defines model for AIArea.
+type AIArea struct {
+	Id    string `json:"id"`
+	Label string `json:"label"`
+
+	// Read Reading or writing an area; left out where the area has no such mode.
+	Read *AIAreaMode `json:"read,omitempty"`
+
+	// Write Reading or writing an area; left out where the area has no such mode.
+	Write *AIAreaMode `json:"write,omitempty"`
+}
+
+// AIAreaList defines model for AIAreaList.
+type AIAreaList struct {
+	Areas []AIArea `json:"areas"`
+}
+
+// AIAreaMode Reading or writing an area; left out where the area has no such mode.
+type AIAreaMode struct {
+	// Allowed Your roles let assistants do this now.
+	Allowed bool   `json:"allowed"`
+	Help    string `json:"help"`
+	Label   string `json:"label"`
+
+	// Scope The scope that allows it, such as "news:write".
+	Scope string `json:"scope"`
+
+	// Tools Assistants have tools for it yet.
+	Tools bool `json:"tools"`
+}
+
 // AIConnectApproved defines model for AIConnectApproved.
 type AIConnectApproved struct {
 	RedirectUrl string `json:"redirect_url"`
@@ -579,6 +613,9 @@ type AIConnectInfo struct {
 	// RedirectHost Where the sign-in returns to, a website's host or an app's scheme.
 	RedirectHost string `json:"redirect_host"`
 	RedirectUri  string `json:"redirect_uri"`
+
+	// Requested The areas the assistant asked for, out of its scope; empty when it named none.
+	Requested []string `json:"requested"`
 }
 
 // AIConnectRequest defines model for AIConnectRequest.
@@ -588,8 +625,13 @@ type AIConnectRequest struct {
 	CodeChallengeMethod string  `json:"code_challenge_method"`
 	RedirectUri         string  `json:"redirect_uri"`
 	Resource            *string `json:"resource,omitempty"`
-	Scope               *string `json:"scope,omitempty"`
-	State               *string `json:"state,omitempty"`
+
+	// Scope The scope the assistant asked for.
+	Scope *string `json:"scope,omitempty"`
+
+	// Scopes The areas the player lets the assistant use. Left out, those it asked for, or if none, reading everything the roles allow.
+	Scopes *[]string `json:"scopes,omitempty"`
+	State  *string   `json:"state,omitempty"`
 }
 
 // AIToken defines model for AIToken.
@@ -606,15 +648,12 @@ type AIToken struct {
 	PlayerId   string  `json:"player_id"`
 	PlayerName *string `json:"player_name,omitempty"`
 
-	// Scope What the token may do. "read" can only look at the war.
-	Scope AITokenScope `json:"scope"`
+	// Scopes The areas the token may use, as "<area>:read" or "<area>:write"; writing includes reading. It can use them only while the owner's roles let assistants do so.
+	Scopes []string `json:"scopes"`
 
 	// SignedIn The assistant got the token by having the player sign in through it, and renews it itself.
 	SignedIn *bool `json:"signed_in,omitempty"`
 }
-
-// AITokenScope What the token may do. "read" can only look at the war.
-type AITokenScope string
 
 // AITokenCreated defines model for AITokenCreated.
 type AITokenCreated struct {
@@ -633,6 +672,9 @@ type AITokenRequest struct {
 	// ExpiresInDays How long the token works. 0 means until revoked.
 	ExpiresInDays *int   `json:"expires_in_days,omitempty"`
 	Name          string `json:"name"`
+
+	// Scopes The areas the token may use, such as "news:read" (see /api/v1/me/ai-areas). Left out, it may read every area your roles let assistants read.
+	Scopes *[]string `json:"scopes,omitempty"`
 }
 
 // AddKeyRequest defines model for AddKeyRequest.
@@ -1646,14 +1688,26 @@ type PendingApprovalStatus string
 
 // PermissionInfo defines model for PermissionInfo.
 type PermissionInfo struct {
-	Group string `json:"group"`
-	Help  string `json:"help"`
-	Id    string `json:"id"`
-	Label string `json:"label"`
+	// AiArea For an AI permission, the area an assistant may use with it; Administrator doesn't imply AI permissions.
+	AiArea *string               `json:"ai_area,omitempty"`
+	AiMode *PermissionInfoAiMode `json:"ai_mode,omitempty"`
+
+	// AiTools Assistants have tools for this area and mode yet.
+	AiTools *bool  `json:"ai_tools,omitempty"`
+	Group   string `json:"group"`
+	Help    string `json:"help"`
+	Id      string `json:"id"`
+	Label   string `json:"label"`
+
+	// Needs For an AI permission, the permissions a player needs one of themselves for it to do anything; empty for any player.
+	Needs *[]string `json:"needs,omitempty"`
 
 	// Staff Opens the admin panel.
 	Staff bool `json:"staff"`
 }
+
+// PermissionInfoAiMode defines model for PermissionInfo.AiMode.
+type PermissionInfoAiMode string
 
 // Planet defines model for Planet.
 type Planet struct {
@@ -2251,6 +2305,9 @@ type GetAIConnectParams struct {
 	ClientId    string  `form:"client_id" json:"client_id"`
 	RedirectUri string  `form:"redirect_uri" json:"redirect_uri"`
 	State       *string `form:"state,omitempty" json:"state,omitempty"`
+
+	// Scope The scope the assistant asked for, space-separated.
+	Scope *string `form:"scope,omitempty" json:"scope,omitempty"`
 }
 
 // ProviderCallbackParams defines parameters for ProviderCallback.
@@ -2688,13 +2745,16 @@ type ServerInterface interface {
 	// GetMe The logged-in player's profile and progress
 	// (GET /api/v1/me)
 	GetMe(w http.ResponseWriter, r *http.Request)
+	// ListMyAIAreas The areas an AI assistant could read or write for you
+	// (GET /api/v1/me/ai-areas)
+	ListMyAIAreas(w http.ResponseWriter, r *http.Request)
 	// ApproveAIConnect Let an AI assistant act for you
 	// (POST /api/v1/me/ai-connect)
 	ApproveAIConnect(w http.ResponseWriter, r *http.Request)
 	// ListMyAITokens Your AI assistants and tokens, newest first
 	// (GET /api/v1/me/ai-tokens)
 	ListMyAITokens(w http.ResponseWriter, r *http.Request)
-	// CreateMyAIToken Make a read-only AI token
+	// CreateMyAIToken Make an AI token
 	// (POST /api/v1/me/ai-tokens)
 	CreateMyAIToken(w http.ResponseWriter, r *http.Request)
 	// RevokeMyAIToken Revoke one of your AI tokens, or disconnect an assistant
@@ -3939,6 +3999,19 @@ func (siw *ServerInterfaceWrapper) GetAIConnect(w http.ResponseWriter, r *http.R
 		return
 	}
 
+	// ------------- Optional query parameter "scope" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "scope", r.URL.Query(), &params.Scope, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "scope"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "scope", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetAIConnect(w, r, params)
 	}))
@@ -4881,6 +4954,20 @@ func (siw *ServerInterfaceWrapper) GetMe(w http.ResponseWriter, r *http.Request)
 	handler.ServeHTTP(w, r)
 }
 
+// ListMyAIAreas operation middleware
+func (siw *ServerInterfaceWrapper) ListMyAIAreas(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListMyAIAreas(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ApproveAIConnect operation middleware
 func (siw *ServerInterfaceWrapper) ApproveAIConnect(w http.ResponseWriter, r *http.Request) {
 
@@ -5552,6 +5639,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/v1/me/identities/{credential}", wrapper.RemoveMyIdentity)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/me/ai-tokens", wrapper.ListMyAITokens)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/me/ai-tokens", wrapper.CreateMyAIToken)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/me/ai-areas", wrapper.ListMyAIAreas)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/v1/me/ai-tokens/{id}", wrapper.RevokeMyAIToken)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/ai-connect", wrapper.GetAIConnect)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/me/ai-connect", wrapper.ApproveAIConnect)

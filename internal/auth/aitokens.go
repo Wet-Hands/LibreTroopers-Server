@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -19,13 +20,11 @@ import (
 // AI tokens let a player's AI assistant reach the galaxy's MCP endpoint.
 // A token acts for the account that made it, with that account's
 // permissions as they are at each use, only while it is active and
-// unbanned, and only within the token's scope. A player makes one by
+// unbanned, and only within the areas it was allowed (its scopes) and
+// the owner's roles allow assistants now. A player makes one by
 // hand, or an assistant gets one when the player signs in through it
 // (see aiclients.go). They are separate from sessions: a session token
 // doesn't work on the MCP endpoint, and an AI token works nowhere else.
-
-// AI token scopes. Only reading exists so far.
-const ScopeRead = "read"
 
 // AI token limits.
 const (
@@ -45,8 +44,10 @@ type AIToken struct {
 	PlayerID string
 	// Name is the player's name for a token made by hand, or the
 	// assistant's own for one it got by signing in.
-	Name  string
-	Scope string
+	Name string
+	// Scopes are the areas the token may read or write, such as
+	// "news:write" (see roles.AIScope), in area order.
+	Scopes []string
 	// ClientID is the assistant that signed in, or "" for a token made
 	// by hand.
 	ClientID  string
@@ -59,7 +60,7 @@ type AIToken struct {
 
 func aiToken(t db.AiToken) AIToken {
 	out := AIToken{
-		ID: t.ID, PlayerID: t.PlayerID, Name: t.Name, Scope: t.Scope,
+		ID: t.ID, PlayerID: t.PlayerID, Name: t.Name, Scopes: strings.Fields(t.Scope),
 		CreatedAt: t.CreatedAt, ExpiresAt: t.ExpiresAt, LastUsedAt: t.LastUsedAt,
 	}
 	if t.ClientID.Valid {
@@ -86,14 +87,55 @@ func cleanTokenName(name string) (string, error) {
 // errOwnAccount refuses the server console an AI token.
 var errOwnAccount = fail(http.StatusForbidden, "own_account_required", "an AI assistant acts for your own account; sign in as yourself to connect one")
 
-// CreateAIToken makes a read-only AI token for p, valid for expires (0
+// errNoAI refuses a player whose roles let no assistant read anything.
+var errNoAI = fail(http.StatusForbidden, "forbidden", "your roles don't let you connect AI assistants")
+
+// chooseAIScopes checks the areas a player lets an assistant use against
+// what their roles allow, and returns them in area order. None means
+// reading everything the roles allow.
+func chooseAIScopes(access roles.Access, scopes []string) ([]string, error) {
+	allowed := access.AIScopes()
+	if len(allowed) == 0 {
+		return nil, errNoAI
+	}
+	if len(scopes) == 0 {
+		reads := slices.DeleteFunc(slices.Clone(allowed), func(s string) bool { return !slices.Contains(roles.AIReadScopes(), s) })
+		if len(reads) == 0 {
+			return allowed, nil // only areas with no reading of their own
+		}
+		return reads, nil
+	}
+	out, bad := roles.NormalizeAIScopes(scopes)
+	if bad != "" {
+		return nil, fail(http.StatusBadRequest, "invalid_scope", "there is no AI area and mode %q", bad)
+	}
+	for _, sc := range out {
+		if !slices.Contains(allowed, sc) {
+			area, mode, _ := strings.Cut(sc, ":")
+			ar, _ := roles.FindAIArea(area)
+			return nil, fail(http.StatusForbidden, "forbidden", "your roles don't let assistants %s %s", mode, strings.ToLower(ar.Label))
+		}
+	}
+	return out, nil
+}
+
+// CreateAIToken makes an AI token for p that may use the areas in
+// scopes (none for reading all p's roles allow), valid for expires (0
 // for until revoked). It returns the secret, which is not stored and
 // can't be shown again.
-func (s *Service) CreateAIToken(ctx context.Context, p Principal, name string, expires time.Duration) (string, AIToken, error) {
+func (s *Service) CreateAIToken(ctx context.Context, p Principal, name string, scopes []string, expires time.Duration) (string, AIToken, error) {
 	if p.PlayerID == players.ConsoleID {
 		return "", AIToken{}, errOwnAccount
 	}
 	name, err := cleanTokenName(name)
+	if err != nil {
+		return "", AIToken{}, err
+	}
+	access, err := roles.Load(ctx, s.store.Queries, p.PlayerID, s.now())
+	if err != nil {
+		return "", AIToken{}, err
+	}
+	scopes, err = chooseAIScopes(access, scopes)
 	if err != nil {
 		return "", AIToken{}, err
 	}
@@ -110,7 +152,7 @@ func (s *Service) CreateAIToken(ctx context.Context, p Principal, name string, e
 	}
 	secret = AITokenPrefix + secret
 	now := s.now()
-	t := AIToken{ID: id, PlayerID: p.PlayerID, Name: name, Scope: ScopeRead, CreatedAt: now}
+	t := AIToken{ID: id, PlayerID: p.PlayerID, Name: name, Scopes: scopes, CreatedAt: now}
 	if expires > 0 {
 		t.ExpiresAt = sql.NullTime{Time: now.Add(expires), Valid: true}
 	}
@@ -119,12 +161,12 @@ func (s *Service) CreateAIToken(ctx context.Context, p Principal, name string, e
 			return err
 		}
 		if err := q.CreateAIToken(ctx, db.CreateAITokenParams{
-			ID: id, PlayerID: p.PlayerID, Name: name, Scope: t.Scope,
+			ID: id, PlayerID: p.PlayerID, Name: name, Scope: strings.Join(scopes, " "),
 			TokenHash: hashToken(secret), CreatedAt: now, ExpiresAt: t.ExpiresAt,
 		}); err != nil {
 			return err
 		}
-		details := map[string]any{"token": id, "name": name, "scope": t.Scope}
+		details := map[string]any{"token": id, "name": name, "scopes": scopes}
 		if t.ExpiresAt.Valid {
 			details["expires_at"] = t.ExpiresAt.Time.Format(time.RFC3339)
 		}
@@ -165,8 +207,8 @@ func (s *Service) PlayerAITokens(ctx context.Context, playerID string) ([]AIToke
 	return out, nil
 }
 
-// AllAITokens returns every account's AI tokens, newest first, so an
-// administrator can revoke a leaked one.
+// AllAITokens returns every account's AI tokens, newest first, so a GM
+// with ManageAI can revoke a leaked one.
 func (s *Service) AllAITokens(ctx context.Context) ([]AIToken, error) {
 	list, err := s.store.ListAITokens(ctx)
 	if err != nil {
@@ -182,7 +224,7 @@ func (s *Service) AllAITokens(ctx context.Context) ([]AIToken, error) {
 // ErrUnknownAIToken means no AI token has the given ID.
 var ErrUnknownAIToken = errors.New("unknown AI token")
 
-// RevokeAIToken deletes an AI token: p's own, or with Administrator
+// RevokeAIToken deletes an AI token: p's own, or with ManageAI
 // anyone's.
 func (s *Service) RevokeAIToken(ctx context.Context, p Principal, access roles.Access, id string) error {
 	return s.store.InTx(ctx, func(q *db.Queries) error {
@@ -193,7 +235,7 @@ func (s *Service) RevokeAIToken(ctx context.Context, p Principal, access roles.A
 		if err != nil {
 			return err
 		}
-		if t.PlayerID != p.PlayerID && !access.Admin() {
+		if t.PlayerID != p.PlayerID && !access.Has(roles.ManageAI) {
 			// Others' tokens aren't listed to them either.
 			return ErrUnknownAIToken
 		}
@@ -212,7 +254,8 @@ func (s *Service) RevokeAIToken(ctx context.Context, p Principal, access roles.A
 type AICaller struct {
 	Principal
 	Token AIToken
-	// Access is the account's permissions now.
+	// Access is the account's permissions now. A tool needs both the
+	// token's scope and Access.AI for its area.
 	Access roles.Access
 	// Expires is when this secret stops working: for a sign-in, when
 	// the assistant must renew it, which is sooner than Token.ExpiresAt.
@@ -221,7 +264,8 @@ type AICaller struct {
 
 // AuthenticateAIToken resolves an AI token to the account it acts for.
 // It fails if the token is unknown, expired or revoked, or if its owner
-// is no longer active and unbanned.
+// is no longer active and unbanned, or their roles no longer let
+// assistants read anything.
 func (s *Service) AuthenticateAIToken(ctx context.Context, secret string) (AICaller, error) {
 	unauthorized := fail(http.StatusUnauthorized, "unauthorized", "missing, invalid, expired or revoked AI token")
 	if !strings.HasPrefix(secret, AITokenPrefix) {
@@ -251,7 +295,8 @@ func (s *Service) AuthenticateAIToken(ctx context.Context, secret string) (AICal
 }
 
 // aiOwnerAccess returns the permissions of an AI token's owner, or fails
-// if the owner is no longer active and unbanned.
+// if the owner is no longer active and unbanned, or may no longer use
+// assistants.
 func (s *Service) aiOwnerAccess(ctx context.Context, now time.Time, playerID string) (roles.Access, error) {
 	p, err := s.store.GetPlayer(ctx, playerID)
 	if err != nil {
@@ -263,5 +308,12 @@ func (s *Service) aiOwnerAccess(ctx context.Context, now time.Time, playerID str
 	if err := s.checkBan(ctx, s.store.Queries, now, p.ID); err != nil {
 		return roles.Access{}, err
 	}
-	return roles.Load(ctx, s.store.Queries, p.ID, now)
+	access, err := roles.Load(ctx, s.store.Queries, p.ID, now)
+	if err != nil {
+		return roles.Access{}, err
+	}
+	if !access.UsesAI() {
+		return roles.Access{}, fail(http.StatusUnauthorized, "unauthorized", "this AI token's account may no longer use AI assistants")
+	}
+	return access, nil
 }

@@ -36,7 +36,7 @@ GMs run the galaxy at `<public_url>/admin`. Each person sees only the pages thei
 - **Settings:** galaxy name, registration mode, registration rate limit, login length, tick length, war speed and expected players. A setting changed here takes effect at once and wins over the config file until it is reset. The website's look is set here too: see [The website's look](#the-websites-look).
 - **Sign-in:** let players sign in on the website with passkeys, or with sign-in providers (OpenID Connect or OAuth2: presets for Discord, GitHub, Google and GitLab, or any other provider). See [Signing in](#signing-in).
 - **War:** pause and resume.
-- **AI assistants:** administrators see and revoke the AI assistants players have connected. See [AI assistants](#ai-assistants).
+- **AI assistants:** GMs with *Manage AI assistants* see and revoke the AI assistants players have connected. See [AI assistants](#ai-assistants).
 - **Audit log:** everything GMs, the command line and the server changed.
 
 Log in with a passkey or provider you set up, or with your launcher's key file (`identity.key`). The browser signs the login itself; the key is never uploaded. You need a secure connection (HTTPS, or `localhost`).
@@ -109,13 +109,14 @@ All of it is stored in the ruleset's `galaxy.json` (a `map` section, and fields 
 
 What a player may do comes from their roles, which work like Discord's. A role has a name, a color, a rank and permissions; a player can hold several and has the permissions of all of them.
 
-- **Everyone** is built in: every player has it. It starts with **Found a clan**.
-- **Gamemaster** is built in and always has **Administrator**, which allows everything. Upgrading a galaxy gives every existing GM this role.
-- **Other permissions** each open a part of the admin panel: change settings, change sign-in, edit the galaxy, run the war, view the audit log, approve players, manage invites, ban players, manage accounts, manage roles, write posts (drafts only), publish posts, and moderate clans.
+- **Everyone** is built in: every player has it. It starts with **Found a clan**, and lets assistants read the war map and the player's account.
+- **Gamemaster** is built in and always has **Administrator**, which allows everything but the AI permissions. Upgrading a galaxy gives every existing GM this role.
+- **Other permissions** each open a part of the admin panel: change settings, change sign-in, edit the galaxy, run the war, view the audit log, approve players, manage invites, ban players, manage accounts, manage roles, write posts (drafts only), publish posts, moderate clans, and manage AI assistants.
+- **AI permissions** say what holders' AI assistants may read or write, by area. See [AI assistants](#ai-assistants).
 - **Ranks:** without Administrator, someone can only change roles ranked below their own highest role, give them to players ranked below them, grant permissions they have, and ban or change the accounts of players ranked below them. Nobody can ban an Administrator.
 - **Terms:** a role can be given until a date, such as an elected official's term, and ends on its own. Roles with Administrator can't have an end date.
 - **Badges:** a public role shows as a badge next to its holders' names, such as in clan member lists. Hidden roles don't.
-- **Safety:** the galaxy always keeps at least one Administrator, and nobody can take Administrator away from themselves. The server console (`admin link`) and the command line can always do everything, so a galaxy can't be locked out.
+- **Safety:** the galaxy always keeps at least one Administrator, and nobody can take Administrator away from themselves. The server console (`admin link`) and the command line can always do everything (but connect an AI assistant), so a galaxy can't be locked out.
 
 Every role change goes in the audit log.
 
@@ -147,13 +148,16 @@ Any player can connect their own AI assistant to the galaxy and ask it about the
 
 For now an assistant can only **read**. Its tools are:
 
-| Tool | What it returns |
-| --- | --- |
-| `galaxy_overview` | War status, the ruleset, factions and the planets they hold, sectors and who controls them, biomes, mission types, active defense events and major orders, player counts |
-| `list_planets` | Every planet's owner, liberation, resistance, supply-line neighbors and whether it's hidden, by sector or owner |
-| `planet_history` | A planet's liberation and owner over the last hours, and each change of owner |
-| `audit_log` | What GMs, the command line and the server changed |
-| `list_posts` | News posts, drafts and scheduled ones included |
+| Tool | Area | What it returns |
+| --- | --- | --- |
+| `galaxy_overview` | War map | War status, the ruleset, factions and the planets they hold, sectors and who controls them, biomes, mission types, active defense events and major orders, player counts |
+| `list_planets` | War map | Every planet's owner, liberation, resistance, supply-line neighbors and whether it's hidden, by sector or owner |
+| `planet_history` | War map | A planet's liberation and owner over the last hours, and each change of owner |
+| `my_account` | Your account | The player's profile, progress, clan and roles, and what the assistant may use |
+| `list_posts` | News | News posts, drafts and scheduled ones included |
+| `audit_log` | Audit log | What GMs, the command line and the server changed |
+
+Hidden planets show in the war map tools only to an assistant that may read the galaxy or the war.
 
 Players connect one from their account, under **Sign-in & security**, in one of two ways:
 
@@ -168,7 +172,28 @@ Players connect one from their account, under **Sign-in & security**, in one of 
 
 Signing in is OAuth 2.1 as the MCP authorization spec describes it. The galaxy is its own authorization server, with protected resource metadata (RFC 9728), server metadata (RFC 8414), dynamic client registration (RFC 7591) at `/oauth/register`, PKCE, and a token endpoint at `/oauth/token`; the approval page is `/oauth/authorize` on the website. It only works at `galaxy.public_url`, which assistants check, and needs https there except on localhost. An assistant's access token lasts an hour and it renews it itself; it stays connected while it's used at least every 90 days.
 
-An assistant acts for the account that connected it, with that account's permissions at each use. Any player sees the war; `audit_log` needs *View the audit log*, `list_posts` needs *Write posts* or *Publish posts*, and hidden planets show only with *Edit the galaxy* or *Run the war*. It stops working when it expires, when it's revoked (by its owner, or by an administrator, who sees everyone's under **AI assistants** in the admin panel), or when its owner is banned. A token works only on `/mcp`, not on the rest of the API. Connecting and revoking go in the audit log. The server console can't connect one: an assistant acts for an account.
+### What an assistant may do
+
+What an assistant may read or write is set by area, with **AI permissions** in the role editor, separately from what the player may do themselves. An assistant can use an area only when all three allow it:
+
+1. **A role gives the AI permission.** Administrator doesn't include AI permissions, so a GM's assistant gets nothing beyond a player's until a role says so. Everyone starts with reading the war map and the player's own account.
+2. **The player has the area's own permission**, so an assistant never gets more than its owner. Reading the audit log also needs *View the audit log*, news needs *Write posts* or *Publish posts*, the galaxy needs *Edit the galaxy*, the war needs *Run the war*, and players needs one of the player-management permissions.
+3. **The player allowed it when connecting.** The approval page and the token form tick reading every allowed area to start with; writing is always the player's choice. To change what a connection may use, connect it again.
+
+| Area | Read | Write |
+| --- | --- | --- |
+| War map | The public war (any player) | — |
+| Your account | Profile, progress, clan, roles (any player) | — |
+| War | Hidden planets | Pause the war, set planets' owner and liberation |
+| Galaxy | Hidden planets, the galaxy as defined | Edit planets, sectors, factions, biomes, the map |
+| News | Drafts and scheduled posts | Write and edit drafts |
+| News publishing | — | Publish, schedule and archive posts (needs *Publish posts*) |
+| Players | The player list, approvals, bans | Approve players, make invites |
+| Audit log | Everything GMs changed | — |
+
+Writing, and reading players, have no tools yet: the role editor says so, and those boxes do nothing so far. Some things are never open to assistants, whatever the roles say: roles, sign-in settings, account keys and deletion, bans, galaxy settings, and AI access itself.
+
+An assistant's scopes are the areas, such as `news:read` or `galaxy:write`; an assistant that signs in may ask for some, and the player chooses. An assistant stops working when it expires, when it's revoked (by its owner, or by a GM with *Manage AI assistants*, who sees everyone's under **AI assistants** in the admin panel), when its owner is banned, or when its owner's roles no longer let assistants read anything. If roles change, it keeps only what they still allow. A token works only on `/mcp`, not on the rest of the API. Connecting and revoking go in the audit log. The server console can't connect one: an assistant acts for an account.
 
 ## Rulesets
 

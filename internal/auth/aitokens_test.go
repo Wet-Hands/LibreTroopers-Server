@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -43,6 +44,20 @@ func (f *fixture) access(playerID string) roles.Access {
 	return a
 }
 
+// allowAI adds permissions to a built-in role, as a GM would in the
+// role editor.
+func (f *fixture) allowAI(builtin string, perms ...roles.Permission) {
+	f.t.Helper()
+	for _, p := range perms {
+		if _, err := f.st.DB.Exec(`UPDATE roles SET permissions = json_insert(permissions, '$[#]', ?) WHERE builtin = ?`, string(p), builtin); err != nil {
+			f.t.Fatal(err)
+		}
+	}
+}
+
+// defaultScopes are what any player's assistant may read.
+var defaultScopes = []string{"war_map:read", "account:read"}
+
 func (f *fixture) ban(playerID string) {
 	f.t.Helper()
 	if err := f.st.CreateBan(context.Background(), db.CreateBanParams{Subject: playerID, Source: "local", Category: "other", CreatedAt: f.now}); err != nil {
@@ -55,11 +70,11 @@ func TestAITokenLifecycle(t *testing.T) {
 	f := newFixture(t, config.RegistrationOpen)
 	gm, _ := f.gm("Ada")
 
-	secret, tok, err := f.svc.CreateAIToken(ctx, gm, "  Claude  ", 30*24*time.Hour)
+	secret, tok, err := f.svc.CreateAIToken(ctx, gm, "  Claude  ", nil, 30*24*time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(secret, AITokenPrefix) || tok.Name != "Claude" || tok.Scope != ScopeRead || !tok.ExpiresAt.Valid || tok.ClientID != "" {
+	if !strings.HasPrefix(secret, AITokenPrefix) || tok.Name != "Claude" || !slices.Equal(tok.Scopes, defaultScopes) || !tok.ExpiresAt.Valid || tok.ClientID != "" {
 		t.Fatalf("token = %q %+v", secret, tok)
 	}
 
@@ -112,7 +127,7 @@ func TestAITokenRules(t *testing.T) {
 	// A player with no roles can connect an assistant; it gets what they
 	// could see.
 	bram := f.player("Bram")
-	secret, _, err := f.svc.CreateAIToken(ctx, bram, "mine", 0)
+	secret, _, err := f.svc.CreateAIToken(ctx, bram, "mine", nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -120,36 +135,37 @@ func TestAITokenRules(t *testing.T) {
 		t.Fatalf("bram's token: %+v, %v", c, err)
 	}
 
-	_, _, err = f.svc.CreateAIToken(ctx, Principal{PlayerID: players.ConsoleID}, "console", 0)
+	_, _, err = f.svc.CreateAIToken(ctx, Principal{PlayerID: players.ConsoleID}, "console", nil, 0)
 	wantCode(t, err, "own_account_required")
 
 	for _, name := range []string{"", "   ", strings.Repeat("x", MaxAITokenName+1), "a\x00b"} {
-		_, _, err = f.svc.CreateAIToken(ctx, bram, name, 0)
+		_, _, err = f.svc.CreateAIToken(ctx, bram, name, nil, 0)
 		wantCode(t, err, "invalid_request")
 	}
-	_, _, err = f.svc.CreateAIToken(ctx, bram, "long", MaxAITokenExpiry+time.Hour)
+	_, _, err = f.svc.CreateAIToken(ctx, bram, "long", nil, MaxAITokenExpiry+time.Hour)
 	wantCode(t, err, "invalid_request")
 
 	for range MaxAITokensPerAccount - 1 {
-		if _, _, err := f.svc.CreateAIToken(ctx, bram, "t", 0); err != nil {
+		if _, _, err := f.svc.CreateAIToken(ctx, bram, "t", nil, 0); err != nil {
 			t.Fatal(err)
 		}
 	}
-	_, _, err = f.svc.CreateAIToken(ctx, bram, "one too many", 0)
+	_, _, err = f.svc.CreateAIToken(ctx, bram, "one too many", nil, 0)
 	wantCode(t, err, "too_many_tokens")
 }
 
-// Players see and revoke only their own tokens; Administrators anyone's.
+// Players see and revoke only their own tokens; with ManageAI, which
+// Administrator implies, anyone's.
 func TestAITokensOfOthers(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t, config.RegistrationOpen)
 	gm, gmAccess := f.gm("Ada")
-	_, gmTok, err := f.svc.CreateAIToken(ctx, gm, "ada's", 0)
+	_, gmTok, err := f.svc.CreateAIToken(ctx, gm, "ada's", nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
 	bram := f.player("Bram")
-	_, bramTok, err := f.svc.CreateAIToken(ctx, bram, "bram's", 0)
+	_, bramTok, err := f.svc.CreateAIToken(ctx, bram, "bram's", nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -173,7 +189,7 @@ func TestAITokenStopsWorking(t *testing.T) {
 
 	t.Run("expired", func(t *testing.T) {
 		f := newFixture(t, config.RegistrationOpen)
-		secret, _, err := f.svc.CreateAIToken(ctx, f.player("Ada"), "short", 24*time.Hour)
+		secret, _, err := f.svc.CreateAIToken(ctx, f.player("Ada"), "short", nil, 24*time.Hour)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -185,7 +201,7 @@ func TestAITokenStopsWorking(t *testing.T) {
 	t.Run("roles taken away", func(t *testing.T) {
 		f := newFixture(t, config.RegistrationOpen)
 		gm, _ := f.gm("Ada")
-		secret, _, err := f.svc.CreateAIToken(ctx, gm, "claude", 0)
+		secret, _, err := f.svc.CreateAIToken(ctx, gm, "claude", nil, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -203,10 +219,23 @@ func TestAITokenStopsWorking(t *testing.T) {
 		}
 	})
 
+	t.Run("assistants taken away", func(t *testing.T) {
+		f := newFixture(t, config.RegistrationOpen)
+		secret, _, err := f.svc.CreateAIToken(ctx, f.player("Ada"), "claude", nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.st.DB.Exec(`UPDATE roles SET permissions = '[]' WHERE builtin = 'everyone'`); err != nil {
+			t.Fatal(err)
+		}
+		_, err = f.svc.AuthenticateAIToken(ctx, secret)
+		wantCode(t, err, "unauthorized")
+	})
+
 	t.Run("owner banned", func(t *testing.T) {
 		f := newFixture(t, config.RegistrationOpen)
 		p := f.player("Ada")
-		secret, _, err := f.svc.CreateAIToken(ctx, p, "claude", 0)
+		secret, _, err := f.svc.CreateAIToken(ctx, p, "claude", nil, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -314,7 +343,7 @@ func TestAIClientSignIn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if g.Scope != ScopeRead || g.ExpiresIn != AIAccessTTL || !strings.HasPrefix(g.AccessToken, AITokenPrefix) || g.RefreshToken == "" {
+	if g.Scope != "war_map:read account:read" || g.ExpiresIn != AIAccessTTL || !strings.HasPrefix(g.AccessToken, AITokenPrefix) || g.RefreshToken == "" {
 		t.Fatalf("grant = %+v", g)
 	}
 	caller, err := f.svc.AuthenticateAIToken(ctx, g.AccessToken)
@@ -387,7 +416,7 @@ func TestAIClientApprovalRules(t *testing.T) {
 
 	// The cap counts sign-ins, but not the one being replaced.
 	for range MaxAITokensPerAccount - 1 {
-		if _, _, err := f.svc.CreateAIToken(ctx, p, "t", 0); err != nil {
+		if _, _, err := f.svc.CreateAIToken(ctx, p, "t", nil, 0); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -410,10 +439,10 @@ func TestPruneAI(t *testing.T) {
 	if _, err := f.svc.ExchangeAICode(ctx, used.ID, code, testRedirect, verifier, ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := f.svc.CreateAIToken(ctx, p, "day", 24*time.Hour); err != nil {
+	if _, _, err := f.svc.CreateAIToken(ctx, p, "day", nil, 24*time.Hour); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := f.svc.CreateAIToken(ctx, p, "forever", 0); err != nil {
+	if _, _, err := f.svc.CreateAIToken(ctx, p, "forever", nil, 0); err != nil {
 		t.Fatal(err)
 	}
 
@@ -435,4 +464,113 @@ func TestPruneAI(t *testing.T) {
 	if list, _ := f.svc.PlayerAITokens(ctx, p.PlayerID); len(list) != 1 || list[0].Name != "forever" {
 		t.Fatalf("left %+v", list)
 	}
+}
+
+// A connection may use the areas its owner chose, out of those their
+// roles let assistants use; Administrator implies none of them.
+func TestAITokenScopes(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, config.RegistrationOpen)
+	gm, _ := f.gm("Ada")
+	bram := f.player("Bram")
+
+	for _, p := range []Principal{gm, bram} {
+		_, tok, err := f.svc.CreateAIToken(ctx, p, "reads", nil, 0)
+		if err != nil || !slices.Equal(tok.Scopes, defaultScopes) {
+			t.Fatalf("default scopes: %v, %v", tok.Scopes, err)
+		}
+	}
+	_, _, err := f.svc.CreateAIToken(ctx, gm, "audit", []string{"audit:read"}, 0)
+	wantCode(t, err, "forbidden")
+	_, _, err = f.svc.CreateAIToken(ctx, gm, "bad", []string{"bans:write"}, 0)
+	wantCode(t, err, "invalid_scope")
+
+	f.allowAI(roles.BuiltinGamemaster, roles.AIReadAudit, roles.AIWriteNews)
+	_, tok, err := f.svc.CreateAIToken(ctx, gm, "gm", []string{"news:write", "audit:read", "audit:read"}, 0)
+	if err != nil || !slices.Equal(tok.Scopes, []string{"news:write", "audit:read"}) {
+		t.Fatalf("gm scopes: %v, %v", tok.Scopes, err)
+	}
+	c, err := f.svc.AuthenticateAIToken(ctx, mustSecret(t, f, gm, []string{"news:write"}))
+	if err != nil || !c.Access.AI("news", roles.AIRead) || !slices.Equal(c.Token.Scopes, []string{"news:write"}) {
+		t.Fatalf("caller: %+v, %v", c, err)
+	}
+	// The default is still only reading.
+	_, tok, err = f.svc.CreateAIToken(ctx, gm, "reads", nil, 0)
+	if err != nil || !slices.Equal(tok.Scopes, []string{"war_map:read", "account:read", "news:read", "audit:read"}) {
+		t.Fatalf("gm default scopes: %v, %v", tok.Scopes, err)
+	}
+	// A player can't have the GM's areas even if Everyone lists them:
+	// they need the area's own permission.
+	f.allowAI(roles.BuiltinEveryone, roles.AIReadAudit)
+	_, _, err = f.svc.CreateAIToken(ctx, bram, "audit", []string{"audit:read"}, 0)
+	wantCode(t, err, "forbidden")
+
+	// With no AI permissions, no assistant at all.
+	if _, err := f.st.DB.Exec(`UPDATE roles SET permissions = '[]' WHERE builtin = 'everyone'`); err != nil {
+		t.Fatal(err)
+	}
+	_, _, err = f.svc.CreateAIToken(ctx, bram, "none", nil, 0)
+	wantCode(t, err, "forbidden")
+}
+
+func mustSecret(t *testing.T, f *fixture, p Principal, scopes []string) string {
+	t.Helper()
+	secret, _, err := f.svc.CreateAIToken(context.Background(), p, "t", scopes, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return secret
+}
+
+// A sign-in grants what the player chose, or else what the assistant
+// asked for, or else reading what the roles allow.
+func TestAIClientScopes(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, config.RegistrationOpen)
+	c := f.aiClient()
+	gm, _ := f.gm("Ada")
+	f.allowAI(roles.BuiltinGamemaster, roles.AIReadAudit, roles.AIWriteNews)
+	verifier, challenge := pkce("v")
+	grant := func(a AIApproval) (AIGrant, error) {
+		a.ClientID, a.RedirectURI, a.CodeChallenge, a.CodeChallengeMethod = c.ID, testRedirect, challenge, "S256"
+		code, err := f.svc.ApproveAIClient(ctx, gm, a)
+		if err != nil {
+			return AIGrant{}, err
+		}
+		return f.svc.ExchangeAICode(ctx, c.ID, code, testRedirect, verifier, "")
+	}
+	for _, tc := range []struct {
+		a    AIApproval
+		want string
+	}{
+		{AIApproval{Scope: "read offline_access"}, "war_map:read account:read news:read audit:read"},
+		{AIApproval{Scope: "audit:read offline_access"}, "audit:read"},
+		{AIApproval{Scope: "audit:read", Scopes: []string{"war_map:read", "news:write"}}, "war_map:read news:write"},
+	} {
+		g, err := grant(tc.a)
+		if err != nil || g.Scope != tc.want {
+			t.Fatalf("%+v: scope %q, %v", tc.a, g.Scope, err)
+		}
+		caller, err := f.svc.AuthenticateAIToken(ctx, g.AccessToken)
+		if err != nil || strings.Join(caller.Token.Scopes, " ") != tc.want {
+			t.Fatalf("%+v: caller %+v, %v", tc.a, caller.Token, err)
+		}
+		// Renewing keeps them.
+		g, err = f.svc.RefreshAIToken(ctx, c.ID, g.RefreshToken, "")
+		if err != nil || g.Scope != tc.want {
+			t.Fatalf("%+v: renewed %q, %v", tc.a, g.Scope, err)
+		}
+	}
+	// Asking for more than the roles allow gets what they do allow.
+	g, err := grant(AIApproval{Scope: "galaxy:write news:write offline_access"})
+	if err != nil || g.Scope != "news:write" {
+		t.Fatalf("asked for too much: %q, %v", g.Scope, err)
+	}
+	g, err = grant(AIApproval{Scope: "galaxy:write"})
+	if err != nil || g.Scope != "war_map:read account:read news:read audit:read" {
+		t.Fatalf("asked for only what isn't allowed: %q, %v", g.Scope, err)
+	}
+	// The player can't choose it, though.
+	_, err = grant(AIApproval{Scopes: []string{"galaxy:write"}})
+	wantCode(t, err, "forbidden")
 }

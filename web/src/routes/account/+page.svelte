@@ -16,7 +16,9 @@
 	import { session, setToken } from '#lib/session.svelte.ts';
 	import SignIn from '#lib/SignIn.svelte';
 	import { addPasskey, finishLink, linkProvider, passkeysSupported } from '#lib/signin.ts';
-	import type { AIToken, AITokenCreated, Credentials, Manifest, Profile } from '#lib/types.ts';
+	import type { AIArea, AIToken, AITokenCreated, Credentials, Manifest, Profile } from '#lib/types.ts';
+	import AIAreasPicker from '#lib/AIAreasPicker.svelte';
+	import { allowedAreas, defaultScopes, describeScopes } from '#lib/ai.ts';
 
 	type View = 'loading' | 'signin' | 'ready' | 'deleted' | 'error';
 	let view = $state<View>('loading');
@@ -42,6 +44,10 @@
 	let aiName = $state('');
 	let aiDays = $state('30');
 	let aiCreated = $state<AITokenCreated | null>(null);
+	let aiAreas = $state<AIArea[]>([]);
+	let aiScopes = $state<string[]>([]);
+	// Whether the player's roles let them connect an assistant at all.
+	let aiAllowed = $derived(allowedAreas(aiAreas).length > 0);
 	// The address assistants connect to. Signing in through one only
 	// works at the galaxy's public URL, which it checks.
 	let mcpEndpoint = $derived(`${(manifest?.public_url || page.url.origin).replace(/\/+$/, '')}/mcp`);
@@ -89,12 +95,15 @@
 		}
 		try {
 			let ai: { tokens: AIToken[] };
-			[me, creds, ai] = await Promise.all([
+			let areas: { areas: AIArea[] };
+			[me, creds, ai, areas] = await Promise.all([
 				api<Profile>('GET', '/api/v1/me'),
 				api<Credentials>('GET', '/api/v1/me/credentials'),
-				api<{ tokens: AIToken[] }>('GET', '/api/v1/me/ai-tokens')
+				api<{ tokens: AIToken[] }>('GET', '/api/v1/me/ai-tokens'),
+				api<{ areas: AIArea[] }>('GET', '/api/v1/me/ai-areas')
 			]);
 			aiTokens = ai.tokens;
+			aiAreas = areas.areas;
 			view = 'ready';
 		} catch {
 			view = 'signin';
@@ -136,7 +145,7 @@
 	async function createAIToken(e: SubmitEvent) {
 		e.preventDefault();
 		const out = await act(
-			() => api<AITokenCreated>('POST', '/api/v1/me/ai-tokens', { name: aiName, expires_in_days: Number(aiDays) }),
+			() => api<AITokenCreated>('POST', '/api/v1/me/ai-tokens', { name: aiName, expires_in_days: Number(aiDays), scopes: aiScopes }),
 			'Token made'
 		);
 		if (!out.ok) return;
@@ -391,51 +400,66 @@
 							<div>
 								<h2>AI assistants</h2>
 								<p class="muted small">
-									Let an AI assistant look at the war for you. It uses your assistant's own subscription, acts as you
-									and sees what you can, and for now can only read: it can't change anything.
+									Let an AI assistant look at the war for you. It uses your assistant's own subscription and acts as you, in the areas you
+									choose when you connect it, out of those your roles let assistants use. For now assistants can only read.
 								</p>
 							</div>
-							<button class:active={aiForm} onclick={() => (aiForm = !aiForm)}>Make a token</button>
+							{#if aiAllowed}
+								<button
+									class:active={aiForm}
+									onclick={() => {
+										aiForm = !aiForm;
+										if (aiForm) aiScopes = defaultScopes(aiAreas);
+									}}>Make a token</button
+								>
+							{/if}
 						</div>
 
-						<div class="ai-how">
-							<p class="small">
-								<strong>Sign in through the assistant.</strong> Add the galaxy to it as a custom connector (a remote MCP server) with this
-								address. It sends you here to sign in and approve it, and appears below. No token needed.
-							</p>
-							<div class="row">
-								<code class="endpoint">{mcpEndpoint}</code>
-								<button class="small" onclick={() => copy(mcpEndpoint, 'Address copied')}>Copy</button>
+						{#if !aiAllowed}
+							<p class="item muted small">Your roles don't let you connect AI assistants. A game master can allow it in the roles.</p>
+						{:else}
+							<div class="ai-how">
+								<p class="small">
+									<strong>Sign in through the assistant.</strong> Add the galaxy to it as a custom connector (a remote MCP server) with this
+									address. It sends you here to sign in and approve it, and appears below. No token needed.
+								</p>
+								<div class="row">
+									<code class="endpoint">{mcpEndpoint}</code>
+									<button class="small" onclick={() => copy(mcpEndpoint, 'Address copied')}>Copy</button>
+								</div>
+								<p class="muted small">
+									With Claude Code: <code>claude mcp add --transport http libretroopers {mcpEndpoint}</code>, then <code>/mcp</code> to sign in.
+									For an assistant that can't sign in, make a token instead.
+								</p>
 							</div>
-							<p class="muted small">
-								With Claude Code: <code>claude mcp add --transport http libretroopers {mcpEndpoint}</code>, then <code>/mcp</code> to sign in.
-								For an assistant that can't sign in, make a token instead.
-							</p>
-						</div>
 
-						{#if aiForm}
-							<form class="ai-form" onsubmit={createAIToken}>
-								<label class="field">
-									<span>Name</span>
-									<input type="text" maxlength="64" placeholder="Assistant on my laptop" bind:value={aiName} required />
-								</label>
-								<label class="field">
-									<span>Works for</span>
-									<select bind:value={aiDays}>
-										<option value="7">7 days</option>
-										<option value="30">30 days</option>
-										<option value="90">90 days</option>
-										<option value="365">1 year</option>
-										<option value="0">Until revoked</option>
-									</select>
-								</label>
-								<button class="primary" type="submit">Make token</button>
-							</form>
+							{#if aiForm}
+								<form class="ai-form" onsubmit={createAIToken}>
+									<label class="field">
+										<span>Name</span>
+										<input type="text" maxlength="64" placeholder="Assistant on my laptop" bind:value={aiName} required />
+									</label>
+									<label class="field">
+										<span>Works for</span>
+										<select bind:value={aiDays}>
+											<option value="7">7 days</option>
+											<option value="30">30 days</option>
+											<option value="90">90 days</option>
+											<option value="365">1 year</option>
+											<option value="0">Until revoked</option>
+										</select>
+									</label>
+									<div class="ai-areas">
+										<AIAreasPicker areas={aiAreas} bind:scopes={aiScopes} />
+									</div>
+									<button class="primary" type="submit" disabled={aiScopes.length === 0}>Make token</button>
+								</form>
+							{/if}
 						{/if}
 
 						{#if aiCreated}
 							<div class="ai-created">
-								<p class="small"><strong>Copy the token now.</strong> It won't be shown again. Anyone with it can read what you can.</p>
+								<p class="small"><strong>Copy the token now.</strong> It won't be shown again. Anyone with it can do what it allows, as you.</p>
 								<div class="row">
 									<code class="secret">{aiCreated.secret}</code>
 									<button class="small" onclick={() => aiCreated && copy(aiCreated.secret, 'Token copied')}>Copy</button>
@@ -457,6 +481,7 @@
 								<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v3M5.6 5.6l2.1 2.1M3 12h3M18.4 5.6l-2.1 2.1M21 12h-3" /><rect x="7" y="11" width="10" height="9" rx="2" /><path d="M10 15h.01M14 15h.01" /></svg>
 								<div class="grow">
 									<div>{t.name}</div>
+									<div class="muted small">{describeScopes(aiAreas, t.scopes)}</div>
 									<div class="muted small">
 										{t.signed_in ? 'Signed in through the assistant' : 'Token'} · {t.last_used_at ? `last used ${ago(t.last_used_at)}` : 'never used'}
 										· {#if !t.expires_at}never expires{:else if new Date(t.expires_at).getTime() < Date.now()}<span class="bad-text">expired</span>{:else if t.signed_in}stays connected while used{:else}expires {ago(t.expires_at)}{/if}
@@ -791,6 +816,9 @@
 		flex-wrap: wrap;
 		align-items: flex-end;
 		gap: 1rem;
+	}
+	.ai-areas {
+		flex-basis: 100%;
 	}
 	.ai-form .field {
 		margin: 0;
