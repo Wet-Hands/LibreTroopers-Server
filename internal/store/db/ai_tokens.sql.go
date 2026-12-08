@@ -11,31 +11,75 @@ import (
 	"time"
 )
 
-const countPlayerAITokens = `-- name: CountPlayerAITokens :one
-SELECT COUNT(*) FROM ai_tokens
-WHERE player_id = ?
+const countAIClients = `-- name: CountAIClients :one
+SELECT COUNT(*) FROM ai_clients
 `
 
-func (q *Queries) CountPlayerAITokens(ctx context.Context, playerID string) (int64, error) {
-	row := q.db.QueryRowContext(ctx, countPlayerAITokens, playerID)
+func (q *Queries) CountAIClients(ctx context.Context) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countAIClients)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
 }
 
+const countPlayerAITokens = `-- name: CountPlayerAITokens :one
+SELECT COUNT(*) FROM ai_tokens
+WHERE player_id = ?1
+  AND (client_id IS NULL OR client_id IS NOT ?2)
+`
+
+type CountPlayerAITokensParams struct {
+	PlayerID     string         `json:"player_id"`
+	ExceptClient sql.NullString `json:"except_client"`
+}
+
+// CountPlayerAITokens counts a player's tokens, but those of one
+// assistant, which signing in again replaces.
+func (q *Queries) CountPlayerAITokens(ctx context.Context, arg CountPlayerAITokensParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countPlayerAITokens, arg.PlayerID, arg.ExceptClient)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const createAIClient = `-- name: CreateAIClient :exec
+INSERT INTO ai_clients (id, name, redirect_uris, created_at)
+VALUES (?, ?, ?, ?)
+`
+
+type CreateAIClientParams struct {
+	ID           string    `json:"id"`
+	Name         string    `json:"name"`
+	RedirectUris string    `json:"redirect_uris"`
+	CreatedAt    time.Time `json:"created_at"`
+}
+
+func (q *Queries) CreateAIClient(ctx context.Context, arg CreateAIClientParams) error {
+	_, err := q.db.ExecContext(ctx, createAIClient,
+		arg.ID,
+		arg.Name,
+		arg.RedirectUris,
+		arg.CreatedAt,
+	)
+	return err
+}
+
 const createAIToken = `-- name: CreateAIToken :exec
-INSERT INTO ai_tokens (id, player_id, name, scope, token_hash, created_at, expires_at)
-VALUES (?, ?, ?, ?, ?, ?, ?)
+INSERT INTO ai_tokens (id, player_id, name, scope, token_hash, created_at, expires_at, client_id, refresh_hash, refresh_expires_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type CreateAITokenParams struct {
-	ID        string       `json:"id"`
-	PlayerID  string       `json:"player_id"`
-	Name      string       `json:"name"`
-	Scope     string       `json:"scope"`
-	TokenHash []byte       `json:"token_hash"`
-	CreatedAt time.Time    `json:"created_at"`
-	ExpiresAt sql.NullTime `json:"expires_at"`
+	ID               string         `json:"id"`
+	PlayerID         string         `json:"player_id"`
+	Name             string         `json:"name"`
+	Scope            string         `json:"scope"`
+	TokenHash        []byte         `json:"token_hash"`
+	CreatedAt        time.Time      `json:"created_at"`
+	ExpiresAt        sql.NullTime   `json:"expires_at"`
+	ClientID         sql.NullString `json:"client_id"`
+	RefreshHash      []byte         `json:"refresh_hash"`
+	RefreshExpiresAt sql.NullTime   `json:"refresh_expires_at"`
 }
 
 func (q *Queries) CreateAIToken(ctx context.Context, arg CreateAITokenParams) error {
@@ -47,6 +91,9 @@ func (q *Queries) CreateAIToken(ctx context.Context, arg CreateAITokenParams) er
 		arg.TokenHash,
 		arg.CreatedAt,
 		arg.ExpiresAt,
+		arg.ClientID,
+		arg.RefreshHash,
+		arg.RefreshExpiresAt,
 	)
 	return err
 }
@@ -54,7 +101,7 @@ func (q *Queries) CreateAIToken(ctx context.Context, arg CreateAITokenParams) er
 const deleteAIToken = `-- name: DeleteAIToken :one
 DELETE FROM ai_tokens
 WHERE id = ?
-RETURNING id, player_id, name, scope, token_hash, created_at, expires_at, last_used_at
+RETURNING id, player_id, name, scope, token_hash, created_at, expires_at, last_used_at, client_id, refresh_hash, refresh_expires_at
 `
 
 func (q *Queries) DeleteAIToken(ctx context.Context, id string) (AiToken, error) {
@@ -69,12 +116,78 @@ func (q *Queries) DeleteAIToken(ctx context.Context, id string) (AiToken, error)
 		&i.CreatedAt,
 		&i.ExpiresAt,
 		&i.LastUsedAt,
+		&i.ClientID,
+		&i.RefreshHash,
+		&i.RefreshExpiresAt,
+	)
+	return i, err
+}
+
+const deleteExpiredAITokens = `-- name: DeleteExpiredAITokens :execrows
+DELETE FROM ai_tokens
+WHERE (refresh_expires_at IS NULL AND expires_at <= ?1)
+   OR refresh_expires_at <= ?1
+`
+
+// DeleteExpiredAITokens deletes tokens that can't be used or renewed.
+func (q *Queries) DeleteExpiredAITokens(ctx context.Context, now sql.NullTime) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteExpiredAITokens, now)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const deletePlayerClientAITokens = `-- name: DeletePlayerClientAITokens :exec
+DELETE FROM ai_tokens
+WHERE player_id = ? AND client_id = ?
+`
+
+type DeletePlayerClientAITokensParams struct {
+	PlayerID string         `json:"player_id"`
+	ClientID sql.NullString `json:"client_id"`
+}
+
+func (q *Queries) DeletePlayerClientAITokens(ctx context.Context, arg DeletePlayerClientAITokensParams) error {
+	_, err := q.db.ExecContext(ctx, deletePlayerClientAITokens, arg.PlayerID, arg.ClientID)
+	return err
+}
+
+const deleteUnusedAIClients = `-- name: DeleteUnusedAIClients :execrows
+DELETE FROM ai_clients
+WHERE ai_clients.created_at < ?1
+  AND NOT EXISTS (SELECT 1 FROM ai_tokens WHERE ai_tokens.client_id = ai_clients.id)
+`
+
+// DeleteUnusedAIClients deletes assistants registered before cutoff that
+// nobody has signed in through, or whose sign-ins have all ended.
+func (q *Queries) DeleteUnusedAIClients(ctx context.Context, cutoff time.Time) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteUnusedAIClients, cutoff)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const getAIClient = `-- name: GetAIClient :one
+SELECT id, name, redirect_uris, created_at FROM ai_clients
+WHERE id = ?
+`
+
+func (q *Queries) GetAIClient(ctx context.Context, id string) (AiClient, error) {
+	row := q.db.QueryRowContext(ctx, getAIClient, id)
+	var i AiClient
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.RedirectUris,
+		&i.CreatedAt,
 	)
 	return i, err
 }
 
 const getAIToken = `-- name: GetAIToken :one
-SELECT id, player_id, name, scope, token_hash, created_at, expires_at, last_used_at FROM ai_tokens
+SELECT id, player_id, name, scope, token_hash, created_at, expires_at, last_used_at, client_id, refresh_hash, refresh_expires_at FROM ai_tokens
 WHERE token_hash = ?
   AND (expires_at IS NULL OR expires_at > ?2)
 `
@@ -97,12 +210,15 @@ func (q *Queries) GetAIToken(ctx context.Context, arg GetAITokenParams) (AiToken
 		&i.CreatedAt,
 		&i.ExpiresAt,
 		&i.LastUsedAt,
+		&i.ClientID,
+		&i.RefreshHash,
+		&i.RefreshExpiresAt,
 	)
 	return i, err
 }
 
 const getAITokenByID = `-- name: GetAITokenByID :one
-SELECT id, player_id, name, scope, token_hash, created_at, expires_at, last_used_at FROM ai_tokens
+SELECT id, player_id, name, scope, token_hash, created_at, expires_at, last_used_at, client_id, refresh_hash, refresh_expires_at FROM ai_tokens
 WHERE id = ?
 `
 
@@ -118,12 +234,46 @@ func (q *Queries) GetAITokenByID(ctx context.Context, id string) (AiToken, error
 		&i.CreatedAt,
 		&i.ExpiresAt,
 		&i.LastUsedAt,
+		&i.ClientID,
+		&i.RefreshHash,
+		&i.RefreshExpiresAt,
+	)
+	return i, err
+}
+
+const getAITokenByRefresh = `-- name: GetAITokenByRefresh :one
+SELECT id, player_id, name, scope, token_hash, created_at, expires_at, last_used_at, client_id, refresh_hash, refresh_expires_at FROM ai_tokens
+WHERE refresh_hash = ?
+  AND refresh_expires_at > ?2
+`
+
+type GetAITokenByRefreshParams struct {
+	RefreshHash []byte       `json:"refresh_hash"`
+	Now         sql.NullTime `json:"now"`
+}
+
+// GetAITokenByRefresh finds a sign-in by its unexpired refresh token.
+func (q *Queries) GetAITokenByRefresh(ctx context.Context, arg GetAITokenByRefreshParams) (AiToken, error) {
+	row := q.db.QueryRowContext(ctx, getAITokenByRefresh, arg.RefreshHash, arg.Now)
+	var i AiToken
+	err := row.Scan(
+		&i.ID,
+		&i.PlayerID,
+		&i.Name,
+		&i.Scope,
+		&i.TokenHash,
+		&i.CreatedAt,
+		&i.ExpiresAt,
+		&i.LastUsedAt,
+		&i.ClientID,
+		&i.RefreshHash,
+		&i.RefreshExpiresAt,
 	)
 	return i, err
 }
 
 const listAITokens = `-- name: ListAITokens :many
-SELECT id, player_id, name, scope, token_hash, created_at, expires_at, last_used_at FROM ai_tokens
+SELECT id, player_id, name, scope, token_hash, created_at, expires_at, last_used_at, client_id, refresh_hash, refresh_expires_at FROM ai_tokens
 ORDER BY created_at DESC, id
 `
 
@@ -145,6 +295,9 @@ func (q *Queries) ListAITokens(ctx context.Context) ([]AiToken, error) {
 			&i.CreatedAt,
 			&i.ExpiresAt,
 			&i.LastUsedAt,
+			&i.ClientID,
+			&i.RefreshHash,
+			&i.RefreshExpiresAt,
 		); err != nil {
 			return nil, err
 		}
@@ -157,6 +310,79 @@ func (q *Queries) ListAITokens(ctx context.Context) ([]AiToken, error) {
 		return nil, err
 	}
 	return items, nil
+}
+
+const listPlayerAITokens = `-- name: ListPlayerAITokens :many
+SELECT id, player_id, name, scope, token_hash, created_at, expires_at, last_used_at, client_id, refresh_hash, refresh_expires_at FROM ai_tokens
+WHERE player_id = ?
+ORDER BY created_at DESC, id
+`
+
+func (q *Queries) ListPlayerAITokens(ctx context.Context, playerID string) ([]AiToken, error) {
+	rows, err := q.db.QueryContext(ctx, listPlayerAITokens, playerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AiToken{}
+	for rows.Next() {
+		var i AiToken
+		if err := rows.Scan(
+			&i.ID,
+			&i.PlayerID,
+			&i.Name,
+			&i.Scope,
+			&i.TokenHash,
+			&i.CreatedAt,
+			&i.ExpiresAt,
+			&i.LastUsedAt,
+			&i.ClientID,
+			&i.RefreshHash,
+			&i.RefreshExpiresAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const renewAIToken = `-- name: RenewAIToken :execrows
+UPDATE ai_tokens
+SET token_hash = ?, expires_at = ?, refresh_hash = ?, refresh_expires_at = ?
+WHERE id = ? AND refresh_hash = ?6
+`
+
+type RenewAITokenParams struct {
+	TokenHash        []byte       `json:"token_hash"`
+	ExpiresAt        sql.NullTime `json:"expires_at"`
+	RefreshHash      []byte       `json:"refresh_hash"`
+	RefreshExpiresAt sql.NullTime `json:"refresh_expires_at"`
+	ID               string       `json:"id"`
+	OldRefreshHash   []byte       `json:"old_refresh_hash"`
+}
+
+// RenewAIToken swaps a sign-in's tokens, if its refresh token is still
+// the one the caller used.
+func (q *Queries) RenewAIToken(ctx context.Context, arg RenewAITokenParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, renewAIToken,
+		arg.TokenHash,
+		arg.ExpiresAt,
+		arg.RefreshHash,
+		arg.RefreshExpiresAt,
+		arg.ID,
+		arg.OldRefreshHash,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const touchAIToken = `-- name: TouchAIToken :exec

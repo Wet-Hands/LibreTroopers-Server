@@ -215,6 +215,67 @@ func TestRolesMigration(t *testing.T) {
 	}
 }
 
+// TestAISignInMigration checks that tokens made before sign-ins keep
+// working, and that going back down keeps them but drops sign-ins.
+func TestAISignInMigration(t *testing.T) {
+	ctx := context.Background()
+	s, _ := openTest(t)
+	sub, err := fs.Sub(migrations, "migrations")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := goose.NewProvider(s.dialect, s.DB, sub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.UpTo(ctx, 8); err != nil {
+		t.Fatal(err)
+	}
+	for _, stmt := range []string{
+		`INSERT INTO players (id, name, status) VALUES ('p1', 'Player', 'active')`,
+		`INSERT INTO ai_tokens (id, player_id, name, token_hash, created_at) VALUES ('t1', 'p1', 'Old', x'01', CURRENT_TIMESTAMP)`,
+	} {
+		if _, err := s.DB.ExecContext(ctx, stmt); err != nil {
+			t.Fatalf("%s: %v", stmt, err)
+		}
+	}
+	if _, err := s.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	now := sql.NullTime{Time: time.Now(), Valid: true}
+	old, err := s.GetAIToken(ctx, db.GetAITokenParams{TokenHash: []byte{1}, Now: now})
+	if err != nil || old.ID != "t1" || old.ClientID.Valid {
+		t.Fatalf("old token = %+v, %v", old, err)
+	}
+	if err := s.CreateAIClient(ctx, db.CreateAIClientParams{ID: "c1", Name: "Assistant", RedirectUris: `["https://example.net/cb"]`, CreatedAt: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.CreateAIToken(ctx, db.CreateAITokenParams{
+		ID: "t2", PlayerID: "p1", Name: "Assistant", Scope: "read", TokenHash: []byte{2}, CreatedAt: time.Now(),
+		ClientID: sql.NullString{String: "c1", Valid: true}, RefreshHash: []byte{3}, RefreshExpiresAt: now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// Two sign-ins can't share a refresh token.
+	if err := s.CreateAIToken(ctx, db.CreateAITokenParams{
+		ID: "t3", PlayerID: "p1", Name: "Assistant", Scope: "read", TokenHash: []byte{4}, CreatedAt: time.Now(),
+		ClientID: sql.NullString{String: "c1", Valid: true}, RefreshHash: []byte{3},
+	}); err == nil {
+		t.Fatal("refresh hash reused")
+	}
+
+	if _, err := p.DownTo(ctx, 8); err != nil {
+		t.Fatal(err)
+	}
+	var ids string
+	if err := s.DB.QueryRowContext(ctx, `SELECT group_concat(id) FROM ai_tokens`).Scan(&ids); err != nil || ids != "t1" {
+		t.Errorf("after going down, tokens are %q (%v)", ids, err)
+	}
+	if _, err := s.Migrate(ctx); err != nil {
+		t.Fatalf("up again: %v", err)
+	}
+}
+
 func TestInTxRollsBack(t *testing.T) {
 	ctx := context.Background()
 	s, _ := openTest(t)

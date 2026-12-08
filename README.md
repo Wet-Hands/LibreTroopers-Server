@@ -36,7 +36,7 @@ GMs run the galaxy at `<public_url>/admin`. Each person sees only the pages thei
 - **Settings:** galaxy name, registration mode, registration rate limit, login length, tick length, war speed and expected players. A setting changed here takes effect at once and wins over the config file until it is reset. The website's look is set here too: see [The website's look](#the-websites-look).
 - **Sign-in:** let players sign in on the website with passkeys, or with sign-in providers (OpenID Connect or OAuth2: presets for Discord, GitHub, Google and GitLab, or any other provider). See [Signing in](#signing-in).
 - **War:** pause and resume.
-- **AI assistants:** make tokens that let your own AI assistant read the galaxy. See [AI assistants](#ai-assistants).
+- **AI assistants:** administrators see and revoke the AI assistants players have connected. See [AI assistants](#ai-assistants).
 - **Audit log:** everything GMs, the command line and the server changed.
 
 Log in with a passkey or provider you set up, or with your launcher's key file (`identity.key`). The browser signs the login itself; the key is never uploaded. You need a secure connection (HTTPS, or `localhost`).
@@ -143,7 +143,7 @@ A pinned post stays at the top. Published posts show on the website's News page 
 
 ## AI assistants
 
-A GM can connect their own AI assistant, such as Claude, to the galaxy and ask it about the war: which sectors are slipping, how a planet's liberation moved this week, what other GMs changed. The server speaks the [Model Context Protocol](https://modelcontextprotocol.io) at `<public_url>/mcp` (Streamable HTTP). The assistant brings its own model and subscription, so the server needs no AI account or key of its own.
+Any player can connect their own AI assistant to the galaxy and ask it about the war: which sectors are slipping, how a planet's liberation moved this week, and for a GM, what other GMs changed. The server speaks the [Model Context Protocol](https://modelcontextprotocol.io) at `<public_url>/mcp` (Streamable HTTP). The assistant brings its own model and subscription, so the server needs no AI account or key of its own.
 
 For now an assistant can only **read**. Its tools are:
 
@@ -155,13 +155,20 @@ For now an assistant can only **read**. Its tools are:
 | `audit_log` | What GMs, the command line and the server changed |
 | `list_posts` | News posts, drafts and scheduled ones included |
 
-To connect one, open **AI assistants** in the admin panel, create a token and copy it; it's shown only once. In Claude Code:
+Players connect one from their account, under **Sign-in & security**, in one of two ways:
 
-```bash
-claude mcp add --transport http libretroopers https://orion.example.net/mcp --header "Authorization: Bearer <token>"
-```
+- **Sign in through the assistant.** Add `<public_url>/mcp` to it as a custom connector (a remote MCP server). It sends the player to the galaxy's website to sign in and approve it, then connects, with no token to copy. In Claude Code, `claude mcp add --transport http libretroopers https://orion.example.net/mcp`, then `/mcp` to sign in.
+- **A token**, for assistants that can't sign in. It's shown only once. In Claude Code:
 
-Other MCP clients need the same address and header. Anyone the admin panel lets in can make tokens. A token acts for the account that made it, with that account's permissions at each use: `audit_log` needs *View the audit log*, `list_posts` needs *Write posts* or *Publish posts*, and hidden planets show only with *Edit the galaxy* or *Run the war*. It stops working when it expires, when it is revoked (by its owner, or by any administrator, who see everyone's tokens), or when its owner can no longer use the admin panel or is banned. It works only on `/mcp`, not on the rest of the API. Making and revoking tokens goes in the audit log. Adding the galaxy as a connector on claude.ai, which signs in without a token, isn't supported yet.
+  ```bash
+  claude mcp add --transport http libretroopers https://orion.example.net/mcp --header "Authorization: Bearer <token>"
+  ```
+
+  Other MCP clients need the same address and header.
+
+Signing in is OAuth 2.1 as the MCP authorization spec describes it. The galaxy is its own authorization server, with protected resource metadata (RFC 9728), server metadata (RFC 8414), dynamic client registration (RFC 7591) at `/oauth/register`, PKCE, and a token endpoint at `/oauth/token`; the approval page is `/oauth/authorize` on the website. It only works at `galaxy.public_url`, which assistants check, and needs https there except on localhost. An assistant's access token lasts an hour and it renews it itself; it stays connected while it's used at least every 90 days.
+
+An assistant acts for the account that connected it, with that account's permissions at each use. Any player sees the war; `audit_log` needs *View the audit log*, `list_posts` needs *Write posts* or *Publish posts*, and hidden planets show only with *Edit the galaxy* or *Run the war*. It stops working when it expires, when it's revoked (by its owner, or by an administrator, who sees everyone's under **AI assistants** in the admin panel), or when its owner is banned. A token works only on `/mcp`, not on the rest of the API. Connecting and revoking go in the audit log. The server console can't connect one: an assistant acts for an account.
 
 ## Rulesets
 
@@ -209,7 +216,7 @@ internal/
   roles/        roles and permissions
   clans/        clans, their ranks, members and invite codes
   news/         news posts: drafts, publishing and scheduling
-  mcpserver/    the MCP endpoint (/mcp) for GMs' AI assistants
+  mcpserver/    the MCP endpoint (/mcp) and OAuth sign-in for players' AI assistants
   settings/     settings GMs change in the admin panel
   rulesetstore/ the ruleset copy GMs edit in the admin panel
   ws/           WebSocket hub: sessions, subscriptions, fan-out

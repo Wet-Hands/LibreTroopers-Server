@@ -145,6 +145,8 @@ export interface AIToken {
 	player_id: string;
 	player_name?: string;
 	name: string;
+	/** The assistant got it by having the player sign in through it. */
+	signed_in?: boolean;
 	scope: 'read';
 	created_at: string;
 	expires_at?: string;
@@ -154,6 +156,18 @@ export interface AIToken {
 export interface AITokenCreated {
 	token: AIToken;
 	secret: string;
+}
+
+/** An AI assistant asking the player to let it act for them. */
+export interface AIConnectInfo {
+	client_name: string;
+	redirect_uri: string;
+	redirect_host: string;
+	deny_url: string;
+}
+
+export interface AIConnectApproved {
+	redirect_url: string;
 }
 
 export interface Invite {

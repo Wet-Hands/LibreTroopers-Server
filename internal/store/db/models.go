@@ -9,15 +9,25 @@ import (
 	"time"
 )
 
+type AiClient struct {
+	ID           string    `json:"id"`
+	Name         string    `json:"name"`
+	RedirectUris string    `json:"redirect_uris"`
+	CreatedAt    time.Time `json:"created_at"`
+}
+
 type AiToken struct {
-	ID         string       `json:"id"`
-	PlayerID   string       `json:"player_id"`
-	Name       string       `json:"name"`
-	Scope      string       `json:"scope"`
-	TokenHash  []byte       `json:"token_hash"`
-	CreatedAt  time.Time    `json:"created_at"`
-	ExpiresAt  sql.NullTime `json:"expires_at"`
-	LastUsedAt sql.NullTime `json:"last_used_at"`
+	ID               string         `json:"id"`
+	PlayerID         string         `json:"player_id"`
+	Name             string         `json:"name"`
+	Scope            string         `json:"scope"`
+	TokenHash        []byte         `json:"token_hash"`
+	CreatedAt        time.Time      `json:"created_at"`
+	ExpiresAt        sql.NullTime   `json:"expires_at"`
+	LastUsedAt       sql.NullTime   `json:"last_used_at"`
+	ClientID         sql.NullString `json:"client_id"`
+	RefreshHash      []byte         `json:"refresh_hash"`
+	RefreshExpiresAt sql.NullTime   `json:"refresh_expires_at"`
 }
 
 type AuditLog struct {
