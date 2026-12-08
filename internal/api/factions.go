@@ -4,12 +4,13 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/wet-hands/libretroopers-server/internal/roles"
 	"github.com/wet-hands/libretroopers-server/internal/ruleset"
 )
 
 // AdminPutFaction implements ServerInterface.
 func (s *Server) AdminPutFaction(w http.ResponseWriter, r *http.Request, id RulesetID) {
-	p, ok := s.requireGM(w, r)
+	p, _, ok := s.require(w, r, roles.ManageGalaxy)
 	if !ok {
 		return
 	}
@@ -36,7 +37,7 @@ func (s *Server) AdminPutFaction(w http.ResponseWriter, r *http.Request, id Rule
 
 // AdminDeleteFaction implements ServerInterface.
 func (s *Server) AdminDeleteFaction(w http.ResponseWriter, r *http.Request, id RulesetID) {
-	p, ok := s.requireGM(w, r)
+	p, _, ok := s.require(w, r, roles.ManageGalaxy)
 	if !ok {
 		return
 	}

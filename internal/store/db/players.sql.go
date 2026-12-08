@@ -10,18 +10,6 @@ import (
 	"time"
 )
 
-const countGMs = `-- name: CountGMs :one
-SELECT count(*) FROM players
-WHERE role = 'gm' AND id != 'console'
-`
-
-func (q *Queries) CountGMs(ctx context.Context) (int64, error) {
-	row := q.db.QueryRowContext(ctx, countGMs)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
 const countPlayers = `-- name: CountPlayers :one
 SELECT count(*) FROM players
 `
@@ -68,14 +56,13 @@ func (q *Queries) CountPlayersByStatus(ctx context.Context) ([]CountPlayersBySta
 }
 
 const createPlayer = `-- name: CreatePlayer :exec
-INSERT INTO players (id, name, role, status, trust_level, created_at)
-VALUES (?, ?, ?, ?, ?, ?)
+INSERT INTO players (id, name, status, trust_level, created_at)
+VALUES (?, ?, ?, ?, ?)
 `
 
 type CreatePlayerParams struct {
 	ID         string    `json:"id"`
 	Name       string    `json:"name"`
-	Role       string    `json:"role"`
 	Status     string    `json:"status"`
 	TrustLevel int64     `json:"trust_level"`
 	CreatedAt  time.Time `json:"created_at"`
@@ -85,7 +72,6 @@ func (q *Queries) CreatePlayer(ctx context.Context, arg CreatePlayerParams) erro
 	_, err := q.db.ExecContext(ctx, createPlayer,
 		arg.ID,
 		arg.Name,
-		arg.Role,
 		arg.Status,
 		arg.TrustLevel,
 		arg.CreatedAt,
@@ -135,7 +121,7 @@ func (q *Queries) DeletePlayer(ctx context.Context, id string) (int64, error) {
 }
 
 const getPlayer = `-- name: GetPlayer :one
-SELECT id, name, role, status, trust_level, missions_completed, oidc_subject, created_at FROM players
+SELECT id, name, status, trust_level, missions_completed, oidc_subject, created_at FROM players
 WHERE id = ?
 `
 
@@ -145,7 +131,6 @@ func (q *Queries) GetPlayer(ctx context.Context, id string) (Player, error) {
 	err := row.Scan(
 		&i.ID,
 		&i.Name,
-		&i.Role,
 		&i.Status,
 		&i.TrustLevel,
 		&i.MissionsCompleted,
@@ -174,7 +159,7 @@ func (q *Queries) GetProgress(ctx context.Context, playerID string) (PlayerProgr
 }
 
 const listPlayers = `-- name: ListPlayers :many
-SELECT id, name, role, status, trust_level, missions_completed, oidc_subject, created_at FROM players
+SELECT id, name, status, trust_level, missions_completed, oidc_subject, created_at FROM players
 ORDER BY created_at, id
 LIMIT 1000
 `
@@ -191,7 +176,6 @@ func (q *Queries) ListPlayers(ctx context.Context) ([]Player, error) {
 		if err := rows.Scan(
 			&i.ID,
 			&i.Name,
-			&i.Role,
 			&i.Status,
 			&i.TrustLevel,
 			&i.MissionsCompleted,
@@ -226,24 +210,6 @@ func (q *Queries) SetPlayerName(ctx context.Context, arg SetPlayerNameParams) er
 	return err
 }
 
-const setPlayerRole = `-- name: SetPlayerRole :execrows
-UPDATE players SET role = ?
-WHERE id = ?
-`
-
-type SetPlayerRoleParams struct {
-	Role string `json:"role"`
-	ID   string `json:"id"`
-}
-
-func (q *Queries) SetPlayerRole(ctx context.Context, arg SetPlayerRoleParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, setPlayerRole, arg.Role, arg.ID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
-}
-
 const setPlayerStatus = `-- name: SetPlayerStatus :execrows
 UPDATE players SET status = ?
 WHERE id = ?
@@ -263,9 +229,9 @@ func (q *Queries) SetPlayerStatus(ctx context.Context, arg SetPlayerStatusParams
 }
 
 const upsertConsole = `-- name: UpsertConsole :exec
-INSERT INTO players (id, name, role, status, trust_level)
-VALUES ('console', 'Server console', 'gm', 'active', 1)
-ON CONFLICT (id) DO UPDATE SET role = 'gm', status = 'active'
+INSERT INTO players (id, name, status, trust_level)
+VALUES ('console', 'Server console', 'active', 1)
+ON CONFLICT (id) DO UPDATE SET status = 'active'
 `
 
 // UpsertConsole creates the account the server operator's login links

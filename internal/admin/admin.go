@@ -18,7 +18,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/wet-hands/libretroopers-server/internal/clans"
 	"github.com/wet-hands/libretroopers-server/internal/players"
+	"github.com/wet-hands/libretroopers-server/internal/roles"
 	"github.com/wet-hands/libretroopers-server/internal/store"
 	"github.com/wet-hands/libretroopers-server/internal/store/db"
 )
@@ -66,6 +68,9 @@ type Player struct {
 	Credentials players.Credentials
 	// Ban is the player's active local ban, if any.
 	Ban *db.Ban
+	// Roles are the roles the player holds, ended ones included, highest
+	// first.
+	Roles []roles.Held
 }
 
 // LoggedIn reports whether the player has ever logged in. A GM added by
@@ -125,13 +130,17 @@ func (s *Service) ListPlayers(ctx context.Context, status string) ([]Player, err
 		c := cred(pk.PlayerID)
 		c.Passkeys = append(c.Passkeys, pk)
 	}
+	held, err := roles.HeldByAll(ctx, s.store.Queries)
+	if err != nil {
+		return nil, err
+	}
 
 	out := make([]Player, 0, len(list))
 	for _, p := range list {
 		if p.ID == ConsoleID || (status != "" && p.Status != status) {
 			continue
 		}
-		pl := Player{Player: p, Ban: bans[p.ID]}
+		pl := Player{Player: p, Ban: bans[p.ID], Roles: held[p.ID]}
 		if c := creds[p.ID]; c != nil {
 			pl.Credentials = *c
 		}
@@ -157,7 +166,11 @@ func (s *Service) getPlayer(ctx context.Context, q *db.Queries, id string) (Play
 	if err != nil {
 		return Player{}, err
 	}
-	out := Player{Player: p, Credentials: creds}
+	held, err := roles.HeldByAll(ctx, q)
+	if err != nil {
+		return Player{}, err
+	}
+	out := Player{Player: p, Credentials: creds, Roles: held[id]}
 	ban, err := q.ActiveBan(ctx, db.ActiveBanParams{Subjects: []string{id}, Now: sql.NullTime{Time: s.now(), Valid: true}})
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
@@ -243,56 +256,6 @@ func (s *Service) Reject(ctx context.Context, actor, id string) error {
 	})
 }
 
-// SetRole makes a player a GM or an ordinary player.
-func (s *Service) SetRole(ctx context.Context, actor, id, role string) (Player, error) {
-	if role != players.RoleGM && role != players.RolePlayer {
-		return Player{}, fail(http.StatusBadRequest, "invalid_request", "role must be %q or %q", players.RoleGM, players.RolePlayer)
-	}
-	if id == actor {
-		return Player{}, fail(http.StatusConflict, "own_account", "you can't change your own role")
-	}
-	var out Player
-	err := s.store.InTx(ctx, func(q *db.Queries) error {
-		p, err := s.getPlayer(ctx, q, id)
-		if err != nil {
-			return err
-		}
-		out, err = s.setRole(ctx, q, actor, p, role)
-		return err
-	})
-	return out, err
-}
-
-func (s *Service) setRole(ctx context.Context, q *db.Queries, actor string, p Player, role string) (Player, error) {
-	if role == players.RoleGM && p.Status == players.StatusPending {
-		// Making someone a GM vouches for them.
-		if _, err := q.SetPlayerStatus(ctx, db.SetPlayerStatusParams{Status: players.StatusActive, ID: p.ID}); err != nil {
-			return p, err
-		}
-		p.Status = players.StatusActive
-		if err := Audit(ctx, q, actor, "player.approve", map[string]any{"player": p.ID, "name": p.Name}); err != nil {
-			return p, err
-		}
-	}
-	if p.Role == role {
-		return p, nil
-	}
-	if role == players.RolePlayer {
-		gms, err := q.CountGMs(ctx)
-		if err != nil {
-			return p, err
-		}
-		if gms <= 1 {
-			return p, fail(http.StatusConflict, "last_gm", "%s is the galaxy's last GM", displayName(p.Player))
-		}
-	}
-	if _, err := q.SetPlayerRole(ctx, db.SetPlayerRoleParams{Role: role, ID: p.ID}); err != nil {
-		return p, err
-	}
-	p.Role = role
-	return p, Audit(ctx, q, actor, "player.role", map[string]any{"player": p.ID, "name": p.Name, "role": role})
-}
-
 // AddGM makes the owner of a key a GM, by the key's fingerprint. For a key
 // that has no account yet, it creates one, ready for that key's first
 // login.
@@ -312,17 +275,32 @@ func (s *Service) AddGM(ctx context.Context, actor, fingerprint string) (Player,
 			if err != nil {
 				return err
 			}
-			out, err = s.setRole(ctx, q, actor, p, players.RoleGM)
+			if p.Status == players.StatusPending {
+				// Making someone a GM vouches for them.
+				if _, err := q.SetPlayerStatus(ctx, db.SetPlayerStatusParams{Status: players.StatusActive, ID: p.ID}); err != nil {
+					return err
+				}
+				if err := Audit(ctx, q, actor, "player.approve", map[string]any{"player": p.ID, "name": p.Name}); err != nil {
+					return err
+				}
+			}
+			if err := roles.GiveGamemaster(ctx, q, actor, p.ID, s.now()); err != nil {
+				return err
+			}
+			out, err = s.getPlayer(ctx, q, p.ID)
 			return err
 		case !errors.Is(err, sql.ErrNoRows):
 			return err
 		}
 		now := s.now()
-		id, err := players.Create(ctx, q, players.NewPlayer{Role: players.RoleGM, Status: players.StatusActive, Now: now})
+		id, err := players.Create(ctx, q, players.NewPlayer{Trusted: true, Status: players.StatusActive, Now: now})
 		if err != nil {
 			return err
 		}
 		if err := q.AddKey(ctx, db.AddKeyParams{Fingerprint: fingerprint, PlayerID: id, AddedAt: now}); err != nil {
+			return err
+		}
+		if err := roles.GiveGamemaster(ctx, q, actor, id, now); err != nil {
 			return err
 		}
 		if out, err = s.getPlayer(ctx, q, id); err != nil {
@@ -345,6 +323,9 @@ func (s *Service) ReplaceKey(ctx context.Context, actor, id, fingerprint string)
 	err := s.store.InTx(ctx, func(q *db.Queries) error {
 		p, err := s.getPlayer(ctx, q, id)
 		if err != nil {
+			return err
+		}
+		if err := s.outranks(ctx, q, actor, id); err != nil {
 			return err
 		}
 		k, err := q.GetKey(ctx, fingerprint)
@@ -387,6 +368,9 @@ func (s *Service) DeleteAccount(ctx context.Context, actor, id string) error {
 		if err != nil {
 			return err
 		}
+		if err := s.outranks(ctx, q, actor, id); err != nil {
+			return err
+		}
 		if err := DeleteAccount(ctx, q, p.Player); err != nil {
 			return err
 		}
@@ -395,22 +379,51 @@ func (s *Service) DeleteAccount(ctx context.Context, actor, id string) error {
 }
 
 // DeleteAccount deletes an account, unless it is the console or the
-// galaxy's last GM.
+// galaxy's last administrator.
 func DeleteAccount(ctx context.Context, q *db.Queries, p db.Player) error {
 	if p.ID == ConsoleID {
 		return fail(http.StatusConflict, "console", "the server console account can't be deleted")
 	}
-	if p.Role == players.RoleGM {
-		gms, err := q.CountGMs(ctx)
+	now := time.Now().UTC()
+	access, err := roles.Load(ctx, q, p.ID, now)
+	if err != nil {
+		return err
+	}
+	if access.Admin() {
+		n, err := roles.CountAdministrators(ctx, q, now)
 		if err != nil {
 			return err
 		}
-		if gms <= 1 {
-			return fail(http.StatusConflict, "last_gm", "%s is the galaxy's last GM", displayName(p))
+		if n <= 1 {
+			return fail(http.StatusConflict, "last_administrator", "%s is the galaxy's last administrator", displayName(p))
 		}
 	}
-	_, err := q.DeletePlayer(ctx, p.ID)
+	if err := clans.AccountDeleted(ctx, q, p.ID); err != nil {
+		return err
+	}
+	_, err = q.DeletePlayer(ctx, p.ID)
 	return err
+}
+
+// outranks refuses to act on a player the actor doesn't outrank: anyone
+// with Administrator, or anyone ranked at or above the actor.
+func (s *Service) outranks(ctx context.Context, q *db.Queries, actorID, targetID string) error {
+	now := s.now()
+	actor, err := roles.Load(ctx, q, actorID, now)
+	if err != nil {
+		return err
+	}
+	target, err := roles.Load(ctx, q, targetID, now)
+	if err != nil {
+		return err
+	}
+	if actor.Outranks(target) {
+		return nil
+	}
+	if target.Admin() {
+		return fail(http.StatusConflict, "is_administrator", "that player has Administrator; take it away first")
+	}
+	return fail(http.StatusForbidden, "outranked", "that player is ranked at or above you")
 }
 
 // Ban categories, as stored.
@@ -448,8 +461,8 @@ func (s *Service) Ban(ctx context.Context, actor, id string, in BanInput) (Playe
 		if err != nil {
 			return err
 		}
-		if p.Role == players.RoleGM {
-			return fail(http.StatusConflict, "is_gm", "%s is a GM; make them a player first", displayName(p.Player))
+		if err := s.outranks(ctx, q, actor, id); err != nil {
+			return err
 		}
 		exp := sql.NullTime{Time: in.ExpiresAt.UTC(), Valid: !in.ExpiresAt.IsZero()}
 		for _, subject := range append([]string{id}, p.Credentials.BanSubjects()...) {

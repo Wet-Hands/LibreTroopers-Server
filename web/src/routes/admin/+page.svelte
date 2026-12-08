@@ -3,7 +3,7 @@
 	import { api, get } from '#lib/api.ts';
 	import AuditList from '#lib/admin/AuditList.svelte';
 	import { act, ago } from '#lib/admin/format.ts';
-	import { panel, refreshOverview } from '#lib/admin/state.svelte.ts';
+	import { can, panel, refreshOverview } from '#lib/admin/state.svelte.ts';
 	import type { AuditPage } from '#lib/types.ts';
 
 	let recent = $state<AuditPage | null>(null);
@@ -12,7 +12,7 @@
 	async function load() {
 		await act(async () => {
 			await refreshOverview();
-			recent = await get<AuditPage>('/api/v1/admin/audit?limit=8');
+			if (can('view_audit')) recent = await get<AuditPage>('/api/v1/admin/audit?limit=8');
 		});
 	}
 
@@ -42,17 +42,21 @@
 			<div class="label">Active players</div>
 			<div class="big">{o.players.active}</div>
 			<div class="muted">
-				{o.players.gms} GM{o.players.gms === 1 ? '' : 's'} · {o.players.banned} banned
+				{o.players.gms} administrator{o.players.gms === 1 ? '' : 's'} · {o.players.banned} banned
 			</div>
 			{#if o.players.pending}
-				<a class="button primary-link" href="/admin/players?status=pending">{o.players.pending} waiting for approval</a>
+				{#if can('approve_players')}
+					<a class="button primary-link" href="/admin/players?status=pending">{o.players.pending} waiting for approval</a>
+				{:else}
+					<div class="muted">{o.players.pending} waiting for approval</div>
+				{/if}
 			{/if}
 		</div>
 
 		<div class="card">
 			<div class="label">Registration</div>
 			<div class="big cap">{o.registration}</div>
-			<a href="/admin/settings">Change</a>
+			{#if can('manage_settings', 'manage_signin')}<a href="/admin/settings">Change</a>{/if}
 		</div>
 
 		<div class="card">
@@ -63,7 +67,9 @@
 			<div class="muted">
 				Every {o.war.tick_minutes} min · last tick {ago(o.war.last_tick_at)} · {o.war.planets} planets
 			</div>
-			<button class="small" onclick={() => setPaused(!o.war.paused)}>{o.war.paused ? 'Resume war' : 'Pause war'}</button>
+			{#if can('manage_war')}
+				<button class="small" onclick={() => setPaused(!o.war.paused)}>{o.war.paused ? 'Resume war' : 'Pause war'}</button>
+			{/if}
 		</div>
 
 		<div class="card">
@@ -73,12 +79,12 @@
 				{o.ruleset.name}
 				{#if o.ruleset.edited}· <span class="badge accent">edited</span>{/if}
 			</div>
-			<a href="/admin/galaxy">Edit the galaxy</a>
+			{#if can('manage_galaxy')}<a href="/admin/galaxy">Edit the galaxy</a>{/if}
 		</div>
 	</div>
 
-	<h2>Recent activity</h2>
 	{#if recent}
+		<h2>Recent activity</h2>
 		<AuditList entries={recent.entries} />
 		<p><a href="/admin/audit">Full audit log</a></p>
 	{/if}

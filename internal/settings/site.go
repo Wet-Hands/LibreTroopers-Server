@@ -183,11 +183,16 @@ func buildSiteDefs() []Def {
 			Help: "Shown above the galaxy's address."},
 		Def{Key: "nav.map", Group: "Home page", Label: "Map link", Kind: KindString, Min: 1, Max: 40, Default: "War map"},
 		Def{Key: "nav.news", Group: "Home page", Label: "News link", Kind: KindString, Min: 1, Max: 40, Default: "News"},
+		Def{Key: "nav.clans", Group: "Home page", Label: "Clans link", Kind: KindString, Min: 1, Max: 40, Default: "Clans"},
 		Def{Key: "nav.account", Group: "Home page", Label: "Account link", Kind: KindString, Min: 1, Max: 40, Default: "Account"},
 		Def{Key: "nav.admin", Group: "Home page", Label: "Admin link", Kind: KindString, Min: 1, Max: 40, Default: "Admin"},
 		Def{Key: "format.locale", Group: "Home page", Label: "Date and number format", Kind: KindString, Min: 0, Max: 35, Pattern: localeRE, Default: "",
 			Help: "A language and region such as en-GB or de-DE. Leave empty to use each visitor's browser setting."},
 		Def{Key: "format.clock", Group: "Home page", Label: "Clock", Kind: KindEnum, Options: []string{"browser", "24h", "12h"}, Default: "browser"},
+
+		// Clans.
+		Def{Key: "clans.max_members", Group: "Clans", Label: "Most members in a clan", Kind: KindInt, Min: 2, Max: 1000, Default: 50,
+			Help: "Clans already bigger keep their members, but take no new ones. Who may found a clan is a permission: see Roles."},
 
 		// Advanced.
 		Def{Key: "theme.custom_css", Group: "Advanced", Label: "Custom CSS", Kind: KindText, Max: 50000, Default: "",

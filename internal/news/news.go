@@ -148,8 +148,33 @@ func (s *Service) Get(ctx context.Context, id int64) (db.Post, error) {
 	return p, err
 }
 
+// Writer is who changes a post, and whether they may publish: those who
+// may not can only write drafts, and change and delete their own drafts.
+type Writer struct {
+	ID         string
+	CanPublish bool
+}
+
+// mayChange refuses a change a writer who can't publish isn't allowed.
+func (w Writer) mayChange(old *db.Post, newStatus string) error {
+	if w.CanPublish {
+		return nil
+	}
+	if newStatus != StatusDraft {
+		return &Error{Status: http.StatusForbidden, Code: "forbidden", Message: "you can write drafts, but not publish, schedule or archive posts"}
+	}
+	if old != nil && (old.Status != StatusDraft || old.CreatedBy != w.ID) {
+		return &Error{Status: http.StatusForbidden, Code: "forbidden", Message: "you can only change your own drafts"}
+	}
+	return nil
+}
+
 // Create saves a new post.
-func (s *Service) Create(ctx context.Context, actor string, d Draft) (db.Post, error) {
+func (s *Service) Create(ctx context.Context, w Writer, d Draft) (db.Post, error) {
+	actor := w.ID
+	if err := w.mayChange(nil, d.Status); err != nil {
+		return db.Post{}, err
+	}
 	now := s.now()
 	clean, publishAt, err := check(d, now, db.Post{})
 	if err != nil {
@@ -170,7 +195,8 @@ func (s *Service) Create(ctx context.Context, actor string, d Draft) (db.Post, e
 }
 
 // Update replaces a post's title, body, status, time and pin.
-func (s *Service) Update(ctx context.Context, actor string, id int64, d Draft) (db.Post, error) {
+func (s *Service) Update(ctx context.Context, w Writer, id int64, d Draft) (db.Post, error) {
+	actor := w.ID
 	now := s.now()
 	var p db.Post
 	err := s.store.InTx(ctx, func(q *db.Queries) error {
@@ -179,6 +205,9 @@ func (s *Service) Update(ctx context.Context, actor string, id int64, d Draft) (
 			return ErrNotFound
 		}
 		if err != nil {
+			return err
+		}
+		if err := w.mayChange(&old, d.Status); err != nil {
 			return err
 		}
 		clean, publishAt, err := check(d, now, old)
@@ -202,13 +231,17 @@ func (s *Service) Update(ctx context.Context, actor string, id int64, d Draft) (
 }
 
 // Delete removes a post for good. Archiving keeps it.
-func (s *Service) Delete(ctx context.Context, actor string, id int64) error {
+func (s *Service) Delete(ctx context.Context, w Writer, id int64) error {
+	actor := w.ID
 	return s.store.InTx(ctx, func(q *db.Queries) error {
 		old, err := q.GetPost(ctx, id)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrNotFound
 		}
 		if err != nil {
+			return err
+		}
+		if err := w.mayChange(&old, StatusDraft); err != nil {
 			return err
 		}
 		if _, err := q.DeletePost(ctx, id); err != nil {

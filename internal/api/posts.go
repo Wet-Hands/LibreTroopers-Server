@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/wet-hands/libretroopers-server/internal/news"
+	"github.com/wet-hands/libretroopers-server/internal/roles"
 	"github.com/wet-hands/libretroopers-server/internal/store/db"
 )
 
@@ -47,7 +48,7 @@ func (s *Server) GetPost(w http.ResponseWriter, r *http.Request, id int64) {
 
 // AdminListPosts implements ServerInterface.
 func (s *Server) AdminListPosts(w http.ResponseWriter, r *http.Request) {
-	if _, ok := s.requireGM(w, r); !ok {
+	if _, _, ok := s.require(w, r, roles.WritePosts, roles.PublishPosts); !ok {
 		return
 	}
 	posts, err := s.deps.News.List(r.Context())
@@ -66,7 +67,7 @@ func (s *Server) AdminListPosts(w http.ResponseWriter, r *http.Request) {
 
 // AdminGetPost implements ServerInterface.
 func (s *Server) AdminGetPost(w http.ResponseWriter, r *http.Request, id int64) {
-	if _, ok := s.requireGM(w, r); !ok {
+	if _, _, ok := s.require(w, r, roles.WritePosts, roles.PublishPosts); !ok {
 		return
 	}
 	p, err := s.deps.News.Get(r.Context(), id)
@@ -79,7 +80,7 @@ func (s *Server) AdminGetPost(w http.ResponseWriter, r *http.Request, id int64) 
 
 // AdminCreatePost implements ServerInterface.
 func (s *Server) AdminCreatePost(w http.ResponseWriter, r *http.Request) {
-	gm, ok := s.requireGM(w, r)
+	gm, access, ok := s.require(w, r, roles.WritePosts, roles.PublishPosts)
 	if !ok {
 		return
 	}
@@ -87,7 +88,7 @@ func (s *Server) AdminCreatePost(w http.ResponseWriter, r *http.Request) {
 	if !s.decode(w, r, &req) {
 		return
 	}
-	p, err := s.deps.News.Create(r.Context(), gm.PlayerID, draft(req))
+	p, err := s.deps.News.Create(r.Context(), writer(gm.PlayerID, access), draft(req))
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -97,7 +98,7 @@ func (s *Server) AdminCreatePost(w http.ResponseWriter, r *http.Request) {
 
 // AdminUpdatePost implements ServerInterface.
 func (s *Server) AdminUpdatePost(w http.ResponseWriter, r *http.Request, id int64) {
-	gm, ok := s.requireGM(w, r)
+	gm, access, ok := s.require(w, r, roles.WritePosts, roles.PublishPosts)
 	if !ok {
 		return
 	}
@@ -105,7 +106,7 @@ func (s *Server) AdminUpdatePost(w http.ResponseWriter, r *http.Request, id int6
 	if !s.decode(w, r, &req) {
 		return
 	}
-	p, err := s.deps.News.Update(r.Context(), gm.PlayerID, id, draft(req))
+	p, err := s.deps.News.Update(r.Context(), writer(gm.PlayerID, access), id, draft(req))
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -115,11 +116,11 @@ func (s *Server) AdminUpdatePost(w http.ResponseWriter, r *http.Request, id int6
 
 // AdminDeletePost implements ServerInterface.
 func (s *Server) AdminDeletePost(w http.ResponseWriter, r *http.Request, id int64) {
-	gm, ok := s.requireGM(w, r)
+	gm, access, ok := s.require(w, r, roles.WritePosts, roles.PublishPosts)
 	if !ok {
 		return
 	}
-	if err := s.deps.News.Delete(r.Context(), gm.PlayerID, id); err != nil {
+	if err := s.deps.News.Delete(r.Context(), writer(gm.PlayerID, access), id); err != nil {
 		s.fail(w, r, err)
 		return
 	}
@@ -199,4 +200,8 @@ func (s *Server) nameLookup(ctx context.Context) func(string) string {
 		known[id] = p.Name
 		return p.Name
 	}
+}
+
+func writer(id string, access roles.Access) news.Writer {
+	return news.Writer{ID: id, CanPublish: access.Has(roles.PublishPosts)}
 }

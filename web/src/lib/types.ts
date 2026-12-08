@@ -2,6 +2,58 @@
 // Keep the two in step when the API changes.
 
 export type Role = 'gm' | 'player';
+
+/** A permission a role can grant (see roles.Catalog on the server). */
+export type Permission =
+	| 'administrator'
+	| 'manage_settings'
+	| 'manage_signin'
+	| 'manage_galaxy'
+	| 'manage_war'
+	| 'view_audit'
+	| 'approve_players'
+	| 'manage_invites'
+	| 'ban_players'
+	| 'manage_accounts'
+	| 'manage_roles'
+	| 'write_posts'
+	| 'publish_posts'
+	| 'moderate_clans'
+	| 'found_clans';
+
+/** A role a player holds. */
+export interface HeldRole {
+	id: number;
+	name: string;
+	color: string;
+	public: boolean;
+	expires_at?: string;
+}
+
+export interface AdminRole {
+	id: number;
+	name: string;
+	color: string;
+	position: number;
+	permissions: Permission[];
+	public: boolean;
+	builtin: '' | 'everyone' | 'gamemaster';
+	holders: number;
+	can_manage: boolean;
+}
+
+export interface PermissionInfo {
+	id: Permission;
+	group: string;
+	label: string;
+	help: string;
+	staff: boolean;
+}
+
+export interface RoleList {
+	roles: AdminRole[];
+	permissions: PermissionInfo[];
+}
 export type Status = 'pending' | 'active';
 export type Registration = 'open' | 'invite' | 'approval' | 'oidc';
 export type BanCategory = 'cheating' | 'harassment' | 'griefing' | 'other';
@@ -38,7 +90,8 @@ export interface AdminPlayer {
 	keys: AdminKey[];
 	identities: AdminIdentity[];
 	passkeys: number;
-	role: Role;
+	/** Highest first, including roles whose end date has passed. */
+	roles: HeldRole[];
 	status: Status;
 	trust_level: number;
 	missions_completed: number;
@@ -79,6 +132,7 @@ export interface AdminOverview {
 	registration: Registration;
 	server_version: string;
 	me: AdminPlayer;
+	permissions: Permission[];
 	players: { pending: number; active: number; gms: number; banned: number };
 	war: WarStatus;
 	ruleset: AdminRulesetInfo;
@@ -89,6 +143,7 @@ export interface AdminOverview {
 export interface Invite {
 	code: string;
 	created_by: string;
+	created_by_name: string;
 	uses_left: number;
 	created_at: string;
 	expires_at?: string;
@@ -255,6 +310,7 @@ export interface AdminSetting {
 	config_value: SettingValue;
 	overridden: boolean;
 	updated_by?: string;
+	updated_by_name?: string;
 	updated_at?: string;
 }
 
@@ -300,7 +356,14 @@ export interface Manifest {
 export interface Profile {
 	id: string;
 	name: string;
+	/** "gm" for a player with Administrator; kept for older clients. */
 	role: Role;
+	/** Held now, highest first, without Everyone. */
+	roles: HeldRole[];
+	permissions: Permission[];
+	admin_panel: boolean;
+	clan?: ProfileClan;
+	progress: { xp: number; level: number; currency: number; unlocks: string[] };
 	trust_level: number;
 	probation: boolean;
 	missions_completed: number;
@@ -490,7 +553,7 @@ export interface Site {
 	terms: Record<string, SiteTerm>;
 	words: Record<string, string>;
 	home: { sections: HomeSection[]; show_player_count: boolean; join_text: string };
-	nav: { map: string; news: string; account: string; admin: string };
+	nav: { map: string; news: string; clans: string; account: string; admin: string };
 	format: { locale: string; clock: 'browser' | '24h' | '12h' };
 	theme_css_url: string;
 	custom_css_url?: string;
@@ -538,4 +601,99 @@ export interface PostDraft {
 	status: PostStatus;
 	publish_at?: string | null;
 	publish_now?: boolean;
+}
+
+export type JoinMode = 'open' | 'request' | 'invite';
+export type ClanPermission = 'edit_clan' | 'recruit' | 'remove_members' | 'manage_ranks';
+
+export interface ProfileClan {
+	id: number;
+	name: string;
+	tag: string;
+	logo_url?: string;
+	rank: string;
+}
+
+export interface ClanSummary {
+	id: number;
+	name: string;
+	tag: string;
+	faction: string;
+	join_mode: JoinMode;
+	members: number;
+	logo_url?: string;
+}
+
+export interface ClanList {
+	clans: ClanSummary[];
+	max_members: number;
+}
+
+export interface ClanRank {
+	id: number;
+	name: string;
+	color: string;
+	position: number;
+	kind: '' | 'leader' | 'member';
+	permissions: ClanPermission[];
+}
+
+export interface ClanMember {
+	/** The membership's ID, not an account ID. */
+	id: number;
+	name: string;
+	rank_id: number;
+	joined_at: string;
+	/** Public galaxy roles. */
+	roles: HeldRole[];
+}
+
+export interface ClanViewer {
+	member_id?: number;
+	rank_id?: number;
+	permissions: ClanPermission[];
+	leader: boolean;
+	moderator: boolean;
+	requested: boolean;
+	in_clan: boolean;
+}
+
+export interface ClanDetail {
+	id: number;
+	name: string;
+	tag: string;
+	faction: string;
+	faction_name: string;
+	description: string;
+	join_mode: JoinMode;
+	logo_url?: string;
+	created_at: string;
+	max_members: number;
+	/** Highest first. */
+	ranks: ClanRank[];
+	/** Oldest first. */
+	members: ClanMember[];
+	rank_permissions: { id: ClanPermission; label: string; help: string }[];
+	viewer?: ClanViewer;
+}
+
+export interface ClanRequest {
+	id: number;
+	name: string;
+	message: string;
+	created_at: string;
+}
+
+export interface ClanInvite {
+	code: string;
+	uses_left: number;
+	expires_at?: string;
+	created_at: string;
+	created_by_name: string;
+}
+
+export interface ClanJoinResult {
+	/** False when the player asked to join instead. */
+	joined: boolean;
+	clan: ClanDetail;
 }

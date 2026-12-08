@@ -3,10 +3,10 @@
 	import { api, get } from '#lib/api.ts';
 	import { act, ago, copy, when } from '#lib/admin/format.ts';
 	import { panel } from '#lib/admin/state.svelte.ts';
-	import type { AdminPlayer, Invite } from '#lib/types.ts';
+	import type { Invite } from '#lib/types.ts';
 
 	let invites = $state<Invite[] | null>(null);
-	let names = $state<Record<string, string>>({});
+	
 	let uses = $state(1);
 	let hours = $state('168');
 	let created = $state<Invite | null>(null);
@@ -14,8 +14,7 @@
 	async function load() {
 		const out = await act(() => get<{ invites: Invite[] }>('/api/v1/admin/invites'));
 		if (out.ok) invites = out.value.invites;
-		const ps = await act(() => get<{ players: AdminPlayer[] }>('/api/v1/admin/players'));
-		if (ps.ok) names = Object.fromEntries(ps.value.players.map((p) => [p.id, p.name]));
+		
 	}
 
 	async function create(e: SubmitEvent) {
@@ -35,10 +34,9 @@
 		await load();
 	}
 
-	function creator(by: string) {
-		if (by === 'cli') return 'Command line';
-		if (by === 'console') return 'Server console';
-		return names[by] || 'a former GM';
+	function creator(inv: Invite) {
+		if (inv.created_by === 'cli') return 'Command line';
+		return inv.created_by_name || 'a former GM';
 	}
 
 	function expired(inv: Invite) {
@@ -100,7 +98,7 @@
 							{#if !inv.expires_at}Never{:else if expired(inv)}<span class="badge bad">Expired</span>{:else}{ago(inv.expires_at)}{/if}
 						</td>
 						<td title={when(inv.created_at)}>{ago(inv.created_at)}</td>
-						<td>{creator(inv.created_by)}</td>
+						<td>{creator(inv)}</td>
 						<td class="actions"><button class="small danger" onclick={() => revoke(inv)}>Revoke</button></td>
 					</tr>
 				{/each}

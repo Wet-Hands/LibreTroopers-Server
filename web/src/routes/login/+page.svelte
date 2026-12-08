@@ -240,7 +240,7 @@
 				{#if error}<p class="error-text" role="alert">{error}</p>{/if}
 				<div class="links">
 					<a class="button" href="/account">Your account</a>
-					{#if me.role === 'gm'}<a class="button" href="/admin">Admin panel</a>{/if}
+					{#if me.admin_panel}<a class="button" href="/admin">Admin panel</a>{/if}
 					<a class="button" href="/">War map</a>
 					<button class="link" onclick={signOut}>Sign out</button>
 				</div>

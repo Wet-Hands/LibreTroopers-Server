@@ -6,8 +6,8 @@ WHERE id = ?;
 SELECT count(*) FROM players;
 
 -- name: CreatePlayer :exec
-INSERT INTO players (id, name, role, status, trust_level, created_at)
-VALUES (?, ?, ?, ?, ?, ?);
+INSERT INTO players (id, name, status, trust_level, created_at)
+VALUES (?, ?, ?, ?, ?);
 
 -- name: SetPlayerName :exec
 UPDATE players SET name = ?
@@ -43,14 +43,6 @@ WHERE id = ? AND status = 'pending';
 DELETE FROM players
 WHERE id = ?;
 
--- name: SetPlayerRole :execrows
-UPDATE players SET role = ?
-WHERE id = ?;
-
--- name: CountGMs :one
-SELECT count(*) FROM players
-WHERE role = 'gm' AND id != 'console';
-
 -- name: CountPlayersByStatus :many
 SELECT status, count(*) AS n FROM players
 WHERE id != 'console'
@@ -59,6 +51,6 @@ GROUP BY status;
 -- UpsertConsole creates the account the server operator's login links
 -- sign in as. It has no way to log in of its own.
 -- name: UpsertConsole :exec
-INSERT INTO players (id, name, role, status, trust_level)
-VALUES ('console', 'Server console', 'gm', 'active', 1)
-ON CONFLICT (id) DO UPDATE SET role = 'gm', status = 'active';
+INSERT INTO players (id, name, status, trust_level)
+VALUES ('console', 'Server console', 'active', 1)
+ON CONFLICT (id) DO UPDATE SET status = 'active';

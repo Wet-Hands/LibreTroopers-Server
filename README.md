@@ -17,7 +17,7 @@ make run
 
 Then open http://localhost:8080: the war map is public, so anyone can follow the war without an account. On first start the server generates `data/server_key.pem` and creates the galaxy from the example ruleset in `rulesets/example`. **Back up the key**: if it is lost, every player sees a changed-key warning.
 
-Make yourself the first GM (your key fingerprint comes from the launcher):
+Make yourself the first GM, with the Gamemaster role (your key fingerprint comes from the launcher):
 
 ```bash
 ./bin/libretroopers-server gm add <fingerprint>
@@ -25,9 +25,10 @@ Make yourself the first GM (your key fingerprint comes from the launcher):
 
 ## Admin panel
 
-GMs run the galaxy at `<public_url>/admin`:
+GMs run the galaxy at `<public_url>/admin`. Each person sees only the pages their [roles](#roles-and-permissions) allow:
 
-- **Players:** approve or reject new accounts, make and remove GMs (also by fingerprint, before someone's first login), ban and unban, replace the key of a player who lost theirs, delete accounts.
+- **Players:** approve or reject new accounts, give and take roles (with an end date for a term), add a Gamemaster by fingerprint before their first login, ban and unban, replace the key of a player who lost theirs, delete accounts.
+- **Roles:** create, rank and change roles and their permissions. See [Roles and permissions](#roles-and-permissions).
 - **Invites:** create and revoke invite codes.
 - **Galaxy:** add, edit and remove planets on a map, with their sector, biome, position, starting owner and liberation, resistance, missions, supply lines, size on the map, and whether they're hidden from players; add, rename and remove sectors and biomes; add, rename, recolor and remove factions (and set enemies' aggression); set a planet's current owner and liberation in the war.
 - **Map:** see [The galaxy map](#the-galaxy-map).
@@ -68,7 +69,7 @@ Players sign in at `<public_url>/login`, and manage their keys, passkeys and lin
 | `healthcheck [-url u]` | Exit 0 if the running server answers `/healthz` (for container health checks) |
 | `ruleset check [folder]` | Validate a ruleset and print its hash (default: the one the galaxy plays) |
 | `admin link [-hours n] [-player id]` | Print a link that logs in to the admin panel, as the server console or as a GM |
-| `gm add <fingerprint>` | Make a key's owner a GM, or make a GM account for the key. The first GM is made this way (or with `admin link`) |
+| `gm add <fingerprint>` | Give a key's owner the Gamemaster role, or make a Gamemaster account for the key. The first GM is made this way (or with `admin link`) |
 | `player list [-pending]` | List players |
 | `player approve <player>` | Approve an account (registration mode `approval`) |
 | `player replace-key <player> <fingerprint>` | Give a player who lost their key a new one: their keys are removed and their sessions end |
@@ -102,6 +103,31 @@ The war map shows each sector as a territory: the area nearer to its planets tha
 - **Planets:** a planet's size, and hiding it: hidden planets stay in the war but are left off the public map and war state.
 
 All of it is stored in the ruleset's `galaxy.json` (a `map` section, and fields on sectors, biomes and planets), so it can be written there by hand too. Visitors zoom with the buttons, Ctrl + scroll or a pinch, drag to move around, and turn layers on and off under the map.
+
+## Roles and permissions
+
+What a player may do comes from their roles, which work like Discord's. A role has a name, a color, a rank and permissions; a player can hold several and has the permissions of all of them.
+
+- **Everyone** is built in: every player has it. It starts with **Found a clan**.
+- **Gamemaster** is built in and always has **Administrator**, which allows everything. Upgrading a galaxy gives every existing GM this role.
+- **Other permissions** each open a part of the admin panel: change settings, change sign-in, edit the galaxy, run the war, view the audit log, approve players, manage invites, ban players, manage accounts, manage roles, write posts (drafts only), publish posts, and moderate clans.
+- **Ranks:** without Administrator, someone can only change roles ranked below their own highest role, give them to players ranked below them, grant permissions they have, and ban or change the accounts of players ranked below them. Nobody can ban an Administrator.
+- **Terms:** a role can be given until a date, such as an elected official's term, and ends on its own. Roles with Administrator can't have an end date.
+- **Badges:** a public role shows as a badge next to its holders' names, such as in clan member lists. Hidden roles don't.
+- **Safety:** the galaxy always keeps at least one Administrator, and nobody can take Administrator away from themselves. The server console (`admin link`) and the command line can always do everything, so a galaxy can't be locked out.
+
+Every role change goes in the audit log.
+
+## Clans
+
+Players can found a clan (if their roles have **Found a clan**) and lead it. A clan belongs to the player faction and has a name, a tag shown as `[TAG]`, a description and a logo (PNG, JPEG or WebP, up to 256 KiB). Each player is in at most one clan; how many members a clan can have is set in Settings → Clans.
+
+- **Joining:** a clan is open (players join at once), takes requests (its recruiters accept or turn them down), or is invite only. Invite codes, which recruiters make, work whatever the join mode.
+- **Ranks:** every clan has a Leader rank, held by one member, and a Member rank for new members; leaders add ranks in between, such as Officer. Rank permissions are Edit the clan, Recruit, Remove members and Manage ranks, and like galaxy roles they only reach members and ranks below one's own.
+- **Leaders** hand the clan over to another member, or disband it. If a leader leaves or their account is deleted, the highest-ranked member leads; a clan left empty is deleted.
+- **Moderators** (the **Moderate clans** permission) can rename a clan, remove its logo or members, and disband it. These go in the audit log.
+
+The website has a Clans page (`/clans`), and the player's profile (`GET /api/v1/me`) includes their clan for launchers.
 
 ## News posts
 
@@ -157,6 +183,8 @@ deploy/                     Docker Compose setup (server + Caddy)
 internal/
   api/          REST handlers (implements the generated interface)
   admin/        GM actions on players, bans and invites
+  roles/        roles and permissions
+  clans/        clans, their ranks, members and invite codes
   news/         news posts: drafts, publishing and scheduling
   settings/     settings GMs change in the admin panel
   rulesetstore/ the ruleset copy GMs edit in the admin panel

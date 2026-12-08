@@ -140,46 +140,56 @@ func TestAdminPlayers(t *testing.T) {
 		t.Errorf("reject active: %d %+v", resp.StatusCode, e)
 	}
 
-	// Make Alice a GM. Her session gains the panel at once.
+	// Give Alice the Gamemaster role. Her session gains the panel at once.
 	if resp := ts.call(t, "GET", "/api/v1/admin/overview", aliceToken, nil, &e); resp.StatusCode != http.StatusForbidden {
 		t.Fatalf("alice before GM: %d", resp.StatusCode)
 	}
-	if resp := ts.call(t, "PUT", "/api/v1/admin/players/"+aliceFP+"/role", console, RoleRequest{Role: "gm"}, &ap); resp.StatusCode != http.StatusOK || ap.Role != "gm" {
+	gmRole := itoa(ts.roleID(t, console, "Gamemaster"))
+	if resp := ts.call(t, "PUT", "/api/v1/admin/players/"+aliceFP+"/roles/"+gmRole, console, GiveRoleRequest{}, &ap); resp.StatusCode != http.StatusOK || len(ap.Roles) != 1 || ap.Roles[0].Name != "Gamemaster" {
 		t.Fatalf("make GM: %d %+v", resp.StatusCode, ap)
 	}
 	if resp := ts.call(t, "GET", "/api/v1/admin/overview", aliceToken, nil, nil); resp.StatusCode != http.StatusOK {
 		t.Fatalf("alice as GM: %d", resp.StatusCode)
 	}
-	// Making a pending player a GM approves them.
-	if resp := ts.call(t, "PUT", "/api/v1/admin/players/"+carolFP+"/role", aliceToken, RoleRequest{Role: "gm"}, &ap); resp.StatusCode != http.StatusOK || ap.Status != "active" {
-		t.Fatalf("make pending GM: %d %+v", resp.StatusCode, ap)
+	// Gamemaster has Administrator, so it can't be given until a date.
+	soon := time.Now().Add(time.Hour)
+	if resp := ts.call(t, "PUT", "/api/v1/admin/players/"+carolFP+"/roles/"+gmRole, aliceToken, GiveRoleRequest{ExpiresAt: &soon}, &e); resp.StatusCode != http.StatusBadRequest {
+		t.Errorf("Gamemaster with an end date: %d %+v", resp.StatusCode, e)
+	}
+	if resp := ts.call(t, "PUT", "/api/v1/admin/players/"+carolFP+"/roles/"+gmRole, aliceToken, GiveRoleRequest{}, &ap); resp.StatusCode != http.StatusOK || len(ap.Roles) != 1 {
+		t.Fatalf("make carol GM: %d %+v", resp.StatusCode, ap)
+	}
+	if resp := ts.call(t, "DELETE", "/api/v1/admin/players/"+carolFP+"/roles/"+gmRole, aliceToken, nil, &ap); resp.StatusCode != http.StatusOK || len(ap.Roles) != 0 {
+		t.Fatalf("take carol's GM: %d %+v", resp.StatusCode, ap)
 	}
 
-	// GMs can't change their own role, and the last GM stays.
-	if resp := ts.call(t, "PUT", "/api/v1/admin/players/"+aliceFP+"/role", aliceToken, RoleRequest{Role: "player"}, &e); resp.StatusCode != http.StatusConflict || e.Error != "own_account" {
+	// Nobody can take Administrator from themselves, and the last
+	// administrator stays.
+	if resp := ts.call(t, "DELETE", "/api/v1/admin/players/"+aliceFP+"/roles/"+gmRole, aliceToken, nil, &e); resp.StatusCode != http.StatusConflict || e.Error != "last_administrator" && e.Error != "own_account" {
 		t.Errorf("demote self: %d %+v", resp.StatusCode, e)
 	}
-	if resp := ts.call(t, "PUT", "/api/v1/admin/players/"+carolFP+"/role", aliceToken, RoleRequest{Role: "player"}, &ap); resp.StatusCode != http.StatusOK || ap.Role != "player" {
-		t.Fatalf("demote carol: %d %+v", resp.StatusCode, ap)
-	}
-	if resp := ts.call(t, "PUT", "/api/v1/admin/players/"+aliceFP+"/role", console, RoleRequest{Role: "player"}, &e); resp.StatusCode != http.StatusConflict || e.Error != "last_gm" {
+	if resp := ts.call(t, "DELETE", "/api/v1/admin/players/"+aliceFP+"/roles/"+gmRole, console, nil, &e); resp.StatusCode != http.StatusConflict || e.Error != "last_administrator" {
 		t.Errorf("demote last GM: %d %+v", resp.StatusCode, e)
 	}
 
 	// A GM by fingerprint, before their first login.
 	newFP := strings.Repeat("ab", 32)
-	if resp := ts.call(t, "POST", "/api/v1/admin/gms", aliceToken, KeyRequest{Fingerprint: newFP}, &ap); resp.StatusCode != http.StatusOK || ap.LoggedIn || ap.Role != "gm" ||
+	if resp := ts.call(t, "POST", "/api/v1/admin/gms", aliceToken, KeyRequest{Fingerprint: newFP}, &ap); resp.StatusCode != http.StatusOK || ap.LoggedIn || len(ap.Roles) != 1 || ap.Roles[0].Name != "Gamemaster" ||
 		len(ap.Keys) != 1 || ap.Keys[0].Fingerprint != newFP || ap.Keys[0].Claimed {
 		t.Errorf("GM by fingerprint: %d %+v", resp.StatusCode, ap)
 	}
 	if resp := ts.call(t, "POST", "/api/v1/admin/gms", aliceToken, KeyRequest{Fingerprint: "not-a-fingerprint"}, &e); resp.StatusCode != http.StatusBadRequest {
 		t.Errorf("GM by bad fingerprint: %d %+v", resp.StatusCode, e)
 	}
-	if resp := ts.call(t, "PUT", "/api/v1/admin/players/"+newFP+"/role", aliceToken, RoleRequest{Role: "gm"}, &e); resp.StatusCode != http.StatusNotFound {
+	if resp := ts.call(t, "PUT", "/api/v1/admin/players/"+strings.Repeat("cd", 32)+"/roles/"+gmRole, aliceToken, GiveRoleRequest{}, &e); resp.StatusCode != http.StatusNotFound {
 		t.Errorf("role for an unknown account: %d %+v", resp.StatusCode, e)
 	}
 
-	// Ban Carol: her session ends and she can't log in.
+	// Ban Carol: her session ends and she can't log in. Giving her a role
+	// didn't approve her: approving does.
+	if resp := ts.call(t, "POST", "/api/v1/admin/players/"+carolFP+"/approve", aliceToken, nil, &ap); resp.StatusCode != http.StatusOK {
+		t.Fatalf("approve carol: %d", resp.StatusCode)
+	}
 	carolToken := ts.login(t, carol)
 	reason := "aimbot"
 	if resp := ts.call(t, "PUT", "/api/v1/admin/players/"+carolFP+"/ban", aliceToken, BanRequest{Category: "cheating", Reason: &reason}, &ap); resp.StatusCode != http.StatusOK || ap.Ban == nil || ap.Ban.Reason != "aimbot" {
@@ -410,4 +420,20 @@ func TestAdminWarAndSettings(t *testing.T) {
 	if len(o.OverriddenSettings) != 1 || o.OverriddenSettings[0] != "war.tick_minutes" || !o.War.Paused || o.War.TickMinutes != 7 {
 		t.Errorf("overview = %+v", o)
 	}
+}
+
+// roleID finds a role by name.
+func (ts *testServer) roleID(t *testing.T, token, name string) int64 {
+	t.Helper()
+	var list RoleList
+	if resp := ts.call(t, "GET", "/api/v1/admin/roles", token, nil, &list); resp.StatusCode != http.StatusOK {
+		t.Fatalf("list roles: %d", resp.StatusCode)
+	}
+	for _, r := range list.Roles {
+		if r.Name == name {
+			return r.Id
+		}
+	}
+	t.Fatalf("no role called %s", name)
+	return 0
 }
