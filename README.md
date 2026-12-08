@@ -143,7 +143,7 @@ A pinned post stays at the top. Published posts show on the website's News page 
 
 ## AI assistants
 
-Any player can connect their own AI assistant, such as Claude, to the galaxy and ask it about the war: which sectors are slipping, how a planet's liberation moved this week, and for a GM, what other GMs changed. The server speaks the [Model Context Protocol](https://modelcontextprotocol.io) at `<public_url>/mcp` (Streamable HTTP). The assistant brings its own model and subscription, so the server needs no AI account or key of its own.
+Any player can connect their own AI assistant to the galaxy and ask it about the war: which sectors are slipping, how a planet's liberation moved this week, and for a GM, what other GMs changed. The server speaks the [Model Context Protocol](https://modelcontextprotocol.io) at `<public_url>/mcp` (Streamable HTTP). The assistant brings its own model and subscription, so the server needs no AI account or key of its own.
 
 For now an assistant can only **read**. Its tools are:
 
@@ -157,7 +157,7 @@ For now an assistant can only **read**. Its tools are:
 
 Players connect one from their account, under **Sign-in & security**, in one of two ways:
 
-- **Sign in through the assistant.** Add `<public_url>/mcp` to it as a custom connector (a remote MCP server), such as a custom connector in Claude. It sends the player to the galaxy's website to sign in and approve it, then connects, with no token to copy. In Claude Code, `claude mcp add --transport http libretroopers https://orion.example.net/mcp`, then `/mcp` to sign in.
+- **Sign in through the assistant.** Add `<public_url>/mcp` to it as a custom connector (a remote MCP server). It sends the player to the galaxy's website to sign in and approve it, then connects, with no token to copy. In Claude Code, `claude mcp add --transport http libretroopers https://orion.example.net/mcp`, then `/mcp` to sign in.
 - **A token**, for assistants that can't sign in. It's shown only once. In Claude Code:
 
   ```bash

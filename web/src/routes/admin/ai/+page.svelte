@@ -35,7 +35,7 @@
 <h1>AI assistants</h1>
 
 <p>
-	Players connect their own AI assistant, such as Claude, to the galaxy from their account, under
+	Players connect their own AI assistant to the galaxy from their account, under
 	<a href="/account?section=security">Sign-in &amp; security</a>. An assistant acts for the player who connected it, with that
 	player's permissions, and for now can only <strong>read</strong>: the war map, planet history, and what the player's roles
 	let them see in this panel, such as news drafts or the audit log. It can't change anything.

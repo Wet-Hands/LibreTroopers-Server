@@ -4222,7 +4222,7 @@ components:
           type: string
         redirect_host:
           type: string
-          description: Where the sign-in returns to, such as claude.ai, or the app's scheme.
+          description: Where the sign-in returns to, a website's host or an app's scheme.
         deny_url:
           type: string
           description: Where to send the browser if the player says no.
