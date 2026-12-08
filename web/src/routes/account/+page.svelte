@@ -7,7 +7,7 @@
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
 	import { api, errorMessage } from '#lib/api.ts';
-	import { act, ago, when } from '#lib/admin/format.ts';
+	import { act, ago, copy, when } from '#lib/admin/format.ts';
 	import { notify } from '#lib/admin/state.svelte.ts';
 	import Toasts from '#lib/admin/Toasts.svelte';
 	import KeyFile from '#lib/KeyFile.svelte';
@@ -16,7 +16,7 @@
 	import { session, setToken } from '#lib/session.svelte.ts';
 	import SignIn from '#lib/SignIn.svelte';
 	import { addPasskey, finishLink, linkProvider, passkeysSupported } from '#lib/signin.ts';
-	import type { Credentials, Manifest, Profile } from '#lib/types.ts';
+	import type { AIToken, AITokenCreated, Credentials, Manifest, Profile } from '#lib/types.ts';
 
 	type View = 'loading' | 'signin' | 'ready' | 'deleted' | 'error';
 	let view = $state<View>('loading');
@@ -36,6 +36,19 @@
 	type Section = (typeof sections)[number]['id'];
 	let section = $derived<Section>((sections.find((s) => s.id === page.url.searchParams.get('section'))?.id ?? 'profile') as Section);
 
+	// AI assistants: tokens made here, and assistants signed in through.
+	let aiTokens = $state<AIToken[]>([]);
+	let aiForm = $state(false);
+	let aiName = $state('');
+	let aiDays = $state('30');
+	let aiCreated = $state<AITokenCreated | null>(null);
+	// The address assistants connect to. Signing in through one only
+	// works at the galaxy's public URL, which it checks.
+	let mcpEndpoint = $derived(`${(manifest?.public_url || page.url.origin).replace(/\/+$/, '')}/mcp`);
+	let aiCommand = $derived(
+		aiCreated ? `claude mcp add --transport http libretroopers ${mcpEndpoint} --header "Authorization: Bearer ${aiCreated.secret}"` : ''
+	);
+
 	// Adding a key file, or replacing every key with one; null when closed.
 	let keyMode = $state<'add' | 'replace' | null>(null);
 	let confirmName = $state('');
@@ -43,7 +56,6 @@
 	let total = $derived(creds ? creds.keys.length + creds.passkeys.length + creds.identities.length : 0);
 	let unlinked = $derived((manifest?.auth.providers ?? []).filter((p) => !creds?.identities.some((i) => i.provider === p.id)));
 	let canPasskey = $derived(!!manifest?.auth.passkeys && passkeysSupported());
-	let browserSignIn = $derived(!!manifest && (manifest.auth.passkeys || manifest.auth.providers.length > 0));
 	let initial = $derived((me?.name.trim().charAt(0) || '?').toUpperCase());
 	let since = $derived(me ? new Date(me.created_at).toLocaleDateString(formatOptions().locale, { month: 'short', year: 'numeric' }) : '');
 	// A date without the time, such as "Dec 8, 2026".
@@ -76,7 +88,13 @@
 			return;
 		}
 		try {
-			[me, creds] = await Promise.all([api<Profile>('GET', '/api/v1/me'), api<Credentials>('GET', '/api/v1/me/credentials')]);
+			let ai: { tokens: AIToken[] };
+			[me, creds, ai] = await Promise.all([
+				api<Profile>('GET', '/api/v1/me'),
+				api<Credentials>('GET', '/api/v1/me/credentials'),
+				api<{ tokens: AIToken[] }>('GET', '/api/v1/me/ai-tokens')
+			]);
+			aiTokens = ai.tokens;
 			view = 'ready';
 		} catch {
 			view = 'signin';
@@ -108,6 +126,35 @@
 
 	async function link(id: string) {
 		await act(() => linkProvider(id));
+	}
+
+	async function loadAI() {
+		const out = await act(() => api<{ tokens: AIToken[] }>('GET', '/api/v1/me/ai-tokens'));
+		if (out.ok) aiTokens = out.value.tokens;
+	}
+
+	async function createAIToken(e: SubmitEvent) {
+		e.preventDefault();
+		const out = await act(
+			() => api<AITokenCreated>('POST', '/api/v1/me/ai-tokens', { name: aiName, expires_in_days: Number(aiDays) }),
+			'Token made'
+		);
+		if (!out.ok) return;
+		aiCreated = out.value;
+		aiName = '';
+		aiForm = false;
+		await loadAI();
+	}
+
+	async function revokeAI(t: AIToken) {
+		const question = t.signed_in
+			? `Disconnect ${t.name}? It loses access at once, and has to ask you to sign in again.`
+			: `Revoke the token "${t.name}"? Assistants using it lose access at once.`;
+		if (!confirm(question)) return;
+		const out = await act(() => api('DELETE', `/api/v1/me/ai-tokens/${encodeURIComponent(t.id)}`), t.signed_in ? `${t.name} disconnected` : 'Token revoked');
+		if (!out.ok) return;
+		if (aiCreated?.token.id === t.id) aiCreated = null;
+		await loadAI();
 	}
 
 	async function deleteAccount(e: SubmitEvent) {
@@ -339,15 +386,88 @@
 						</section>
 					{/if}
 
-					{#if browserSignIn}
-						<section class="card">
-							<h2>Sign in the launcher with the browser</h2>
-							<p class="muted small">
-								On a computer without your key, choose "Sign in with Browser" in the launcher. It opens this website, where you sign in with a
-								passkey or linked account and hand the session to the launcher.
+					<section class="card" id="ai">
+						<div class="card-head">
+							<div>
+								<h2>AI assistants</h2>
+								<p class="muted small">
+									Let an AI assistant, such as Claude, look at the war for you. It uses your assistant's own subscription, acts as you
+									and sees what you can, and for now can only read: it can't change anything.
+								</p>
+							</div>
+							<button class:active={aiForm} onclick={() => (aiForm = !aiForm)}>Make a token</button>
+						</div>
+
+						<div class="ai-how">
+							<p class="small">
+								<strong>Sign in through the assistant.</strong> Add the galaxy to it as a custom connector (a remote MCP server) with this
+								address. It sends you here to sign in and approve it, and appears below. No token needed.
 							</p>
-						</section>
-					{/if}
+							<div class="row">
+								<code class="endpoint">{mcpEndpoint}</code>
+								<button class="small" onclick={() => copy(mcpEndpoint, 'Address copied')}>Copy</button>
+							</div>
+							<p class="muted small">
+								With Claude Code: <code>claude mcp add --transport http libretroopers {mcpEndpoint}</code>, then <code>/mcp</code> to sign in.
+								For an assistant that can't sign in, make a token instead.
+							</p>
+						</div>
+
+						{#if aiForm}
+							<form class="ai-form" onsubmit={createAIToken}>
+								<label class="field">
+									<span>Name</span>
+									<input type="text" maxlength="64" placeholder="Claude on my laptop" bind:value={aiName} required />
+								</label>
+								<label class="field">
+									<span>Works for</span>
+									<select bind:value={aiDays}>
+										<option value="7">7 days</option>
+										<option value="30">30 days</option>
+										<option value="90">90 days</option>
+										<option value="365">1 year</option>
+										<option value="0">Until revoked</option>
+									</select>
+								</label>
+								<button class="primary" type="submit">Make token</button>
+							</form>
+						{/if}
+
+						{#if aiCreated}
+							<div class="ai-created">
+								<p class="small"><strong>Copy the token now.</strong> It won't be shown again. Anyone with it can read what you can.</p>
+								<div class="row">
+									<code class="secret">{aiCreated.secret}</code>
+									<button class="small" onclick={() => aiCreated && copy(aiCreated.secret, 'Token copied')}>Copy</button>
+								</div>
+								<p class="muted small">
+									Give it to the assistant as the header <code>Authorization: Bearer &lt;token&gt;</code> on the address above. With Claude
+									Code:
+								</p>
+								<div class="row">
+									<code class="secret">{aiCommand}</code>
+									<button class="small" onclick={() => copy(aiCommand, 'Command copied')}>Copy</button>
+								</div>
+								<div><button class="small link" onclick={() => (aiCreated = null)}>Done</button></div>
+							</div>
+						{/if}
+
+						{#each aiTokens as t (t.id)}
+							<div class="item">
+								<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v3M5.6 5.6l2.1 2.1M3 12h3M18.4 5.6l-2.1 2.1M21 12h-3" /><rect x="7" y="11" width="10" height="9" rx="2" /><path d="M10 15h.01M14 15h.01" /></svg>
+								<div class="grow">
+									<div>{t.name}</div>
+									<div class="muted small">
+										{t.signed_in ? 'Signed in through the assistant' : 'Token'} · {t.last_used_at ? `last used ${ago(t.last_used_at)}` : 'never used'}
+										· {#if !t.expires_at}never expires{:else if new Date(t.expires_at).getTime() < Date.now()}<span class="bad-text">expired</span>{:else if t.signed_in}stays connected while used{:else}expires {ago(t.expires_at)}{/if}
+									</div>
+								</div>
+								<button class="small danger" onclick={() => revokeAI(t)}>{t.signed_in ? 'Disconnect' : 'Revoke'}</button>
+							</div>
+						{:else}
+							<p class="item muted small">No assistants connected.</p>
+						{/each}
+					</section>
 				{:else if section === 'clan'}
 					<div class="title">
 						<h1>Clan</h1>
@@ -656,6 +776,55 @@
 	}
 	.clan-name {
 		font-size: 1.1rem;
+	}
+	.ai-how,
+	.ai-created,
+	.ai-form {
+		display: flex;
+		flex-direction: column;
+		gap: 0.5rem;
+		padding: 0.9rem 0;
+		border-top: 1px solid var(--line);
+	}
+	.ai-form {
+		flex-direction: row;
+		flex-wrap: wrap;
+		align-items: flex-end;
+		gap: 1rem;
+	}
+	.ai-form .field {
+		margin: 0;
+	}
+	.ai-form input {
+		width: 16rem;
+		max-width: 100%;
+	}
+	.ai-created {
+		padding-left: 0.8rem;
+		border-left: 3px solid var(--good);
+	}
+	.ai-how .row,
+	.ai-created .row {
+		align-items: center;
+		flex-wrap: nowrap;
+	}
+	.ai-how .row button,
+	.ai-created .row button {
+		flex: none;
+		width: auto;
+	}
+	.endpoint,
+	.secret {
+		flex: 1 1 0;
+		min-width: 0;
+		overflow-wrap: anywhere;
+		padding: 0.35rem 0.55rem;
+		border-radius: 6px;
+		background: var(--panel-raised);
+		border: 1px solid var(--line);
+	}
+	.bad-text {
+		color: var(--bad);
 	}
 	.danger-zone {
 		display: flex;

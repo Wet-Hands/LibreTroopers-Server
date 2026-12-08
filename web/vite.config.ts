@@ -21,7 +21,10 @@ export default defineConfig({
 			'/.well-known': server,
 			'/ruleset': server,
 			'/site': server,
-			'/healthz': server
+			'/healthz': server,
+			'/mcp': server,
+			'/oauth/token': server,
+			'/oauth/register': server
 		}
 	}
 });

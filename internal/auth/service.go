@@ -66,6 +66,8 @@ type Service struct {
 	providerFlows *flows[providerFlow]
 	links         *flows[pendingLink]
 	passkeyFlows  *flows[passkeyFlow]
+	aiCodes       *flows[aiCode]
+	aiClientLimit *limiter
 	oidc          *discovery
 	// http talks to sign-in providers.
 	http   *http.Client
@@ -90,6 +92,8 @@ func New(st *store.Store, cfg func() config.Config, serverKey string) *Service {
 		providerFlows:  newFlows[providerFlow](ProviderTTL),
 		links:          newFlows[pendingLink](CodeTTL),
 		passkeyFlows:   newFlows[passkeyFlow](PasskeyTTL),
+		aiCodes:        newFlows[aiCode](AICodeTTL),
+		aiClientLimit:  newLimiter(AIClientsPerIP, AIClientWindow),
 		oidc:           &discovery{m: map[string]discovered{}},
 		http:           &http.Client{Timeout: 15 * time.Second},
 	}
@@ -513,7 +517,8 @@ func (s *Service) Logout(ctx context.Context, token string) error {
 	return s.store.DeleteSession(ctx, hashToken(token))
 }
 
-// RunJanitor deletes expired sessions every interval until ctx ends.
+// RunJanitor deletes expired sessions, and AI tokens and assistants
+// that can't be used, every interval until ctx ends.
 func (s *Service) RunJanitor(ctx context.Context, interval time.Duration, log *slog.Logger) {
 	t := time.NewTicker(interval)
 	defer t.Stop()
@@ -527,6 +532,12 @@ func (s *Service) RunJanitor(ctx context.Context, interval time.Duration, log *s
 				log.Error("delete expired sessions", "err", err)
 			} else if n > 0 {
 				log.Info("deleted expired sessions", "count", n)
+			}
+			tokens, clients, err := s.pruneAI(ctx)
+			if err != nil {
+				log.Error("delete expired AI tokens", "err", err)
+			} else if tokens+clients > 0 {
+				log.Info("deleted expired AI tokens and unused assistants", "tokens", tokens, "assistants", clients)
 			}
 		}
 	}

@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -43,11 +44,32 @@ type testServer struct {
 
 func newTestServer(t *testing.T, mode string) *testServer {
 	t.Helper()
+	return startTestServer(t, mode, false)
+}
+
+// newTestServerAtURL is newTestServer with galaxy.public_url set to the
+// server's own address, for flows that check it, like OAuth.
+func newTestServerAtURL(t *testing.T, mode string) *testServer {
+	t.Helper()
+	return startTestServer(t, mode, true)
+}
+
+func startTestServer(t *testing.T, mode string, atURL bool) *testServer {
+	t.Helper()
 	ctx := context.Background()
 	dir := t.TempDir()
 	cfg := config.Default()
 	cfg.Galaxy.Name = "Test Galaxy"
 	cfg.Galaxy.Registration = mode
+	var listener net.Listener
+	if atURL {
+		l, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		listener = l
+		cfg.Galaxy.PublicURL = "http://" + l.Addr().String()
+	}
 
 	key, _, err := serverkey.LoadOrCreate(dir)
 	if err != nil {
@@ -83,7 +105,7 @@ func newTestServer(t *testing.T, mode string) *testServer {
 		t.Fatal(err)
 	}
 	authSvc := auth.New(st, settingsSvc.Config, key.PublicString())
-	srv := httptest.NewServer(NewHandler(Deps{
+	srv := httptest.NewUnstartedServer(NewHandler(Deps{
 		Settings: settingsSvc,
 		Key:      key,
 		Store:    st,
@@ -94,6 +116,11 @@ func newTestServer(t *testing.T, mode string) *testServer {
 		Assets:   assets,
 		Warnings: []string{"test warning"},
 	}))
+	if listener != nil {
+		_ = srv.Listener.Close()
+		srv.Listener = listener
+	}
+	srv.Start()
 	t.Cleanup(srv.Close)
 	return &testServer{Server: srv, key: key, store: st, war: warSvc, auth: authSvc, settings: settingsSvc, dataDir: dir}
 }
