@@ -15,6 +15,7 @@
 	<span class="spacer"></span>
 	<a href="/">{s?.nav.map ?? 'War map'}</a>
 	<a href="/news">{s?.nav.news ?? 'News'}</a>
+	<a href="/clans">{s?.nav.clans ?? 'Clans'}</a>
 	<a href="/account">{s?.nav.account ?? 'Account'}</a>
 	<a href="/admin">{s?.nav.admin ?? 'Admin'}</a>
 </nav>

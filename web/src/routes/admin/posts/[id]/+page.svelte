@@ -5,6 +5,7 @@
 	import { api, get } from '#lib/api.ts';
 	import { act, ago, when } from '#lib/admin/format.ts';
 	import { fromLocalInput, stateBadges, stateLabels, timeZone, toLocalInput, writer } from '#lib/admin/posts.ts';
+	import { can, panel } from '#lib/admin/state.svelte.ts';
 	import PostBody from '#lib/PostBody.svelte';
 	import type { AdminPost, PostDraft } from '#lib/types.ts';
 
@@ -56,6 +57,9 @@
 	});
 
 	let current = $derived<AdminPost['state']>(post?.state ?? 'draft');
+	// Without Publish posts, only drafts of one's own can be changed.
+	let canPublish = $derived(can('publish_posts'));
+	let editable = $derived(canPublish || !post || (post.status === 'draft' && post.created_by === panel.overview?.me.id));
 	let scheduleIso = $derived(fromLocalInput(scheduleAt));
 	let scheduleInPast = $derived(scheduleIso !== null && new Date(scheduleIso).getTime() < Date.now());
 	let bytes = $derived(new TextEncoder().encode(body).length);
@@ -181,7 +185,14 @@
 		{#if problem && (title || body)}<p class="error-text small">{problem}</p>{/if}
 
 		<div class="actions">
-			{#if current === 'draft'}
+			{#if !canPublish}
+				{#if editable}
+					<button class="primary" onclick={saveDraft} disabled={busy || !!problem || (!dirty && !isNew)}>Save draft</button>
+					<span class="muted small">Someone who can publish posts sends it out.</span>
+				{:else}
+					<span class="muted small">Only someone who can publish posts can change this post.</span>
+				{/if}
+			{:else if current === 'draft'}
 				<button class="primary" onclick={publishNow} disabled={busy || !!problem}>Publish now</button>
 				<button onclick={schedule} disabled={busy || !!problem || !scheduleIso || scheduleInPast} title={scheduleIso ? '' : 'Pick a time first'}>Schedule</button>
 				<button onclick={saveDraft} disabled={busy || !!problem || (!dirty && !isNew)}>Save draft</button>
@@ -199,7 +210,7 @@
 				<button onclick={saveDraft} disabled={busy || !!problem || !dirty}>Save</button>
 			{/if}
 			<span class="spacer"></span>
-			{#if post}<button class="danger" onclick={remove} disabled={busy}>Delete</button>{/if}
+			{#if post && editable}<button class="danger" onclick={remove} disabled={busy}>Delete</button>{/if}
 		</div>
 	</div>
 {/if}

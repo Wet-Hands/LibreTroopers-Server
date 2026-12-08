@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Blurred from '#lib/Blurred.svelte';
+	import RoleBadge from '#lib/RoleBadge.svelte';
 	import { cap, site, term } from '#lib/site.svelte.ts';
 	import '#lib/app.css';
 	import { onMount } from 'svelte';
@@ -136,12 +137,24 @@
 				<div>
 					<h1>{me.name}</h1>
 					<p class="muted">
-						{me.role === 'gm' ? 'GM' : 'Player'} on {manifest?.name} since {when(me.created_at)}
+						Player on {manifest?.name} since {when(me.created_at)}
 						· ID <Blurred value={me.id} what="Account ID" />
 					</p>
+					{#if me.clan}
+						<p class="small">
+							<a href="/clans/{me.clan.id}">[{me.clan.tag}] {me.clan.name}</a> · {me.clan.rank}
+						</p>
+					{/if}
+					{#if me.roles.length}
+						<p class="roles">
+							{#each me.roles as r (r.id)}
+								<RoleBadge name={r.name} color={r.color} title={[r.public ? '' : 'Hidden from others', r.expires_at ? `Until ${when(r.expires_at)}` : ''].filter(Boolean).join(' · ')} />
+							{/each}
+						</p>
+					{/if}
 				</div>
 				<div class="row">
-					{#if me.role === 'gm'}<a class="button" href="/admin">Admin panel</a>{/if}
+					{#if me.admin_panel}<a class="button" href="/admin">Admin panel</a>{/if}
 					<button onclick={signOut}>Sign out</button>
 				</div>
 			</div>
@@ -300,5 +313,11 @@
 	}
 	.danger-zone p {
 		margin: 0;
+	}
+	.roles {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.35rem;
+		margin: 0.2rem 0 0;
 	}
 </style>

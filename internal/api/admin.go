@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -12,26 +13,42 @@ import (
 	"github.com/wet-hands/libretroopers-server/internal/auth"
 	"github.com/wet-hands/libretroopers-server/internal/config"
 	"github.com/wet-hands/libretroopers-server/internal/players"
+	"github.com/wet-hands/libretroopers-server/internal/roles"
 	"github.com/wet-hands/libretroopers-server/internal/ruleset"
 	"github.com/wet-hands/libretroopers-server/internal/settings"
 	"github.com/wet-hands/libretroopers-server/internal/war"
 )
 
-// The admin panel's API. Every handler starts with requireGM.
+// The admin panel's API. Every handler starts with require, naming the
+// permissions that allow it.
 
-// requireGM authenticates the request and checks the caller is a GM. On
+// require authenticates the request and checks the caller has at least
+// one of perms, or, with none given, can use the admin panel at all. On
 // failure it has already answered.
-func (s *Server) requireGM(w http.ResponseWriter, r *http.Request) (auth.Principal, bool) {
+func (s *Server) require(w http.ResponseWriter, r *http.Request, perms ...roles.Permission) (auth.Principal, roles.Access, bool) {
 	p, err := s.deps.Auth.Authenticate(r.Context(), bearerToken(r))
 	if err != nil {
 		s.fail(w, r, err)
-		return auth.Principal{}, false
+		return auth.Principal{}, roles.Access{}, false
 	}
-	if !p.IsGM() {
-		writeError(w, http.StatusForbidden, "forbidden", "only GMs can use the admin panel")
-		return auth.Principal{}, false
+	access, err := s.deps.Roles.Access(r.Context(), p.PlayerID)
+	if err != nil {
+		s.fail(w, r, err)
+		return auth.Principal{}, roles.Access{}, false
 	}
-	return p, true
+	allowed := len(perms) == 0 && access.Staff()
+	for _, perm := range perms {
+		allowed = allowed || access.Has(perm)
+	}
+	if !allowed {
+		msg := "you don't have permission to do that"
+		if !access.Staff() {
+			msg = "your roles don't let you use the admin panel"
+		}
+		writeError(w, http.StatusForbidden, "forbidden", msg)
+		return auth.Principal{}, roles.Access{}, false
+	}
+	return p, access, true
 }
 
 // failAdmin answers errors from admin actions. It reports false for
@@ -73,7 +90,7 @@ func failAdmin(w http.ResponseWriter, err error) bool {
 
 // AdminOverview implements ServerInterface.
 func (s *Server) AdminOverview(w http.ResponseWriter, r *http.Request) {
-	p, ok := s.requireGM(w, r)
+	p, access, ok := s.require(w, r)
 	if !ok {
 		return
 	}
@@ -89,13 +106,14 @@ func (s *Server) AdminOverview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var counts PlayerCounts
+	now := s.deps.Roles.Now()
 	for _, pl := range list {
 		if pl.Status == players.StatusPending {
 			counts.Pending++
 		} else {
 			counts.Active++
 		}
-		if pl.Role == players.RoleGM {
+		if slices.ContainsFunc(pl.Roles, func(h roles.Held) bool { return h.Active(now) && h.Has(roles.Administrator) }) {
 			counts.Gms++
 		}
 		if pl.Ban != nil {
@@ -119,6 +137,7 @@ func (s *Server) AdminOverview(w http.ResponseWriter, r *http.Request) {
 		ServerVersion:      s.deps.Version,
 		Registration:       AdminOverviewRegistration(cfg.Galaxy.Registration),
 		Me:                 me,
+		Permissions:        permissionNames(access.Permissions()),
 		Players:            counts,
 		War:                status,
 		Ruleset:            s.rulesetInfo(),
@@ -130,7 +149,7 @@ func (s *Server) AdminOverview(w http.ResponseWriter, r *http.Request) {
 // adminMe describes the GM making the request.
 func (s *Server) adminMe(r *http.Request, p auth.Principal) (AdminPlayer, error) {
 	if p.PlayerID == admin.ConsoleID {
-		return AdminPlayer{Id: p.PlayerID, Name: "Server console", Role: AdminPlayerRoleGm, Status: AdminPlayerStatusActive, LoggedIn: true, Keys: []AdminKey{}, Identities: []AdminIdentity{}}, nil
+		return AdminPlayer{Id: p.PlayerID, Name: "Server console", Roles: []HeldRole{}, Status: AdminPlayerStatusActive, LoggedIn: true, Keys: []AdminKey{}, Identities: []AdminIdentity{}}, nil
 	}
 	pl, err := s.deps.Admin.GetPlayer(r.Context(), p.PlayerID)
 	if err != nil {
@@ -141,7 +160,7 @@ func (s *Server) adminMe(r *http.Request, p auth.Principal) (AdminPlayer, error)
 
 // AdminListPlayers implements ServerInterface.
 func (s *Server) AdminListPlayers(w http.ResponseWriter, r *http.Request, params AdminListPlayersParams) {
-	if _, ok := s.requireGM(w, r); !ok {
+	if _, _, ok := s.require(w, r, roles.ApprovePlayers, roles.BanPlayers, roles.ManageAccounts, roles.ManageRoles); !ok {
 		return
 	}
 	status := ""
@@ -167,7 +186,7 @@ func (s *Server) AdminListPlayers(w http.ResponseWriter, r *http.Request, params
 
 // AdminApprovePlayer implements ServerInterface.
 func (s *Server) AdminApprovePlayer(w http.ResponseWriter, r *http.Request, player PlayerID) {
-	p, ok := s.requireGM(w, r)
+	p, _, ok := s.require(w, r, roles.ApprovePlayers)
 	if !ok {
 		return
 	}
@@ -181,7 +200,7 @@ func (s *Server) AdminApprovePlayer(w http.ResponseWriter, r *http.Request, play
 
 // AdminRejectPlayer implements ServerInterface.
 func (s *Server) AdminRejectPlayer(w http.ResponseWriter, r *http.Request, player PlayerID) {
-	p, ok := s.requireGM(w, r)
+	p, _, ok := s.require(w, r, roles.ApprovePlayers)
 	if !ok {
 		return
 	}
@@ -192,27 +211,9 @@ func (s *Server) AdminRejectPlayer(w http.ResponseWriter, r *http.Request, playe
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// AdminSetPlayerRole implements ServerInterface.
-func (s *Server) AdminSetPlayerRole(w http.ResponseWriter, r *http.Request, player PlayerID) {
-	p, ok := s.requireGM(w, r)
-	if !ok {
-		return
-	}
-	var req RoleRequest
-	if !s.decode(w, r, &req) {
-		return
-	}
-	pl, err := s.deps.Admin.SetRole(r.Context(), p.PlayerID, player, string(req.Role))
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	s.writeAdminPlayer(w, r, pl)
-}
-
 // AdminBanPlayer implements ServerInterface.
 func (s *Server) AdminBanPlayer(w http.ResponseWriter, r *http.Request, player PlayerID) {
-	p, ok := s.requireGM(w, r)
+	p, _, ok := s.require(w, r, roles.BanPlayers)
 	if !ok {
 		return
 	}
@@ -237,7 +238,7 @@ func (s *Server) AdminBanPlayer(w http.ResponseWriter, r *http.Request, player P
 
 // AdminUnbanPlayer implements ServerInterface.
 func (s *Server) AdminUnbanPlayer(w http.ResponseWriter, r *http.Request, player PlayerID) {
-	p, ok := s.requireGM(w, r)
+	p, _, ok := s.require(w, r, roles.BanPlayers)
 	if !ok {
 		return
 	}
@@ -250,7 +251,7 @@ func (s *Server) AdminUnbanPlayer(w http.ResponseWriter, r *http.Request, player
 
 // AdminListInvites implements ServerInterface.
 func (s *Server) AdminListInvites(w http.ResponseWriter, r *http.Request) {
-	if _, ok := s.requireGM(w, r); !ok {
+	if _, _, ok := s.require(w, r, roles.ManageInvites); !ok {
 		return
 	}
 	list, err := s.deps.Admin.ListInvites(r.Context())
@@ -259,8 +260,9 @@ func (s *Server) AdminListInvites(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := InviteList{Invites: make([]Invite, len(list))}
+	names := s.nameLookup(r.Context())
 	for i, inv := range list {
-		out.Invites[i] = Invite{Code: inv.Code, CreatedBy: inv.CreatedBy, UsesLeft: inv.UsesLeft, CreatedAt: inv.CreatedAt.UTC()}
+		out.Invites[i] = Invite{Code: inv.Code, CreatedBy: inv.CreatedBy, CreatedByName: names(inv.CreatedBy), UsesLeft: inv.UsesLeft, CreatedAt: inv.CreatedAt.UTC()}
 		if inv.ExpiresAt.Valid {
 			t := inv.ExpiresAt.Time.UTC()
 			out.Invites[i].ExpiresAt = &t
@@ -271,7 +273,7 @@ func (s *Server) AdminListInvites(w http.ResponseWriter, r *http.Request) {
 
 // AdminCreateInvite implements ServerInterface.
 func (s *Server) AdminCreateInvite(w http.ResponseWriter, r *http.Request) {
-	p, ok := s.requireGM(w, r)
+	p, _, ok := s.require(w, r, roles.ManageInvites)
 	if !ok {
 		return
 	}
@@ -291,7 +293,7 @@ func (s *Server) AdminCreateInvite(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	out := Invite{Code: inv.Code, CreatedBy: inv.CreatedBy, UsesLeft: inv.UsesLeft, CreatedAt: inv.CreatedAt.UTC()}
+	out := Invite{Code: inv.Code, CreatedBy: inv.CreatedBy, CreatedByName: s.nameLookup(r.Context())(inv.CreatedBy), UsesLeft: inv.UsesLeft, CreatedAt: inv.CreatedAt.UTC()}
 	if inv.ExpiresAt.Valid {
 		t := inv.ExpiresAt.Time.UTC()
 		out.ExpiresAt = &t
@@ -301,7 +303,7 @@ func (s *Server) AdminCreateInvite(w http.ResponseWriter, r *http.Request) {
 
 // AdminDeleteInvite implements ServerInterface.
 func (s *Server) AdminDeleteInvite(w http.ResponseWriter, r *http.Request, code string) {
-	p, ok := s.requireGM(w, r)
+	p, _, ok := s.require(w, r, roles.ManageInvites)
 	if !ok {
 		return
 	}
@@ -314,7 +316,7 @@ func (s *Server) AdminDeleteInvite(w http.ResponseWriter, r *http.Request, code 
 
 // AdminGetGalaxy implements ServerInterface.
 func (s *Server) AdminGetGalaxy(w http.ResponseWriter, r *http.Request) {
-	if _, ok := s.requireGM(w, r); !ok {
+	if _, _, ok := s.require(w, r, roles.ManageGalaxy, roles.ManageWar); !ok {
 		return
 	}
 	s.writeGalaxy(w, r)
@@ -322,7 +324,7 @@ func (s *Server) AdminGetGalaxy(w http.ResponseWriter, r *http.Request) {
 
 // AdminResetGalaxy implements ServerInterface.
 func (s *Server) AdminResetGalaxy(w http.ResponseWriter, r *http.Request) {
-	p, ok := s.requireGM(w, r)
+	p, _, ok := s.require(w, r, roles.ManageGalaxy)
 	if !ok {
 		return
 	}
@@ -335,7 +337,7 @@ func (s *Server) AdminResetGalaxy(w http.ResponseWriter, r *http.Request) {
 
 // AdminPutPlanet implements ServerInterface.
 func (s *Server) AdminPutPlanet(w http.ResponseWriter, r *http.Request, id RulesetID) {
-	p, ok := s.requireGM(w, r)
+	p, _, ok := s.require(w, r, roles.ManageGalaxy)
 	if !ok {
 		return
 	}
@@ -381,7 +383,7 @@ func (s *Server) AdminPutPlanet(w http.ResponseWriter, r *http.Request, id Rules
 
 // AdminDeletePlanet implements ServerInterface.
 func (s *Server) AdminDeletePlanet(w http.ResponseWriter, r *http.Request, id RulesetID) {
-	p, ok := s.requireGM(w, r)
+	p, _, ok := s.require(w, r, roles.ManageGalaxy)
 	if !ok {
 		return
 	}
@@ -392,7 +394,7 @@ func (s *Server) AdminDeletePlanet(w http.ResponseWriter, r *http.Request, id Ru
 
 // AdminPutSector implements ServerInterface.
 func (s *Server) AdminPutSector(w http.ResponseWriter, r *http.Request, id RulesetID) {
-	p, ok := s.requireGM(w, r)
+	p, _, ok := s.require(w, r, roles.ManageGalaxy)
 	if !ok {
 		return
 	}
@@ -418,7 +420,7 @@ func (s *Server) AdminPutSector(w http.ResponseWriter, r *http.Request, id Rules
 
 // AdminDeleteSector implements ServerInterface.
 func (s *Server) AdminDeleteSector(w http.ResponseWriter, r *http.Request, id RulesetID) {
-	p, ok := s.requireGM(w, r)
+	p, _, ok := s.require(w, r, roles.ManageGalaxy)
 	if !ok {
 		return
 	}
@@ -429,7 +431,7 @@ func (s *Server) AdminDeleteSector(w http.ResponseWriter, r *http.Request, id Ru
 
 // AdminPutBiome implements ServerInterface.
 func (s *Server) AdminPutBiome(w http.ResponseWriter, r *http.Request, id RulesetID) {
-	p, ok := s.requireGM(w, r)
+	p, _, ok := s.require(w, r, roles.ManageGalaxy)
 	if !ok {
 		return
 	}
@@ -447,7 +449,7 @@ func (s *Server) AdminPutBiome(w http.ResponseWriter, r *http.Request, id Rulese
 
 // AdminDeleteBiome implements ServerInterface.
 func (s *Server) AdminDeleteBiome(w http.ResponseWriter, r *http.Request, id RulesetID) {
-	p, ok := s.requireGM(w, r)
+	p, _, ok := s.require(w, r, roles.ManageGalaxy)
 	if !ok {
 		return
 	}
@@ -583,7 +585,7 @@ func (s *Server) rulesetInfo() AdminRulesetInfo {
 
 // AdminSetPlanetState implements ServerInterface.
 func (s *Server) AdminSetPlanetState(w http.ResponseWriter, r *http.Request, id RulesetID) {
-	p, ok := s.requireGM(w, r)
+	p, _, ok := s.require(w, r, roles.ManageWar)
 	if !ok {
 		return
 	}
@@ -623,7 +625,7 @@ func (s *Server) AdminSetPlanetState(w http.ResponseWriter, r *http.Request, id 
 
 // AdminSetWarPaused implements ServerInterface.
 func (s *Server) AdminSetWarPaused(w http.ResponseWriter, r *http.Request) {
-	p, ok := s.requireGM(w, r)
+	p, _, ok := s.require(w, r, roles.ManageWar)
 	if !ok {
 		return
 	}
@@ -640,21 +642,22 @@ func (s *Server) AdminSetWarPaused(w http.ResponseWriter, r *http.Request) {
 
 // AdminListSettings implements ServerInterface.
 func (s *Server) AdminListSettings(w http.ResponseWriter, r *http.Request) {
-	if _, ok := s.requireGM(w, r); !ok {
+	if _, _, ok := s.require(w, r, roles.ManageSettings, roles.ManageSignIn); !ok {
 		return
 	}
 	list := s.deps.Settings.List()
 	out := AdminSettings{Settings: make([]AdminSetting, len(list)), Config: fixedConfig(s.cfg())}
+	names := s.nameLookup(r.Context())
 	for i, st := range list {
-		out.Settings[i] = adminSetting(st)
+		out.Settings[i] = adminSetting(st, names)
 	}
 	writeJSON(w, http.StatusOK, out)
 }
 
 // AdminSetSetting implements ServerInterface.
 func (s *Server) AdminSetSetting(w http.ResponseWriter, r *http.Request, key SettingKey) {
-	p, ok := s.requireGM(w, r)
-	if !ok {
+	p, access, ok := s.require(w, r, roles.ManageSettings, roles.ManageSignIn)
+	if !ok || !canChangeSetting(w, access, key) {
 		return
 	}
 	var req struct {
@@ -677,8 +680,8 @@ func (s *Server) AdminSetSetting(w http.ResponseWriter, r *http.Request, key Set
 
 // AdminResetSetting implements ServerInterface.
 func (s *Server) AdminResetSetting(w http.ResponseWriter, r *http.Request, key SettingKey) {
-	p, ok := s.requireGM(w, r)
-	if !ok {
+	p, access, ok := s.require(w, r, roles.ManageSettings, roles.ManageSignIn)
+	if !ok || !canChangeSetting(w, access, key) {
 		return
 	}
 	if err := s.deps.Settings.Reset(r.Context(), p.PlayerID, key); err != nil {
@@ -692,14 +695,14 @@ func (s *Server) AdminResetSetting(w http.ResponseWriter, r *http.Request, key S
 func (s *Server) writeSetting(w http.ResponseWriter, r *http.Request, key string) {
 	for _, st := range s.deps.Settings.List() {
 		if st.Key == key {
-			writeJSON(w, http.StatusOK, adminSetting(st))
+			writeJSON(w, http.StatusOK, adminSetting(st, s.nameLookup(r.Context())))
 			return
 		}
 	}
 	s.fail(w, r, settings.ErrUnknownKey)
 }
 
-func adminSetting(st settings.Setting) AdminSetting {
+func adminSetting(st settings.Setting, name func(string) string) AdminSetting {
 	out := AdminSetting{
 		Key:         st.Key,
 		Group:       st.Group,
@@ -724,8 +727,8 @@ func adminSetting(st settings.Setting) AdminSetting {
 		out.Optional = &yes
 	}
 	if st.Overridden {
-		by, at := st.UpdatedBy, st.UpdatedAt.UTC()
-		out.UpdatedBy, out.UpdatedAt = &by, &at
+		by, at, byName := st.UpdatedBy, st.UpdatedAt.UTC(), name(st.UpdatedBy)
+		out.UpdatedBy, out.UpdatedAt, out.UpdatedByName = &by, &at, &byName
 	}
 	return out
 }
@@ -748,7 +751,7 @@ func fixedConfig(cfg config.Config) []ConfigEntry {
 
 // AdminAuditLog implements ServerInterface.
 func (s *Server) AdminAuditLog(w http.ResponseWriter, r *http.Request, params AdminAuditLogParams) {
-	if _, ok := s.requireGM(w, r); !ok {
+	if _, _, ok := s.require(w, r, roles.ViewAudit); !ok {
 		return
 	}
 	limit, before := 100, int64(0)
@@ -834,7 +837,7 @@ func adminPlayerWith(p admin.Player, providerNames map[string]string) AdminPlaye
 	out := AdminPlayer{
 		Id:                p.ID,
 		Name:              p.Name,
-		Role:              AdminPlayerRole(p.Role),
+		Roles:             heldRoles(p.Roles, time.Time{}, true),
 		Status:            AdminPlayerStatus(p.Status),
 		TrustLevel:        p.TrustLevel,
 		MissionsCompleted: p.MissionsCompleted,
@@ -887,4 +890,28 @@ func deref(s *string) string {
 		return ""
 	}
 	return *s
+}
+
+// canChangeSetting checks the permission a setting needs: Change sign-in
+// covers the sign-in settings, and Change settings covers every setting.
+func canChangeSetting(w http.ResponseWriter, access roles.Access, key string) bool {
+	if access.Has(roles.ManageSettings) || (strings.HasPrefix(key, "auth.") && access.Has(roles.ManageSignIn)) {
+		return true
+	}
+	writeError(w, http.StatusForbidden, "forbidden", "you don't have permission to change that setting")
+	return false
+}
+
+// failRoles answers for the roles service's errors.
+func failRoles(w http.ResponseWriter, err error) bool {
+	var refused *roles.Error
+	switch {
+	case errors.As(err, &refused):
+		writeError(w, refused.Status, refused.Code, refused.Message)
+	case errors.Is(err, roles.ErrNotFound):
+		writeError(w, http.StatusNotFound, "not_found", "no such role")
+	default:
+		return false
+	}
+	return true
 }

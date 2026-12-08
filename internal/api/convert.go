@@ -16,12 +16,30 @@ func (s *Server) profile(r *http.Request, id string) (Profile, error) {
 	if err != nil {
 		return Profile{}, err
 	}
+	access, err := s.deps.Roles.Access(r.Context(), id)
+	if err != nil {
+		return Profile{}, err
+	}
+	role := ProfileRolePlayer
+	if access.Admin() {
+		role = ProfileRoleGm
+	}
+	var clan *ProfileClan
+	if c, m, ok, err := s.deps.Clans.Of(r.Context(), id); err != nil {
+		return Profile{}, err
+	} else if ok {
+		clan = &ProfileClan{Id: c.ID, Name: c.Name, Tag: c.Tag, LogoUrl: logoURL(c.ID, c.LogoHash), Rank: c.RankOf(m).Name}
+	}
 	return Profile{
+		Clan:              clan,
 		Id:                p.ID,
 		Name:              p.Name,
-		Role:              ProfileRole(p.Role),
+		Role:              role,
+		Roles:             heldRoles(access.Roles, s.deps.Roles.Now(), false),
+		Permissions:       permissionNames(access.Permissions()),
+		AdminPanel:        access.Staff(),
 		TrustLevel:        int(p.TrustLevel),
-		Probation:         p.OnProbation(),
+		Probation:         p.OnProbation() && !access.Admin(),
 		MissionsCompleted: int(p.MissionsCompleted),
 		CreatedAt:         p.CreatedAt.UTC(),
 		Progress: Progress{

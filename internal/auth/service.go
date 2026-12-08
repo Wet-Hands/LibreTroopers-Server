@@ -14,6 +14,7 @@ import (
 
 	"github.com/wet-hands/libretroopers-server/internal/config"
 	"github.com/wet-hands/libretroopers-server/internal/players"
+	"github.com/wet-hands/libretroopers-server/internal/roles"
 	"github.com/wet-hands/libretroopers-server/internal/store"
 	"github.com/wet-hands/libretroopers-server/internal/store/db"
 )
@@ -408,8 +409,9 @@ func (s *Service) Register(ctx context.Context, ip string, reg Registration) (se
 	return session, pending, nil
 }
 
-// IssueGMSession creates a session for an active GM without a login,
-// lasting ttl. The command line uses it for admin panel login links.
+// IssueGMSession creates a session for an active player who can use the
+// admin panel, without a login, lasting ttl. The command line uses it for
+// admin panel login links.
 func (s *Service) IssueGMSession(ctx context.Context, playerID string, ttl time.Duration) (Session, error) {
 	if ttl <= 0 {
 		return Session{}, errors.New("a session needs a positive lifetime")
@@ -423,10 +425,14 @@ func (s *Service) IssueGMSession(ctx context.Context, playerID string, ttl time.
 		if err != nil {
 			return err
 		}
-		if p.Role != players.RoleGM || p.Status != players.StatusActive {
-			return fmt.Errorf("%s is not an active GM", playerID)
-		}
 		now := s.now()
+		access, err := roles.Load(ctx, q, playerID, now)
+		if err != nil {
+			return err
+		}
+		if !access.Staff() || p.Status != players.StatusActive {
+			return fmt.Errorf("%s is not an active player who can use the admin panel", playerID)
+		}
 		if err := s.checkBan(ctx, q, now, playerID); err != nil {
 			return err
 		}
@@ -463,16 +469,13 @@ func hashToken(token string) []byte {
 	return sum[:]
 }
 
-// Principal is an authenticated player.
+// Principal is an authenticated player. What they may do comes from
+// their roles (see package roles).
 type Principal struct {
 	PlayerID string
-	Role     string
 	// session is the hash of the session's token.
 	session []byte
 }
-
-// IsGM reports whether the player is a GM.
-func (p Principal) IsGM() bool { return p.Role == players.RoleGM }
 
 // Authenticate resolves a session token.
 func (s *Service) Authenticate(ctx context.Context, token string) (Principal, error) {
@@ -502,7 +505,7 @@ func (s *Service) Authenticate(ctx context.Context, token string) (Principal, er
 		}
 		return Principal{}, err
 	}
-	return Principal{PlayerID: p.ID, Role: p.Role, session: sess.TokenHash}, nil
+	return Principal{PlayerID: p.ID, session: sess.TokenHash}, nil
 }
 
 // Logout ends the session.

@@ -278,7 +278,7 @@ func TestProviderLink(t *testing.T) {
 	}
 
 	// Banning the account bans its identity too.
-	if _, err := admin.New(f.st).Ban(ctx, "gm", sessA.PlayerID, admin.BanInput{Category: "other"}); err != nil {
+	if _, err := admin.New(f.st).Ban(ctx, "cli", sessA.PlayerID, admin.BanInput{Category: "other"}); err != nil {
 		t.Fatal(err)
 	}
 	var bans []string

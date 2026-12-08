@@ -37,8 +37,8 @@ GM tools (the admin panel at <public_url>/admin does all this and more):
   admin link [-hours n] [-player id]
                                   Print a link that logs you in to the
                                   admin panel (default: as the server console, 1 hour)
-  gm add <fingerprint>            Make a key's owner a GM, or make a GM
-                                  account for the key
+  gm add <fingerprint>            Give a key's owner the Gamemaster role, or
+                                  make a Gamemaster account for the key
   player list [-pending]          List players
   player approve <player>         Approve a pending player (registration = "approval")
   player replace-key <player> <fingerprint>

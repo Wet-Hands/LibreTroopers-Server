@@ -1,8 +1,14 @@
 import { get } from '../api.ts';
-import type { AdminOverview } from '../types.ts';
+import type { AdminOverview, Permission } from '../types.ts';
 
 /** What the whole panel shows: who is logged in, and the badge counts. */
 export const panel = $state<{ overview: AdminOverview | null }>({ overview: null });
+
+/** Whether the signed-in GM has any of the permissions. */
+export function can(...perms: Permission[]): boolean {
+	const mine = panel.overview?.permissions ?? [];
+	return perms.some((p) => mine.includes(p));
+}
 
 export async function refreshOverview(): Promise<AdminOverview> {
 	const o = await get<AdminOverview>('/api/v1/admin/overview');

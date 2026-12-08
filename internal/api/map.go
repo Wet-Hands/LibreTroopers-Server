@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/wet-hands/libretroopers-server/internal/roles"
 	"github.com/wet-hands/libretroopers-server/internal/ruleset"
 )
 
@@ -132,7 +133,7 @@ func (s *Server) GetWarMapBackground(w http.ResponseWriter, r *http.Request) {
 
 // AdminPutMap implements ServerInterface.
 func (s *Server) AdminPutMap(w http.ResponseWriter, r *http.Request) {
-	p, ok := s.requireGM(w, r)
+	p, _, ok := s.require(w, r, roles.ManageGalaxy)
 	if !ok {
 		return
 	}
@@ -168,7 +169,7 @@ func (s *Server) AdminPutMap(w http.ResponseWriter, r *http.Request) {
 
 // AdminPutMapBackground implements ServerInterface.
 func (s *Server) AdminPutMapBackground(w http.ResponseWriter, r *http.Request) {
-	p, ok := s.requireGM(w, r)
+	p, _, ok := s.require(w, r, roles.ManageGalaxy)
 	if !ok {
 		return
 	}
@@ -209,7 +210,7 @@ func (s *Server) AdminPutMapBackground(w http.ResponseWriter, r *http.Request) {
 
 // AdminDeleteMapBackground implements ServerInterface.
 func (s *Server) AdminDeleteMapBackground(w http.ResponseWriter, r *http.Request) {
-	p, ok := s.requireGM(w, r)
+	p, _, ok := s.require(w, r, roles.ManageGalaxy)
 	if !ok {
 		return
 	}

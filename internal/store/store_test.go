@@ -70,7 +70,14 @@ func TestMigrateRefusesNewerDatabase(t *testing.T) {
 
 // addGM creates a GM account with the ID.
 func addGM(ctx context.Context, q *db.Queries, id string) error {
-	return q.CreatePlayer(ctx, db.CreatePlayerParams{ID: id, Name: "GM " + id, Role: "gm", Status: "active", TrustLevel: 1, CreatedAt: time.Now().UTC()})
+	if err := q.CreatePlayer(ctx, db.CreatePlayerParams{ID: id, Name: "GM " + id, Status: "active", TrustLevel: 1, CreatedAt: time.Now().UTC()}); err != nil {
+		return err
+	}
+	gm, err := q.GetBuiltinRole(ctx, "gamemaster")
+	if err != nil {
+		return err
+	}
+	return q.GivePlayerRole(ctx, db.GivePlayerRoleParams{PlayerID: id, RoleID: gm.ID, GivenBy: "cli", GivenAt: time.Now().UTC()})
 }
 
 func TestCreatePlayerAndAudit(t *testing.T) {
@@ -94,8 +101,12 @@ func TestCreatePlayerAndAudit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p.Role != "gm" {
-		t.Errorf("role = %q", p.Role)
+	if p.Name != "GM fp_abc" {
+		t.Errorf("name = %q", p.Name)
+	}
+	held, err := s.ListPlayerRoles(ctx, "fp_abc")
+	if err != nil || len(held) != 1 {
+		t.Errorf("roles = %v, %v", held, err)
 	}
 	entries, err := s.ListAudit(ctx, 10)
 	if err != nil {
@@ -154,6 +165,53 @@ func TestAccountsMigration(t *testing.T) {
 	}
 	if keys, _ := s.ListPlayerKeys(ctx, "fp_old"); len(keys) != 0 {
 		t.Errorf("keys survived the account: %+v", keys)
+	}
+}
+
+func TestRolesMigration(t *testing.T) {
+	ctx := context.Background()
+	s, _ := openTest(t)
+	sub, err := fs.Sub(migrations, "migrations")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := goose.NewProvider(s.dialect, s.DB, sub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.UpTo(ctx, 5); err != nil {
+		t.Fatal(err)
+	}
+	for _, stmt := range []string{
+		`INSERT INTO players (id, name, role, status) VALUES ('gm1', 'Old GM', 'gm', 'active')`,
+		`INSERT INTO players (id, name, role, status) VALUES ('p1', 'Player', 'player', 'active')`,
+		`INSERT INTO players (id, name, role, status) VALUES ('console', 'Server console', 'gm', 'active')`,
+	} {
+		if _, err := s.DB.ExecContext(ctx, stmt); err != nil {
+			t.Fatalf("%s: %v", stmt, err)
+		}
+	}
+	if _, err := s.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	gm, err := s.GetBuiltinRole(ctx, "gamemaster")
+	if err != nil || gm.Name != "Gamemaster" || gm.Permissions != `["administrator"]` {
+		t.Fatalf("Gamemaster = %+v, %v", gm, err)
+	}
+	held, err := s.ListAllPlayerRoles(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(held) != 1 || held[0].PlayerID != "gm1" || held[0].RoleID != gm.ID || held[0].ExpiresAt.Valid {
+		t.Fatalf("held roles = %+v", held)
+	}
+	// Going back down puts the GM flag back.
+	if _, err := p.DownTo(ctx, 5); err != nil {
+		t.Fatal(err)
+	}
+	var role string
+	if err := s.DB.QueryRowContext(ctx, `SELECT role FROM players WHERE id = 'gm1'`).Scan(&role); err != nil || role != "gm" {
+		t.Errorf("after going down, gm1 is %q (%v)", role, err)
 	}
 }
 

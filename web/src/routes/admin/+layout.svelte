@@ -6,7 +6,8 @@
 	import LoginPanel from '#lib/admin/LoginPanel.svelte';
 	import Toasts from '#lib/admin/Toasts.svelte';
 	import { session, setToken, takeLinkToken } from '#lib/session.svelte.ts';
-	import { panel, refreshOverview } from '#lib/admin/state.svelte.ts';
+	import { can, panel, refreshOverview } from '#lib/admin/state.svelte.ts';
+	import type { Permission } from '#lib/types.ts';
 	import { site, suppressCustomCss } from '#lib/site.svelte.ts';
 
 	let { children } = $props();
@@ -27,7 +28,7 @@
 			view = 'ready';
 		} catch (err) {
 			if (err instanceof ApiError && err.status === 403) {
-				notice = "That account isn't a GM. Ask a GM to make you one.";
+				notice = "That account's roles don't include the admin panel. Ask a GM for a role that does.";
 				setToken('');
 				view = 'login';
 			} else if (err instanceof ApiError && err.status === 401) {
@@ -72,16 +73,19 @@
 		}
 	});
 
-	const links = [
-		{ href: '/admin', label: 'Overview' },
-		{ href: '/admin/players', label: 'Players' },
-		{ href: '/admin/invites', label: 'Invites' },
-		{ href: '/admin/galaxy', label: 'Galaxy' },
-		{ href: '/admin/posts', label: 'Posts' },
-		{ href: '/admin/settings', label: 'Settings' },
-		{ href: '/admin/signin', label: 'Sign-in' },
-		{ href: '/admin/audit', label: 'Audit log' }
+	// Each page, and the permissions that open it.
+	const allLinks: { href: string; label: string; perms: Permission[] }[] = [
+		{ href: '/admin', label: 'Overview', perms: [] },
+		{ href: '/admin/players', label: 'Players', perms: ['approve_players', 'ban_players', 'manage_accounts', 'manage_roles'] },
+		{ href: '/admin/roles', label: 'Roles', perms: ['manage_roles'] },
+		{ href: '/admin/invites', label: 'Invites', perms: ['manage_invites'] },
+		{ href: '/admin/galaxy', label: 'Galaxy', perms: ['manage_galaxy', 'manage_war'] },
+		{ href: '/admin/posts', label: 'Posts', perms: ['write_posts', 'publish_posts'] },
+		{ href: '/admin/settings', label: 'Settings', perms: ['manage_settings', 'manage_signin'] },
+		{ href: '/admin/signin', label: 'Sign-in', perms: ['manage_signin'] },
+		{ href: '/admin/audit', label: 'Audit log', perms: ['view_audit'] }
 	];
+	let links = $derived(allLinks.filter((l) => l.perms.length === 0 || can(...l.perms)));
 
 	function active(href: string) {
 		const path = page.url.pathname.replace(/\/$/, '');
