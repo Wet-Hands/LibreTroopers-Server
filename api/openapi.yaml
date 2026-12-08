@@ -2138,6 +2138,80 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
+  /api/v1/admin/ai-tokens:
+    get:
+      operationId: adminListAITokens
+      summary: Every GM's AI tokens, newest first
+      description: >-
+        AI tokens let a GM's AI assistant read the galaxy through the MCP
+        endpoint at /mcp. Any GM sees and can revoke any GM's tokens.
+      tags: [admin]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The tokens, without their secrets.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AITokenList"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: adminCreateAIToken
+      summary: Make a read-only AI token for the calling GM
+      description: >-
+        The response holds the token's secret, which is not stored and
+        can't be shown again. The server console can't make one: a token
+        acts for a GM's own account.
+      tags: [admin]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AITokenRequest"
+      responses:
+        "201":
+          description: The new token, with its secret.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AITokenCreated"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/ai-tokens/{id}:
+    delete:
+      operationId: adminRevokeAIToken
+      summary: Revoke an AI token
+      tags: [admin]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Revoked.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
   /api/v1/admin/galaxy:
     get:
       operationId: adminGetGalaxy
@@ -3961,6 +4035,66 @@ components:
           format: date-time
           nullable: true
           description: When the role ends, such as the end of a term. Left out or null for no end date.
+    AITokenList:
+      type: object
+      required: [tokens]
+      properties:
+        tokens:
+          type: array
+          items:
+            $ref: "#/components/schemas/AIToken"
+    AIToken:
+      type: object
+      required: [id, player_id, name, scope, created_at]
+      properties:
+        id:
+          type: string
+        player_id:
+          type: string
+          description: The GM the token acts for.
+        player_name:
+          type: string
+        name:
+          type: string
+          description: What the GM called it, such as the assistant it's for.
+        scope:
+          type: string
+          enum: [read]
+          description: What the token may do. "read" can only look at the war.
+        created_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+        last_used_at:
+          type: string
+          format: date-time
+    AITokenRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 64
+        expires_in_days:
+          type: integer
+          minimum: 0
+          maximum: 365
+          default: 30
+          description: How long the token works. 0 means until revoked.
+    AITokenCreated:
+      type: object
+      required: [token, secret]
+      properties:
+        token:
+          $ref: "#/components/schemas/AIToken"
+        secret:
+          type: string
+          description: >-
+            The token to give the assistant, as "Authorization: Bearer
+            <secret>" on /mcp. Shown only this once.
     InviteList:
       type: object
       required: [invites]

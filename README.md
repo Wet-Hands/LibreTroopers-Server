@@ -36,6 +36,7 @@ GMs run the galaxy at `<public_url>/admin`. Each person sees only the pages thei
 - **Settings:** galaxy name, registration mode, registration rate limit, login length, tick length, war speed and expected players. A setting changed here takes effect at once and wins over the config file until it is reset. The website's look is set here too: see [The website's look](#the-websites-look).
 - **Sign-in:** let players sign in on the website with passkeys, or with sign-in providers (OpenID Connect or OAuth2: presets for Discord, GitHub, Google and GitLab, or any other provider). See [Signing in](#signing-in).
 - **War:** pause and resume.
+- **AI assistants:** make tokens that let your own AI assistant read the galaxy. See [AI assistants](#ai-assistants).
 - **Audit log:** everything GMs, the command line and the server changed.
 
 Log in with a passkey or provider you set up, or with your launcher's key file (`identity.key`). The browser signs the login itself; the key is never uploaded. You need a secure connection (HTTPS, or `localhost`).
@@ -140,6 +141,28 @@ GMs write news in the admin panel's **Posts** page, in Markdown, with a preview.
 
 A pinned post stays at the top. Published posts show on the website's News page (`/news`), in a News box on the home page (the `news` section in Settings → Home page), and to launchers through `GET /api/v1/posts`. Raw HTML in a post is shown as text, never run. Every change goes in the audit log.
 
+## AI assistants
+
+A GM can connect their own AI assistant, such as Claude, to the galaxy and ask it about the war: which sectors are slipping, how a planet's liberation moved this week, what other GMs changed. The server speaks the [Model Context Protocol](https://modelcontextprotocol.io) at `<public_url>/mcp` (Streamable HTTP). The assistant brings its own model and subscription, so the server needs no AI account or key of its own.
+
+For now an assistant can only **read**. Its tools are:
+
+| Tool | What it returns |
+| --- | --- |
+| `galaxy_overview` | War status, the ruleset, factions and the planets they hold, sectors and who controls them, biomes, mission types, active defense events and major orders, player counts |
+| `list_planets` | Every planet's owner, liberation, resistance, supply-line neighbors and whether it's hidden, by sector or owner |
+| `planet_history` | A planet's liberation and owner over the last hours, and each change of owner |
+| `audit_log` | What GMs, the command line and the server changed |
+| `list_posts` | News posts, drafts and scheduled ones included |
+
+To connect one, open **AI assistants** in the admin panel, create a token and copy it; it's shown only once. In Claude Code:
+
+```bash
+claude mcp add --transport http libretroopers https://orion.example.net/mcp --header "Authorization: Bearer <token>"
+```
+
+Other MCP clients need the same address and header. Anyone the admin panel lets in can make tokens. A token acts for the account that made it, with that account's permissions at each use: `audit_log` needs *View the audit log*, `list_posts` needs *Write posts* or *Publish posts*, and hidden planets show only with *Edit the galaxy* or *Run the war*. It stops working when it expires, when it is revoked (by its owner, or by any administrator, who see everyone's tokens), or when its owner can no longer use the admin panel or is banned. It works only on `/mcp`, not on the rest of the API. Making and revoking tokens goes in the audit log. Adding the galaxy as a connector on claude.ai, which signs in without a token, isn't supported yet.
+
 ## Rulesets
 
 A ruleset is a folder of data files that defines the galaxy: factions, the map (biomes, sectors, planets, supply lines) and missions (difficulty levels, mission types). Its format is defined by the JSON Schemas in [`schemas/ruleset/v1`](schemas/ruleset/v1), and [`rulesets/example`](rulesets/example) is a small working one. Players download it as a zip whose SHA-256 is in the galaxy manifest.
@@ -186,6 +209,7 @@ internal/
   roles/        roles and permissions
   clans/        clans, their ranks, members and invite codes
   news/         news posts: drafts, publishing and scheduling
+  mcpserver/    the MCP endpoint (/mcp) for GMs' AI assistants
   settings/     settings GMs change in the admin panel
   rulesetstore/ the ruleset copy GMs edit in the admin panel
   ws/           WebSocket hub: sessions, subscriptions, fan-out
