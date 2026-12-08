@@ -363,6 +363,7 @@ export interface Profile {
 	permissions: Permission[];
 	admin_panel: boolean;
 	clan?: ProfileClan;
+	progress: { xp: number; level: number; currency: number; unlocks: string[] };
 	trust_level: number;
 	probation: boolean;
 	missions_completed: number;
