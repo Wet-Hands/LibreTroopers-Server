@@ -237,6 +237,6 @@ func TestPasskeySetup(t *testing.T) {
 
 func TestPasskeysOffByDefault(t *testing.T) {
 	f := newFixture(t, config.RegistrationOpen)
-	_, _, err := f.svc.PasskeyLoginOptions(context.Background())
+	_, _, err := f.svc.PasskeyLoginOptions(context.Background(), "192.0.2.1")
 	wantCode(t, err, "passkeys_disabled")
 }

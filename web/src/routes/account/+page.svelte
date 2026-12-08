@@ -12,7 +12,7 @@
 	import { fetchManifest } from '#lib/manifest.ts';
 	import { session, setToken } from '#lib/session.svelte.ts';
 	import SignIn from '#lib/SignIn.svelte';
-	import { addPasskey, linkProvider, passkeysSupported } from '#lib/signin.ts';
+	import { addPasskey, finishLink, linkProvider, passkeysSupported } from '#lib/signin.ts';
 	import type { Credentials, Manifest, Profile } from '#lib/types.ts';
 
 	type View = 'loading' | 'signin' | 'ready' | 'deleted' | 'error';
@@ -41,9 +41,10 @@
 		}
 		await load();
 		if (view !== 'ready') return;
-		if (hash.get('linked')) {
-			const p = manifest.auth.providers.find((x) => x.id === hash.get('linked'));
-			notify(`${p?.name ?? 'The account'} is linked. You can sign in with it now.`);
+		if (hash.get('link')) {
+			const p = manifest.auth.providers.find((x) => x.id === hash.get('provider'));
+			const out = await act(() => finishLink(hash.get('link')!), `${p?.name ?? 'The account'} is linked. You can sign in with it now.`);
+			if (out.ok) creds = out.value;
 		} else if (hash.get('error')) {
 			notify(hash.get('message') || hash.get('error')!, 'error');
 		}

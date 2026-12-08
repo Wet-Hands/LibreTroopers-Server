@@ -225,4 +225,21 @@ func TestSignInMethodsAdmin(t *testing.T) {
 	}
 }
 
+// Linking a provider is finished by the signed-in account page, with
+// the verifier of the challenge it started with.
+func TestLinkProviderAPI(t *testing.T) {
+	ts := newTestServer(t, config.RegistrationOpen)
+	_, token := ts.register(t, newPlayer(t), "Alice", "")
+	var e Error
+	if resp := ts.call(t, "POST", "/api/v1/me/identities/link", "", TokenRequest{Code: "x", CodeVerifier: "y"}, &e); resp.StatusCode != http.StatusUnauthorized {
+		t.Errorf("finish signed out: %d %+v", resp.StatusCode, e)
+	}
+	if resp := ts.call(t, "POST", "/api/v1/me/identities/link", token, TokenRequest{Code: "x", CodeVerifier: "y"}, &e); resp.StatusCode != http.StatusBadRequest || e.Error != "invalid_code" {
+		t.Errorf("finish unknown code: %d %+v", resp.StatusCode, e)
+	}
+	if resp := ts.call(t, "POST", "/api/v1/me/identities/nope/start", token, ProviderStartRequest{CodeChallenge: "short"}, &e); resp.StatusCode != http.StatusBadRequest || e.Error != "invalid_request" {
+		t.Errorf("start without a challenge: %d %+v", resp.StatusCode, e)
+	}
+}
+
 func ptr[T any](v T) *T { return &v }
