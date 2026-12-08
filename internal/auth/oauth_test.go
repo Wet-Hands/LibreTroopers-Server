@@ -182,7 +182,7 @@ func fragment(t *testing.T, loc, page string) url.Values {
 func (f *fixture) signIn(idp *fakeIdP, challenge, sub, username string) string {
 	f.t.Helper()
 	ctx := context.Background()
-	authURL, err := f.svc.StartProvider(ctx, "idp", challenge)
+	authURL, err := f.svc.StartProvider(ctx, "192.0.2.1", "idp", challenge)
 	if err != nil {
 		f.t.Fatal(err)
 	}
@@ -250,20 +250,24 @@ func TestProviderLink(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	link := func(sess Session) url.Values {
-		authURL, err := f.svc.StartLink(ctx, f.principal(sess), "idp")
+	link := func(sess Session) error {
+		verifier, challenge := pkce("account")
+		authURL, err := f.svc.StartLink(ctx, f.principal(sess), "idp", challenge)
 		if err != nil {
 			t.Fatal(err)
 		}
 		state, code := idp.authorize(authURL, "77", "alpha")
-		return fragment(t, f.svc.Callback(ctx, state, code, "", ""), "/account")
+		v := fragment(t, f.svc.Callback(ctx, state, code, "", ""), "/account")
+		if v.Get("link") == "" || v.Get("provider") != "idp" {
+			t.Fatalf("callback = %v", v)
+		}
+		_, err = f.svc.FinishLink(ctx, f.principal(sess), v.Get("link"), verifier)
+		return err
 	}
-	if v := link(sessA); v.Get("linked") != "idp" {
-		t.Fatalf("link = %v", v)
+	if err := link(sessA); err != nil {
+		t.Fatalf("link: %v", err)
 	}
-	if v := link(sessB); v.Get("error") != "identity_in_use" {
-		t.Fatalf("second link = %v", v)
-	}
+	wantCode(t, link(sessB), "identity_in_use")
 
 	// The linked identity signs in to Alpha's account.
 	verifier, challenge := pkce("page")
@@ -301,22 +305,22 @@ func TestProviderCallbackErrors(t *testing.T) {
 		t.Errorf("unknown state = %v", v)
 	}
 
-	authURL, _ := f.svc.StartProvider(ctx, "idp", challenge)
+	authURL, _ := f.svc.StartProvider(ctx, "192.0.2.1", "idp", challenge)
 	state, _ := idp.authorize(authURL, "1", "u")
 	if v := fragment(t, f.svc.Callback(ctx, state, "", "access_denied", "The user said no"), "/login"); v.Get("error") != "provider_error" || !strings.Contains(v.Get("message"), "The user said no") {
 		t.Errorf("denied = %v", v)
 	}
 
 	// A code for another sign-in (wrong PKCE verifier) is refused.
-	authURL, _ = f.svc.StartProvider(ctx, "idp", challenge)
+	authURL, _ = f.svc.StartProvider(ctx, "192.0.2.1", "idp", challenge)
 	state, _ = idp.authorize(authURL, "1", "u")
-	otherURL, _ := f.svc.StartProvider(ctx, "idp", challenge)
+	otherURL, _ := f.svc.StartProvider(ctx, "192.0.2.1", "idp", challenge)
 	_, otherCode := idp.authorize(otherURL, "1", "u")
 	if v := fragment(t, f.svc.Callback(ctx, state, otherCode, "", ""), "/login"); v.Get("error") != "provider_failed" {
 		t.Errorf("swapped code = %v", v)
 	}
 
-	_, err := f.svc.StartProvider(ctx, "nope", challenge)
+	_, err := f.svc.StartProvider(ctx, "192.0.2.1", "nope", challenge)
 	wantCode(t, err, "not_found")
 }
 
@@ -360,4 +364,119 @@ func TestSaveProvider(t *testing.T) {
 	}
 	err = f.svc.DeleteProvider(ctx, "gm", "idp")
 	wantCode(t, err, "not_found")
+}
+
+// A link started by one account and finished in someone else's browser
+// must not add that person's provider account to the first account.
+func TestLinkNeedsTheAccountThatStartedIt(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, config.RegistrationOpen)
+	idp := newFakeIdP(t, func() time.Time { return f.now })
+	f.addProvider(idp, ProviderOIDC)
+	attacker, _, err := f.register(newEd25519Key(t), "Mallory", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	victim, _, err := f.register(newEd25519Key(t), "Victor", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	start := func() (string, string) {
+		verifier, challenge := pkce("mallory")
+		authURL, err := f.svc.StartLink(ctx, f.principal(attacker), "idp", challenge)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// The victim's browser goes through the provider and comes back.
+		state, code := idp.authorize(authURL, "victim-sub", "victor@example.com")
+		v := fragment(t, f.svc.Callback(ctx, state, code, "", ""), "/account")
+		return v.Get("link"), verifier
+	}
+	linked := func() {
+		t.Helper()
+		creds, err := f.svc.Credentials(ctx, f.principal(attacker))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(creds.Identities) != 0 {
+			t.Fatalf("attacker's account got %+v", creds.Identities)
+		}
+	}
+
+	// Coming back is not enough to link anything.
+	start()
+	linked()
+
+	// The victim's signed-in page finishing it doesn't link to either
+	// account: the code belongs to the attacker's account, and the
+	// victim's page doesn't have the verifier.
+	code, _ := start()
+	victimVerifier, _ := pkce("victor")
+	_, err = f.svc.FinishLink(ctx, f.principal(victim), code, victimVerifier)
+	wantCode(t, err, "invalid_code")
+	linked()
+
+	// A code can't be finished without its verifier, and is used up by
+	// a wrong one.
+	code, verifier := start()
+	_, err = f.svc.FinishLink(ctx, f.principal(attacker), code, victimVerifier)
+	wantCode(t, err, "invalid_code")
+	_, err = f.svc.FinishLink(ctx, f.principal(attacker), code, verifier)
+	wantCode(t, err, "invalid_code")
+	linked()
+
+	// Linking needs a challenge.
+	_, err = f.svc.StartLink(ctx, f.principal(attacker), "idp", "")
+	wantCode(t, err, "invalid_request")
+}
+
+// One client can't fill the tables of pending sign-ins for everyone.
+func TestSignInFlowsAreLimitedPerClient(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, config.RegistrationOpen)
+	idp := newFakeIdP(t, func() time.Time { return f.now })
+	f.addProvider(idp, ProviderOIDC)
+	_, challenge := pkce("page")
+
+	for i := range FlowsPerClient {
+		if _, err := f.svc.StartProvider(ctx, "192.0.2.1", "idp", challenge); err != nil {
+			t.Fatalf("start %d: %v", i, err)
+		}
+	}
+	_, err := f.svc.StartProvider(ctx, "192.0.2.1", "idp", challenge)
+	wantCode(t, err, "rate_limited")
+	var e *Error
+	if !errors.As(err, &e) || e.RetryAfter <= 0 {
+		t.Errorf("err = %#v, want a Retry-After", err)
+	}
+	// Other addresses are unaffected, and the limit lifts with time.
+	if _, err := f.svc.StartProvider(ctx, "192.0.2.2", "idp", challenge); err != nil {
+		t.Fatal(err)
+	}
+	f.now = f.now.Add(FlowWindow + time.Second)
+	if _, err := f.svc.StartProvider(ctx, "192.0.2.1", "idp", challenge); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A full table of pending sign-ins answers busy, not an internal error.
+func TestFullFlowTableIsBusy(t *testing.T) {
+	f := newFlows[int](time.Minute)
+	now := time.Now()
+	for i := range MaxPendingFlow {
+		if _, _, err := f.put(now, i); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, _, err := f.put(now, 0)
+	wantCode(t, err, "busy")
+	var e *Error
+	if !errors.As(err, &e) || e.Status != http.StatusServiceUnavailable {
+		t.Errorf("err = %#v", err)
+	}
+	// Expired entries make room.
+	if _, _, err := f.put(now.Add(time.Minute), 0); err != nil {
+		t.Fatal(err)
+	}
 }

@@ -26,6 +26,11 @@ const (
 	ChallengesPerIP    = 30
 	ChallengeWindow    = time.Minute
 	RegistrationWindow = time.Hour
+	// FlowsPerClient caps the browser sign-in steps (passkey ceremonies
+	// and provider sign-ins) one address or account can start per
+	// FlowWindow, so no one client can fill the pending-flow tables.
+	FlowsPerClient = 20
+	FlowWindow     = time.Minute
 )
 
 // Error is an auth failure with a stable code clients can act on.
@@ -53,10 +58,12 @@ type Service struct {
 	challenges     *challenges
 	challengeLimit *limiter
 	registerLimit  *limiter
+	flowLimit      *limiter
 
 	codes         *flows[loginCode]
 	tickets       *flows[signupTicket]
 	providerFlows *flows[providerFlow]
+	links         *flows[pendingLink]
 	passkeyFlows  *flows[passkeyFlow]
 	oidc          *discovery
 	// http talks to sign-in providers.
@@ -76,9 +83,11 @@ func New(st *store.Store, cfg func() config.Config, serverKey string) *Service {
 		challenges:     newChallenges(MaxPendingLogins, ChallengeTTL),
 		challengeLimit: newLimiter(ChallengesPerIP, ChallengeWindow),
 		registerLimit:  newLimiter(0, RegistrationWindow),
+		flowLimit:      newLimiter(FlowsPerClient, FlowWindow),
 		codes:          newFlows[loginCode](CodeTTL),
 		tickets:        newFlows[signupTicket](TicketTTL),
 		providerFlows:  newFlows[providerFlow](ProviderTTL),
+		links:          newFlows[pendingLink](CodeTTL),
 		passkeyFlows:   newFlows[passkeyFlow](PasskeyTTL),
 		oidc:           &discovery{m: map[string]discovered{}},
 		http:           &http.Client{Timeout: 15 * time.Second},
@@ -116,14 +125,23 @@ func (s *Service) NewChallenge(ip, publicKeyPEM string) (Challenge, error) {
 		return Challenge{}, fail(http.StatusBadRequest, "invalid_key", "%v", err)
 	}
 	nonce, expires, err := s.challenges.add(now, key)
-	if errors.Is(err, errBusy) {
-		return Challenge{}, fail(http.StatusServiceUnavailable, "busy", "the server is handling too many logins; try again shortly")
-	}
 	if err != nil {
 		return Challenge{}, err
 	}
 	return Challenge{Nonce: nonce, ExpiresAt: expires, Fingerprint: key.Fingerprint()}, nil
 }
+
+// allowFlow counts a sign-in step started by client (an address, or an
+// account for signed-in players) against FlowsPerClient.
+func (s *Service) allowFlow(client string) error {
+	if ok, wait := s.flowLimit.allow(s.now(), client); !ok {
+		return &Error{Status: http.StatusTooManyRequests, Code: "rate_limited", Message: "too many sign-in attempts; try again shortly", RetryAfter: wait}
+	}
+	return nil
+}
+
+// accountClient is the flow limiter's key for a signed-in player.
+func accountClient(p Principal) string { return "account:" + p.PlayerID }
 
 // Signed is a signature over LoginMessage(serverKey, Nonce, Timestamp).
 type Signed struct {

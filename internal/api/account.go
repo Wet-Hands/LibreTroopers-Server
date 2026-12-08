@@ -59,7 +59,7 @@ func (s *Server) StartProviderLogin(w http.ResponseWriter, r *http.Request, prov
 	if !s.decode(w, r, &req) {
 		return
 	}
-	u, err := s.deps.Auth.StartProvider(r.Context(), provider, req.CodeChallenge)
+	u, err := s.deps.Auth.StartProvider(r.Context(), s.clientIP(r), provider, req.CodeChallenge)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -132,7 +132,7 @@ func (s *Server) passkeyResponse(w http.ResponseWriter, r *http.Request) (Passke
 
 // PasskeyLoginOptions implements ServerInterface.
 func (s *Server) PasskeyLoginOptions(w http.ResponseWriter, r *http.Request) {
-	flow, options, err := s.deps.Auth.PasskeyLoginOptions(r.Context())
+	flow, options, err := s.deps.Auth.PasskeyLoginOptions(r.Context(), s.clientIP(r))
 	s.writePasskeyOptions(w, r, flow, options, err)
 }
 
@@ -156,7 +156,7 @@ func (s *Server) PasskeySignupOptions(w http.ResponseWriter, r *http.Request) {
 	if !s.decode(w, r, &req) {
 		return
 	}
-	flow, options, err := s.deps.Auth.PasskeySignupOptions(r.Context(), req.Name, deref(req.InviteCode))
+	flow, options, err := s.deps.Auth.PasskeySignupOptions(r.Context(), s.clientIP(r), req.Name, deref(req.InviteCode))
 	s.writePasskeyOptions(w, r, flow, options, err)
 }
 
@@ -296,10 +296,28 @@ func (s *Server) StartLinkProvider(w http.ResponseWriter, r *http.Request, provi
 	if !ok {
 		return
 	}
-	u, err := s.deps.Auth.StartLink(r.Context(), p, provider)
+	var req ProviderStartRequest
+	if !s.decode(w, r, &req) {
+		return
+	}
+	u, err := s.deps.Auth.StartLink(r.Context(), p, provider, req.CodeChallenge)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, ProviderStart{Url: u})
+}
+
+// FinishLinkProvider implements ServerInterface.
+func (s *Server) FinishLinkProvider(w http.ResponseWriter, r *http.Request) {
+	p, ok := s.authenticate(w, r)
+	if !ok {
+		return
+	}
+	var req TokenRequest
+	if !s.decode(w, r, &req) {
+		return
+	}
+	creds, err := s.deps.Auth.FinishLink(r.Context(), p, req.Code, req.CodeVerifier)
+	s.writeCredentials(w, r, creds, err)
 }
