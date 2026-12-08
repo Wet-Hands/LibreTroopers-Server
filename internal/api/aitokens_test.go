@@ -38,7 +38,7 @@ func (ts *testServer) withRole(t *testing.T, p player, name, role string) (strin
 func (ts *testServer) aiToken(t *testing.T, session string) string {
 	t.Helper()
 	var created AITokenCreated
-	if resp := ts.call(t, "POST", "/api/v1/admin/ai-tokens", session, AITokenRequest{Name: "Claude"}, &created); resp.StatusCode != http.StatusCreated {
+	if resp := ts.call(t, "POST", "/api/v1/me/ai-tokens", session, AITokenRequest{Name: "Claude"}, &created); resp.StatusCode != http.StatusCreated {
 		t.Fatalf("create AI token: %d", resp.StatusCode)
 	}
 	return created.Secret
@@ -96,38 +96,37 @@ func callTool(t *testing.T, cs *mcp.ClientSession, name string, args map[string]
 	return ""
 }
 
-func TestAITokensAdminAPI(t *testing.T) {
+func TestMyAITokensAPI(t *testing.T) {
 	ts := newTestServer(t, config.RegistrationOpen)
-	gmID, gm := ts.gmToken(t, "Ada")
-	_, player := ts.register(t, newPlayerKey(t), "Bram", "")
+	playerID, player := ts.register(t, newPlayerKey(t), "Bram", "")
+	_, gm := ts.gmToken(t, "Ada")
 
 	var e Error
-	if resp := ts.call(t, "GET", "/api/v1/admin/ai-tokens", player, nil, &e); resp.StatusCode != http.StatusForbidden {
-		t.Fatalf("player listed tokens: %d", resp.StatusCode)
-	}
-	if resp := ts.call(t, "POST", "/api/v1/admin/ai-tokens", ts.consoleToken(t), AITokenRequest{Name: "console"}, &e); resp.StatusCode != http.StatusForbidden || e.Error != "own_account_required" {
+	if resp := ts.call(t, "POST", "/api/v1/me/ai-tokens", ts.consoleToken(t), AITokenRequest{Name: "console"}, &e); resp.StatusCode != http.StatusForbidden || e.Error != "own_account_required" {
 		t.Fatalf("console made a token: %d %s", resp.StatusCode, e.Error)
 	}
+	if resp := ts.call(t, "GET", "/api/v1/me/ai-tokens", "", nil, &e); resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("listed without signing in: %d", resp.StatusCode)
+	}
 
+	// A player without roles makes, lists and revokes their own.
 	var created AITokenCreated
-	if resp := ts.call(t, "POST", "/api/v1/admin/ai-tokens", gm, AITokenRequest{Name: "Claude"}, &created); resp.StatusCode != http.StatusCreated {
+	if resp := ts.call(t, "POST", "/api/v1/me/ai-tokens", player, AITokenRequest{Name: "Claude"}, &created); resp.StatusCode != http.StatusCreated {
 		t.Fatalf("create: %d", resp.StatusCode)
 	}
-	if created.Secret == "" || created.Token.PlayerId != gmID || created.Token.ExpiresAt == nil || created.Token.Scope != "read" {
+	if created.Secret == "" || created.Token.PlayerId != playerID || created.Token.ExpiresAt == nil || created.Token.Scope != "read" || created.Token.SignedIn != nil {
 		t.Fatalf("created = %+v", created)
 	}
 	never := 0
 	var forever AITokenCreated
-	if resp := ts.call(t, "POST", "/api/v1/admin/ai-tokens", gm, AITokenRequest{Name: "Forever", ExpiresInDays: &never}, &forever); resp.StatusCode != http.StatusCreated || forever.Token.ExpiresAt != nil {
+	if resp := ts.call(t, "POST", "/api/v1/me/ai-tokens", player, AITokenRequest{Name: "Forever", ExpiresInDays: &never}, &forever); resp.StatusCode != http.StatusCreated || forever.Token.ExpiresAt != nil {
 		t.Fatalf("create forever: %d %+v", resp.StatusCode, forever.Token)
 	}
+	gmSecret := ts.aiToken(t, gm)
 
 	var list AITokenList
-	if resp := ts.call(t, "GET", "/api/v1/admin/ai-tokens", gm, nil, &list); resp.StatusCode != http.StatusOK || len(list.Tokens) != 2 {
+	if resp := ts.call(t, "GET", "/api/v1/me/ai-tokens", player, nil, &list); resp.StatusCode != http.StatusOK || len(list.Tokens) != 2 {
 		t.Fatalf("list: %d %+v", resp.StatusCode, list)
-	}
-	if list.Tokens[0].PlayerName == nil || *list.Tokens[0].PlayerName != "Ada" {
-		t.Fatalf("owner name = %v", list.Tokens[0].PlayerName)
 	}
 	raw, _ := json.Marshal(list)
 	if strings.Contains(string(raw), created.Secret) {
@@ -135,18 +134,67 @@ func TestAITokensAdminAPI(t *testing.T) {
 	}
 
 	// An AI token works only on /mcp.
-	if resp := ts.call(t, "GET", "/api/v1/admin/overview", created.Secret, nil, &e); resp.StatusCode != http.StatusUnauthorized {
-		t.Fatalf("AI token on the admin API: %d", resp.StatusCode)
+	if resp := ts.call(t, "GET", "/api/v1/me", created.Secret, nil, &e); resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("AI token on the API: %d", resp.StatusCode)
+	}
+	if _, err := ts.mcpSession(t, created.Secret); err != nil {
+		t.Fatalf("player's token didn't connect: %v", err)
 	}
 
-	if resp := ts.call(t, "DELETE", "/api/v1/admin/ai-tokens/"+created.Token.Id, gm, nil, nil); resp.StatusCode != http.StatusNoContent {
+	// Someone else's token reads as unknown.
+	var gmList AITokenList
+	ts.call(t, "GET", "/api/v1/me/ai-tokens", gm, nil, &gmList)
+	if resp := ts.call(t, "DELETE", "/api/v1/me/ai-tokens/"+gmList.Tokens[0].Id, player, nil, &e); resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("revoked a GM's token: %d", resp.StatusCode)
+	}
+	if _, err := ts.mcpSession(t, gmSecret); err != nil {
+		t.Fatal(err)
+	}
+
+	if resp := ts.call(t, "DELETE", "/api/v1/me/ai-tokens/"+created.Token.Id, player, nil, nil); resp.StatusCode != http.StatusNoContent {
 		t.Fatalf("revoke: %d", resp.StatusCode)
 	}
-	if resp := ts.call(t, "DELETE", "/api/v1/admin/ai-tokens/"+created.Token.Id, gm, nil, &e); resp.StatusCode != http.StatusNotFound {
+	if resp := ts.call(t, "DELETE", "/api/v1/me/ai-tokens/"+created.Token.Id, player, nil, &e); resp.StatusCode != http.StatusNotFound {
 		t.Fatalf("revoke again: %d", resp.StatusCode)
 	}
 	if _, err := ts.mcpSession(t, created.Secret); err == nil {
 		t.Fatal("revoked token connected")
+	}
+}
+
+// Administrators see and revoke everyone's tokens; nobody else can.
+func TestAdminAITokensAPI(t *testing.T) {
+	ts := newTestServer(t, config.RegistrationOpen)
+	console := ts.consoleToken(t)
+	if resp := ts.call(t, "POST", "/api/v1/admin/roles", console, RoleDraft{Name: "Writer", Permissions: []string{"write_posts"}}, nil); resp.StatusCode != http.StatusCreated {
+		t.Fatalf("create role: %d", resp.StatusCode)
+	}
+	_, writer := ts.withRole(t, newPlayerKey(t), "Wren", "Writer")
+	_, gm := ts.gmToken(t, "Ada")
+	_, player := ts.register(t, newPlayerKey(t), "Bram", "")
+	ts.aiToken(t, player)
+
+	var e Error
+	for name, token := range map[string]string{"player": player, "writer": writer} {
+		if resp := ts.call(t, "GET", "/api/v1/admin/ai-tokens", token, nil, &e); resp.StatusCode != http.StatusForbidden {
+			t.Fatalf("%s listed everyone's tokens: %d", name, resp.StatusCode)
+		}
+	}
+	var list AITokenList
+	if resp := ts.call(t, "GET", "/api/v1/admin/ai-tokens", gm, nil, &list); resp.StatusCode != http.StatusOK || len(list.Tokens) != 1 {
+		t.Fatalf("list: %d %+v", resp.StatusCode, list)
+	}
+	if list.Tokens[0].PlayerName == nil || *list.Tokens[0].PlayerName != "Bram" {
+		t.Fatalf("owner name = %v", list.Tokens[0].PlayerName)
+	}
+	if resp := ts.call(t, "DELETE", "/api/v1/admin/ai-tokens/"+list.Tokens[0].Id, writer, nil, &e); resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("writer revoked: %d", resp.StatusCode)
+	}
+	if resp := ts.call(t, "DELETE", "/api/v1/admin/ai-tokens/"+list.Tokens[0].Id, gm, nil, nil); resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("revoke: %d", resp.StatusCode)
+	}
+	if resp := ts.call(t, "GET", "/api/v1/me/ai-tokens", player, nil, &list); resp.StatusCode != http.StatusOK || len(list.Tokens) != 0 {
+		t.Fatalf("player still has %+v", list)
 	}
 }
 
@@ -166,7 +214,9 @@ func TestMCPAuth(t *testing.T) {
 			t.Fatal(err)
 		}
 		_ = resp.Body.Close()
-		if resp.StatusCode != http.StatusUnauthorized || !strings.HasPrefix(resp.Header.Get("WWW-Authenticate"), "Bearer") && token != "" {
+		// The challenge sends assistants to sign in.
+		want := `resource_metadata="http://localhost:8080/.well-known/oauth-protected-resource/mcp"`
+		if resp.StatusCode != http.StatusUnauthorized || !strings.Contains(resp.Header.Get("WWW-Authenticate"), want) {
 			t.Errorf("%s: %d %q", name, resp.StatusCode, resp.Header.Get("WWW-Authenticate"))
 		}
 	}
@@ -175,11 +225,7 @@ func TestMCPAuth(t *testing.T) {
 func TestMCPTools(t *testing.T) {
 	ts := newTestServer(t, config.RegistrationOpen)
 	_, gm := ts.gmToken(t, "Ada")
-	var created AITokenCreated
-	if resp := ts.call(t, "POST", "/api/v1/admin/ai-tokens", gm, AITokenRequest{Name: "Claude"}, &created); resp.StatusCode != http.StatusCreated {
-		t.Fatalf("create: %d", resp.StatusCode)
-	}
-	cs, err := ts.mcpSession(t, created.Secret)
+	cs, err := ts.mcpSession(t, ts.aiToken(t, gm))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -383,6 +429,21 @@ func TestMCPPermissions(t *testing.T) {
 	callTool(t, cs, "galaxy_overview", nil, &overview)
 	if overview.War.Planets != len(rs.Planets)-1 {
 		t.Errorf("overview counts %d planets for the writer", overview.War.Planets)
+	}
+
+	// A player without roles sees the public war, and nothing more.
+	_, player := ts.register(t, newPlayerKey(t), "Bram", "")
+	pcs, err := ts.mcpSession(t, ts.aiToken(t, player))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if msg := callTool(t, pcs, "list_planets", nil, &planets); msg != "" || len(planets.Planets) != len(rs.Planets)-1 {
+		t.Errorf("player sees %d planets (%q)", len(planets.Planets), msg)
+	}
+	for _, tool := range []string{"audit_log", "list_posts"} {
+		if msg := callTool(t, pcs, tool, nil, nil); !strings.Contains(msg, "don't allow") {
+			t.Errorf("player used %s: %q", tool, msg)
+		}
 	}
 
 	// A GM sees it all.

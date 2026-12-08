@@ -83,7 +83,7 @@
 		{ href: '/admin/posts', label: 'Posts', perms: ['write_posts', 'publish_posts'] },
 		{ href: '/admin/settings', label: 'Settings', perms: ['manage_settings', 'manage_signin'] },
 		{ href: '/admin/signin', label: 'Sign-in', perms: ['manage_signin'] },
-		{ href: '/admin/ai', label: 'AI assistants', perms: [] },
+		{ href: '/admin/ai', label: 'AI assistants', perms: ['administrator'] },
 		{ href: '/admin/audit', label: 'Audit log', perms: ['view_audit'] }
 	];
 	let links = $derived(allLinks.filter((l) => l.perms.length === 0 || can(...l.perms)));

@@ -736,6 +736,141 @@ paths:
           $ref: "#/components/responses/Error"
         "409":
           $ref: "#/components/responses/Error"
+  /api/v1/me/ai-tokens:
+    get:
+      operationId: listMyAITokens
+      summary: Your AI assistants and tokens, newest first
+      description: >-
+        An AI assistant reads the galaxy through the MCP endpoint at /mcp,
+        acting for you with your permissions. It connects either with a
+        token you make here, or by having you sign in through it, which
+        lists it here too.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The tokens, without their secrets.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AITokenList"
+        "401":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: createMyAIToken
+      summary: Make a read-only AI token
+      description: >-
+        The response holds the token's secret, which is not stored and
+        can't be shown again. The server console can't make one: a token
+        acts for your own account.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AITokenRequest"
+      responses:
+        "201":
+          description: The new token, with its secret.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AITokenCreated"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/v1/me/ai-tokens/{id}:
+    delete:
+      operationId: revokeMyAIToken
+      summary: Revoke one of your AI tokens, or disconnect an assistant
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Revoked.
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/v1/ai-connect:
+    get:
+      operationId: getAIConnect
+      summary: Check an AI assistant's request to sign in
+      description: >-
+        An assistant that signs in with OAuth sends the player to
+        /oauth/authorize on the website, which calls this to check the
+        request and show who is asking. Until it answers 200, the page
+        must not send the player back to redirect_uri.
+      parameters:
+        - name: client_id
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: redirect_uri
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: state
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The assistant, and where a refusal goes.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AIConnectInfo"
+        "400":
+          $ref: "#/components/responses/Error"
+  /api/v1/me/ai-connect:
+    post:
+      operationId: approveAIConnect
+      summary: Let an AI assistant act for you
+      description: >-
+        The player's yes to an assistant's sign-in request. Answers the
+        address to send the browser to, which takes the assistant a code
+        to swap at /oauth/token.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AIConnectRequest"
+      responses:
+        "200":
+          description: Where to send the browser.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AIConnectApproved"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
   /api/v1/war:
     get:
       operationId: getWar
@@ -2141,10 +2276,12 @@ paths:
   /api/v1/admin/ai-tokens:
     get:
       operationId: adminListAITokens
-      summary: Every GM's AI tokens, newest first
+      summary: Every account's AI tokens, newest first
       description: >-
-        AI tokens let a GM's AI assistant read the galaxy through the MCP
-        endpoint at /mcp. Any GM sees and can revoke any GM's tokens.
+        AI tokens let a player's AI assistant read the galaxy through the
+        MCP endpoint at /mcp. Players manage their own under
+        /api/v1/me/ai-tokens; this lets an Administrator see and revoke
+        anyone's, such as a leaked one.
       tags: [admin]
       security:
         - bearerAuth: []
@@ -2159,41 +2296,11 @@ paths:
           $ref: "#/components/responses/Error"
         "403":
           $ref: "#/components/responses/Error"
-    post:
-      operationId: adminCreateAIToken
-      summary: Make a read-only AI token for the calling GM
-      description: >-
-        The response holds the token's secret, which is not stored and
-        can't be shown again. The server console can't make one: a token
-        acts for a GM's own account.
-      tags: [admin]
-      security:
-        - bearerAuth: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/AITokenRequest"
-      responses:
-        "201":
-          description: The new token, with its secret.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/AITokenCreated"
-        "400":
-          $ref: "#/components/responses/Error"
-        "401":
-          $ref: "#/components/responses/Error"
-        "403":
-          $ref: "#/components/responses/Error"
-        "409":
-          $ref: "#/components/responses/Error"
   /api/v1/admin/ai-tokens/{id}:
     delete:
       operationId: adminRevokeAIToken
-      summary: Revoke an AI token
+      summary: Revoke anyone's AI token
+      description: Needs Administrator.
       tags: [admin]
       security:
         - bearerAuth: []
@@ -4051,12 +4158,19 @@ components:
           type: string
         player_id:
           type: string
-          description: The GM the token acts for.
+          description: The account the token acts for.
         player_name:
           type: string
         name:
           type: string
-          description: What the GM called it, such as the assistant it's for.
+          description: >-
+            What the player called it, or for an assistant that signed in,
+            what the assistant calls itself.
+        signed_in:
+          type: boolean
+          description: >-
+            The assistant got the token by having the player sign in
+            through it, and renews it itself.
         scope:
           type: string
           enum: [read]
@@ -4095,6 +4209,47 @@ components:
           description: >-
             The token to give the assistant, as "Authorization: Bearer
             <secret>" on /mcp. Shown only this once.
+    AIConnectInfo:
+      type: object
+      required: [client_name, redirect_uri, redirect_host, deny_url]
+      properties:
+        client_name:
+          type: string
+          description: >-
+            What the assistant calls itself. Anyone can register any name,
+            so show redirect_host with it.
+        redirect_uri:
+          type: string
+        redirect_host:
+          type: string
+          description: Where the sign-in returns to, such as claude.ai, or the app's scheme.
+        deny_url:
+          type: string
+          description: Where to send the browser if the player says no.
+    AIConnectRequest:
+      type: object
+      required: [client_id, redirect_uri, code_challenge, code_challenge_method]
+      properties:
+        client_id:
+          type: string
+        redirect_uri:
+          type: string
+        code_challenge:
+          type: string
+        code_challenge_method:
+          type: string
+        scope:
+          type: string
+        state:
+          type: string
+        resource:
+          type: string
+    AIConnectApproved:
+      type: object
+      required: [redirect_url]
+      properties:
+        redirect_url:
+          type: string
     InviteList:
       type: object
       required: [invites]

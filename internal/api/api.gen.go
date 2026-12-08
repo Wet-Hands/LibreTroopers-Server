@@ -563,6 +563,35 @@ func (e AdminListPlayersParamsStatus) Valid() bool {
 	}
 }
 
+// AIConnectApproved defines model for AIConnectApproved.
+type AIConnectApproved struct {
+	RedirectUrl string `json:"redirect_url"`
+}
+
+// AIConnectInfo defines model for AIConnectInfo.
+type AIConnectInfo struct {
+	// ClientName What the assistant calls itself. Anyone can register any name, so show redirect_host with it.
+	ClientName string `json:"client_name"`
+
+	// DenyUrl Where to send the browser if the player says no.
+	DenyUrl string `json:"deny_url"`
+
+	// RedirectHost Where the sign-in returns to, such as claude.ai, or the app's scheme.
+	RedirectHost string `json:"redirect_host"`
+	RedirectUri  string `json:"redirect_uri"`
+}
+
+// AIConnectRequest defines model for AIConnectRequest.
+type AIConnectRequest struct {
+	ClientId            string  `json:"client_id"`
+	CodeChallenge       string  `json:"code_challenge"`
+	CodeChallengeMethod string  `json:"code_challenge_method"`
+	RedirectUri         string  `json:"redirect_uri"`
+	Resource            *string `json:"resource,omitempty"`
+	Scope               *string `json:"scope,omitempty"`
+	State               *string `json:"state,omitempty"`
+}
+
 // AIToken defines model for AIToken.
 type AIToken struct {
 	CreatedAt  time.Time  `json:"created_at"`
@@ -570,15 +599,18 @@ type AIToken struct {
 	Id         string     `json:"id"`
 	LastUsedAt *time.Time `json:"last_used_at,omitempty"`
 
-	// Name What the GM called it, such as the assistant it's for.
+	// Name What the player called it, or for an assistant that signed in, what the assistant calls itself.
 	Name string `json:"name"`
 
-	// PlayerId The GM the token acts for.
+	// PlayerId The account the token acts for.
 	PlayerId   string  `json:"player_id"`
 	PlayerName *string `json:"player_name,omitempty"`
 
 	// Scope What the token may do. "read" can only look at the war.
 	Scope AITokenScope `json:"scope"`
+
+	// SignedIn The assistant got the token by having the player sign in through it, and renews it itself.
+	SignedIn *bool `json:"signed_in,omitempty"`
 }
 
 // AITokenScope What the token may do. "read" can only look at the war.
@@ -2214,6 +2246,13 @@ type AdminListPlayersParams struct {
 // AdminListPlayersParamsStatus defines parameters for AdminListPlayers.
 type AdminListPlayersParamsStatus string
 
+// GetAIConnectParams defines parameters for GetAIConnect.
+type GetAIConnectParams struct {
+	ClientId    string  `form:"client_id" json:"client_id"`
+	RedirectUri string  `form:"redirect_uri" json:"redirect_uri"`
+	State       *string `form:"state,omitempty" json:"state,omitempty"`
+}
+
 // ProviderCallbackParams defines parameters for ProviderCallback.
 type ProviderCallbackParams struct {
 	State            *string `form:"state,omitempty" json:"state,omitempty"`
@@ -2241,9 +2280,6 @@ type GetWarHistoryParams struct {
 	// To End time. Defaults to now.
 	To *time.Time `form:"to,omitempty" json:"to,omitempty"`
 }
-
-// AdminCreateAITokenJSONRequestBody defines body for AdminCreateAIToken for application/json ContentType.
-type AdminCreateAITokenJSONRequestBody = AITokenRequest
 
 // AdminPutProviderJSONRequestBody defines body for AdminPutProvider for application/json ContentType.
 type AdminPutProviderJSONRequestBody = ProviderInput
@@ -2362,6 +2398,12 @@ type OrderClanRanksJSONRequestBody = ClanRankOrder
 // UpdateClanRankJSONRequestBody defines body for UpdateClanRank for application/json ContentType.
 type UpdateClanRankJSONRequestBody = ClanRankDraft
 
+// ApproveAIConnectJSONRequestBody defines body for ApproveAIConnect for application/json ContentType.
+type ApproveAIConnectJSONRequestBody = AIConnectRequest
+
+// CreateMyAITokenJSONRequestBody defines body for CreateMyAIToken for application/json ContentType.
+type CreateMyAITokenJSONRequestBody = AITokenRequest
+
 // FinishLinkProviderJSONRequestBody defines body for FinishLinkProvider for application/json ContentType.
 type FinishLinkProviderJSONRequestBody = TokenRequest
 
@@ -2379,13 +2421,10 @@ type ServerInterface interface {
 	// GetManifest Galaxy manifest
 	// (GET /.well-known/libretroopers.json)
 	GetManifest(w http.ResponseWriter, r *http.Request)
-	// AdminListAITokens Every GM's AI tokens, newest first
+	// AdminListAITokens Every account's AI tokens, newest first
 	// (GET /api/v1/admin/ai-tokens)
 	AdminListAITokens(w http.ResponseWriter, r *http.Request)
-	// AdminCreateAIToken Make a read-only AI token for the calling GM
-	// (POST /api/v1/admin/ai-tokens)
-	AdminCreateAIToken(w http.ResponseWriter, r *http.Request)
-	// AdminRevokeAIToken Revoke an AI token
+	// AdminRevokeAIToken Revoke anyone's AI token
 	// (DELETE /api/v1/admin/ai-tokens/{id})
 	AdminRevokeAIToken(w http.ResponseWriter, r *http.Request, id string)
 	// AdminAuditLog The audit log, newest first
@@ -2529,6 +2568,9 @@ type ServerInterface interface {
 	// AdminSetPlanetState Change a planet's owner or liberation in the war
 	// (PATCH /api/v1/admin/war/planets/{id})
 	AdminSetPlanetState(w http.ResponseWriter, r *http.Request, id RulesetID)
+	// GetAIConnect Check an AI assistant's request to sign in
+	// (GET /api/v1/ai-connect)
+	GetAIConnect(w http.ResponseWriter, r *http.Request, params GetAIConnectParams)
 	// CreateChallenge Start a login
 	// (POST /api/v1/auth/challenge)
 	CreateChallenge(w http.ResponseWriter, r *http.Request)
@@ -2646,6 +2688,18 @@ type ServerInterface interface {
 	// GetMe The logged-in player's profile and progress
 	// (GET /api/v1/me)
 	GetMe(w http.ResponseWriter, r *http.Request)
+	// ApproveAIConnect Let an AI assistant act for you
+	// (POST /api/v1/me/ai-connect)
+	ApproveAIConnect(w http.ResponseWriter, r *http.Request)
+	// ListMyAITokens Your AI assistants and tokens, newest first
+	// (GET /api/v1/me/ai-tokens)
+	ListMyAITokens(w http.ResponseWriter, r *http.Request)
+	// CreateMyAIToken Make a read-only AI token
+	// (POST /api/v1/me/ai-tokens)
+	CreateMyAIToken(w http.ResponseWriter, r *http.Request)
+	// RevokeMyAIToken Revoke one of your AI tokens, or disconnect an assistant
+	// (DELETE /api/v1/me/ai-tokens/{id})
+	RevokeMyAIToken(w http.ResponseWriter, r *http.Request, id string)
 	// LeaveClan Leave your clan
 	// (POST /api/v1/me/clan/leave)
 	LeaveClan(w http.ResponseWriter, r *http.Request)
@@ -2739,20 +2793,6 @@ func (siw *ServerInterfaceWrapper) AdminListAITokens(w http.ResponseWriter, r *h
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.AdminListAITokens(w, r)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// AdminCreateAIToken operation middleware
-func (siw *ServerInterfaceWrapper) AdminCreateAIToken(w http.ResponseWriter, r *http.Request) {
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.AdminCreateAIToken(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3851,6 +3891,65 @@ func (siw *ServerInterfaceWrapper) AdminSetPlanetState(w http.ResponseWriter, r 
 	handler.ServeHTTP(w, r)
 }
 
+// GetAIConnect operation middleware
+func (siw *ServerInterfaceWrapper) GetAIConnect(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetAIConnectParams
+
+	// ------------- Required query parameter "client_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "client_id", r.URL.Query(), &params.ClientId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "client_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "client_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "redirect_uri" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "redirect_uri", r.URL.Query(), &params.RedirectUri, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "redirect_uri"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "redirect_uri", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "state" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "state", r.URL.Query(), &params.State, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "state"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "state", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAIConnect(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // CreateChallenge operation middleware
 func (siw *ServerInterfaceWrapper) CreateChallenge(w http.ResponseWriter, r *http.Request) {
 
@@ -4782,6 +4881,74 @@ func (siw *ServerInterfaceWrapper) GetMe(w http.ResponseWriter, r *http.Request)
 	handler.ServeHTTP(w, r)
 }
 
+// ApproveAIConnect operation middleware
+func (siw *ServerInterfaceWrapper) ApproveAIConnect(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ApproveAIConnect(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListMyAITokens operation middleware
+func (siw *ServerInterfaceWrapper) ListMyAITokens(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListMyAITokens(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateMyAIToken operation middleware
+func (siw *ServerInterfaceWrapper) CreateMyAIToken(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateMyAIToken(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RevokeMyAIToken operation middleware
+func (siw *ServerInterfaceWrapper) RevokeMyAIToken(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RevokeMyAIToken(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // LeaveClan operation middleware
 func (siw *ServerInterfaceWrapper) LeaveClan(w http.ResponseWriter, r *http.Request) {
 
@@ -5383,6 +5550,11 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/me/identities/{provider}/start", wrapper.StartLinkProvider)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/me/identities/link", wrapper.FinishLinkProvider)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/v1/me/identities/{credential}", wrapper.RemoveMyIdentity)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/me/ai-tokens", wrapper.ListMyAITokens)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/me/ai-tokens", wrapper.CreateMyAIToken)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/v1/me/ai-tokens/{id}", wrapper.RevokeMyAIToken)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/ai-connect", wrapper.GetAIConnect)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/me/ai-connect", wrapper.ApproveAIConnect)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/war", wrapper.GetWar)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/war/history", wrapper.GetWarHistory)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/war/map", wrapper.GetWarMap)
@@ -5441,7 +5613,6 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/admin/invites", wrapper.AdminCreateInvite)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/v1/admin/invites/{code}", wrapper.AdminDeleteInvite)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/admin/ai-tokens", wrapper.AdminListAITokens)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/admin/ai-tokens", wrapper.AdminCreateAIToken)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/v1/admin/ai-tokens/{id}", wrapper.AdminRevokeAIToken)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/admin/galaxy", wrapper.AdminGetGalaxy)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/admin/galaxy/reset", wrapper.AdminResetGalaxy)

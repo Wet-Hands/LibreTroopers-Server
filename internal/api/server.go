@@ -98,7 +98,7 @@ func NewHandler(deps Deps) http.Handler {
 		},
 	})
 	mux.Handle("GET /healthz", ops.Healthz(deps.Store))
-	mux.Handle(mcpserver.Path, mcpserver.NewHandler(mcpserver.Deps{
+	mcpserver.Mount(mux, mcpserver.Deps{
 		Settings: deps.Settings,
 		Store:    deps.Store,
 		Auth:     deps.Auth,
@@ -107,7 +107,8 @@ func NewHandler(deps Deps) http.Handler {
 		News:     deps.News,
 		Version:  deps.Version,
 		Log:      log,
-	}))
+		ClientIP: s.clientIP,
+	})
 	if deps.Web != nil {
 		mux.Handle("/", s.withSiteHead(deps.Web))
 	}
