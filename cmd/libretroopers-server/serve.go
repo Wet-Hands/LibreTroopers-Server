@@ -18,6 +18,7 @@ import (
 	"github.com/wet-hands/libretroopers-server/internal/admin"
 	"github.com/wet-hands/libretroopers-server/internal/api"
 	"github.com/wet-hands/libretroopers-server/internal/auth"
+	"github.com/wet-hands/libretroopers-server/internal/news"
 	"github.com/wet-hands/libretroopers-server/internal/ruleset"
 	"github.com/wet-hands/libretroopers-server/internal/rulesetstore"
 	"github.com/wet-hands/libretroopers-server/internal/serverkey"
@@ -115,6 +116,7 @@ func cmdServe(args []string) error {
 		Auth:     authSvc,
 		War:      warSvc,
 		Admin:    admin.New(st),
+		News:     news.New(st),
 		Version:  version,
 		Log:      log,
 		Web:      web.Handler(),

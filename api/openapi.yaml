@@ -777,6 +777,47 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Site"
+  /api/v1/posts:
+    get:
+      operationId: listPosts
+      summary: The galaxy's news, pinned posts first, then newest first
+      description: |
+        Public. Only published posts whose time has come: drafts, archived
+        posts and scheduled posts that are still ahead never show.
+      parameters:
+        - name: limit
+          in: query
+          description: At most this many posts (1 to 50, default 20).
+          schema:
+            type: integer
+        - name: offset
+          in: query
+          description: Skip this many posts, to page back.
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: A page of posts.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PostPage"
+  /api/v1/posts/{id}:
+    get:
+      operationId: getPost
+      summary: One news post
+      description: Public. A post that isn't published yet answers 404.
+      parameters:
+        - $ref: "#/components/parameters/PostID"
+      responses:
+        "200":
+          description: The post.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Post"
+        "404":
+          $ref: "#/components/responses/Error"
   /site/theme.css:
     get:
       operationId: getThemeCSS
@@ -1744,6 +1785,119 @@ paths:
           $ref: "#/components/responses/Error"
         "413":
           $ref: "#/components/responses/Error"
+  /api/v1/admin/posts:
+    get:
+      operationId: adminListPosts
+      summary: Every news post, drafts and scheduled ones included
+      tags: [admin]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The posts, most recently changed first.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminPostList"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: adminCreatePost
+      summary: Write a news post
+      tags: [admin]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PostDraft"
+      responses:
+        "201":
+          description: The new post.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminPost"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/posts/{id}:
+    get:
+      operationId: adminGetPost
+      summary: One news post, whatever its status
+      tags: [admin]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/PostID"
+      responses:
+        "200":
+          description: The post.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminPost"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    put:
+      operationId: adminUpdatePost
+      summary: Edit, publish, schedule, unpublish or archive a post
+      description: Replaces the whole post with the draft.
+      tags: [admin]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/PostID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PostDraft"
+      responses:
+        "200":
+          description: The post.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminPost"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: adminDeletePost
+      summary: Delete a post for good
+      description: Archiving a post hides it and keeps it; this removes it.
+      tags: [admin]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/PostID"
+      responses:
+        "204":
+          description: Deleted.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
   /api/v1/admin/audit:
     get:
       operationId: adminAuditLog
@@ -1780,6 +1934,14 @@ components:
       type: http
       scheme: bearer
   parameters:
+    PostID:
+      name: id
+      in: path
+      required: true
+      description: A news post's ID.
+      schema:
+        type: integer
+        format: int64
     PlayerID:
       name: player
       in: path
@@ -2470,6 +2632,117 @@ components:
         created_at:
           type: string
           format: date-time
+    Post:
+      type: object
+      required: [id, title, body, pinned, published_at, updated_at]
+      properties:
+        id:
+          type: integer
+          format: int64
+        title:
+          type: string
+        body:
+          type: string
+          description: Markdown. Raw HTML in it is shown as text, not run.
+        pinned:
+          type: boolean
+          description: Kept at the top of the news.
+        published_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+          description: When a GM last changed the post.
+    PostPage:
+      type: object
+      required: [posts, total]
+      properties:
+        posts:
+          type: array
+          items:
+            $ref: "#/components/schemas/Post"
+        total:
+          type: integer
+          format: int64
+          description: How many public posts there are in all.
+    PostDraft:
+      type: object
+      required: [title, body, status]
+      properties:
+        title:
+          type: string
+          maxLength: 200
+        body:
+          type: string
+          description: Markdown, at most 40,000 bytes. A published post needs some.
+        pinned:
+          type: boolean
+          default: false
+        status:
+          type: string
+          enum: [draft, published, archived]
+        publish_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: |
+            When a published post shows; a time ahead schedules it. Left out
+            or null publishes it now, or keeps the time of a post that was
+            already published. A new time can't be in the past. A draft can
+            keep a planned time, which does nothing until it is published.
+        publish_now:
+          type: boolean
+          default: false
+          description: Publish at the server's time, whatever publish_at says, such as a scheduled post sent out early.
+    AdminPost:
+      type: object
+      required: [id, title, body, pinned, status, state, created_by, created_by_name, created_at, updated_by, updated_by_name, updated_at]
+      properties:
+        id:
+          type: integer
+          format: int64
+        title:
+          type: string
+        body:
+          type: string
+        pinned:
+          type: boolean
+        status:
+          type: string
+          enum: [draft, published, archived]
+        state:
+          type: string
+          enum: [draft, scheduled, published, archived]
+          description: The status as it is now, "scheduled" for a published post whose time is still ahead.
+        publish_at:
+          type: string
+          format: date-time
+          nullable: true
+        created_by:
+          type: string
+          description: The writer's account ID.
+        created_by_name:
+          type: string
+          description: Empty if the account is gone.
+        created_at:
+          type: string
+          format: date-time
+        updated_by:
+          type: string
+        updated_by_name:
+          type: string
+        updated_at:
+          type: string
+          format: date-time
+    AdminPostList:
+      type: object
+      required: [posts]
+      properties:
+        posts:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminPost"
     InviteRequest:
       type: object
       properties:
@@ -2943,7 +3216,7 @@ components:
           properties:
             sections:
               type: array
-              description: Which home page sections show, in order (control, fronts, join, sectors, factions).
+              description: Which home page sections show, in order (control, fronts, news, join, sectors, factions).
               items:
                 type: string
             show_player_count:
@@ -2952,9 +3225,11 @@ components:
               type: string
         nav:
           type: object
-          required: [map, account, admin]
+          required: [map, news, account, admin]
           properties:
             map:
+              type: string
+            news:
               type: string
             account:
               type: string

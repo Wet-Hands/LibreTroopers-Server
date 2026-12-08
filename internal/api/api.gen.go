@@ -92,6 +92,51 @@ func (e AdminPlayerStatus) Valid() bool {
 	}
 }
 
+// Defines values for AdminPostState.
+const (
+	AdminPostStateArchived  AdminPostState = "archived"
+	AdminPostStateDraft     AdminPostState = "draft"
+	AdminPostStatePublished AdminPostState = "published"
+	AdminPostStateScheduled AdminPostState = "scheduled"
+)
+
+// Valid indicates whether the value is a known member of the AdminPostState enum.
+func (e AdminPostState) Valid() bool {
+	switch e {
+	case AdminPostStateArchived:
+		return true
+	case AdminPostStateDraft:
+		return true
+	case AdminPostStatePublished:
+		return true
+	case AdminPostStateScheduled:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AdminPostStatus.
+const (
+	AdminPostStatusArchived  AdminPostStatus = "archived"
+	AdminPostStatusDraft     AdminPostStatus = "draft"
+	AdminPostStatusPublished AdminPostStatus = "published"
+)
+
+// Valid indicates whether the value is a known member of the AdminPostStatus enum.
+func (e AdminPostStatus) Valid() bool {
+	switch e {
+	case AdminPostStatusArchived:
+		return true
+	case AdminPostStatusDraft:
+		return true
+	case AdminPostStatusPublished:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AdminProviderKind.
 const (
 	AdminProviderKindOauth2 AdminProviderKind = "oauth2"
@@ -293,6 +338,27 @@ const (
 func (e PendingApprovalStatus) Valid() bool {
 	switch e {
 	case PendingApprovalStatusPendingApproval:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PostDraftStatus.
+const (
+	PostDraftStatusArchived  PostDraftStatus = "archived"
+	PostDraftStatusDraft     PostDraftStatus = "draft"
+	PostDraftStatusPublished PostDraftStatus = "published"
+)
+
+// Valid indicates whether the value is a known member of the PostDraftStatus enum.
+func (e PostDraftStatus) Valid() bool {
+	switch e {
+	case PostDraftStatusArchived:
+		return true
+	case PostDraftStatusDraft:
+		return true
+	case PostDraftStatusPublished:
 		return true
 	default:
 		return false
@@ -562,6 +628,40 @@ type AdminPlayerStatus string
 // AdminPlayerList defines model for AdminPlayerList.
 type AdminPlayerList struct {
 	Players []AdminPlayer `json:"players"`
+}
+
+// AdminPost defines model for AdminPost.
+type AdminPost struct {
+	Body      string    `json:"body"`
+	CreatedAt time.Time `json:"created_at"`
+
+	// CreatedBy The writer's account ID.
+	CreatedBy string `json:"created_by"`
+
+	// CreatedByName Empty if the account is gone.
+	CreatedByName string     `json:"created_by_name"`
+	Id            int64      `json:"id"`
+	Pinned        bool       `json:"pinned"`
+	PublishAt     *time.Time `json:"publish_at"`
+
+	// State The status as it is now, "scheduled" for a published post whose time is still ahead.
+	State         AdminPostState  `json:"state"`
+	Status        AdminPostStatus `json:"status"`
+	Title         string          `json:"title"`
+	UpdatedAt     time.Time       `json:"updated_at"`
+	UpdatedBy     string          `json:"updated_by"`
+	UpdatedByName string          `json:"updated_by_name"`
+}
+
+// AdminPostState The status as it is now, "scheduled" for a published post whose time is still ahead.
+type AdminPostState string
+
+// AdminPostStatus defines model for AdminPost.Status.
+type AdminPostStatus string
+
+// AdminPostList defines model for AdminPostList.
+type AdminPostList struct {
+	Posts []AdminPost `json:"posts"`
 }
 
 // AdminProvider defines model for AdminProvider.
@@ -1216,6 +1316,50 @@ type Position struct {
 	Y float64 `json:"y"`
 }
 
+// Post defines model for Post.
+type Post struct {
+	// Body Markdown. Raw HTML in it is shown as text, not run.
+	Body string `json:"body"`
+	Id   int64  `json:"id"`
+
+	// Pinned Kept at the top of the news.
+	Pinned      bool      `json:"pinned"`
+	PublishedAt time.Time `json:"published_at"`
+	Title       string    `json:"title"`
+
+	// UpdatedAt When a GM last changed the post.
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// PostDraft defines model for PostDraft.
+type PostDraft struct {
+	// Body Markdown, at most 40,000 bytes. A published post needs some.
+	Body   string `json:"body"`
+	Pinned *bool  `json:"pinned,omitempty"`
+
+	// PublishAt When a published post shows; a time ahead schedules it. Left out
+	// or null publishes it now, or keeps the time of a post that was
+	// already published. A new time can't be in the past. A draft can
+	// keep a planned time, which does nothing until it is published.
+	PublishAt *time.Time `json:"publish_at"`
+
+	// PublishNow Publish at the server's time, whatever publish_at says, such as a scheduled post sent out early.
+	PublishNow *bool           `json:"publish_now,omitempty"`
+	Status     PostDraftStatus `json:"status"`
+	Title      string          `json:"title"`
+}
+
+// PostDraftStatus defines model for PostDraft.Status.
+type PostDraftStatus string
+
+// PostPage defines model for PostPage.
+type PostPage struct {
+	Posts []Post `json:"posts"`
+
+	// Total How many public posts there are in all.
+	Total int64 `json:"total"`
+}
+
 // Profile defines model for Profile.
 type Profile struct {
 	CreatedAt time.Time `json:"created_at"`
@@ -1488,7 +1632,7 @@ type Site struct {
 	Home struct {
 		JoinText string `json:"join_text"`
 
-		// Sections Which home page sections show, in order (control, fronts, join, sectors, factions).
+		// Sections Which home page sections show, in order (control, fronts, news, join, sectors, factions).
 		Sections        []string `json:"sections"`
 		ShowPlayerCount bool     `json:"show_player_count"`
 	} `json:"home"`
@@ -1497,6 +1641,7 @@ type Site struct {
 		Account string `json:"account"`
 		Admin   string `json:"admin"`
 		Map     string `json:"map"`
+		News    string `json:"news"`
 	} `json:"nav"`
 	PreviewImageUrl       *string    `json:"preview_image_url,omitempty"`
 	Scheme                SiteScheme `json:"scheme"`
@@ -1602,6 +1747,9 @@ type KeyFingerprint = string
 // PlayerID defines model for PlayerID.
 type PlayerID = string
 
+// PostID defines model for PostID.
+type PostID = int64
+
 // ProviderID defines model for ProviderID.
 type ProviderID = string
 
@@ -1635,6 +1783,15 @@ type ProviderCallbackParams struct {
 	Code             *string `form:"code,omitempty" json:"code,omitempty"`
 	Error            *string `form:"error,omitempty" json:"error,omitempty"`
 	ErrorDescription *string `form:"error_description,omitempty" json:"error_description,omitempty"`
+}
+
+// ListPostsParams defines parameters for ListPosts.
+type ListPostsParams struct {
+	// Limit At most this many posts (1 to 50, default 20).
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Offset Skip this many posts, to page back.
+	Offset *int `form:"offset,omitempty" json:"offset,omitempty"`
 }
 
 // GetWarHistoryParams defines parameters for GetWarHistory.
@@ -1680,6 +1837,12 @@ type AdminReplacePlayerKeyJSONRequestBody = KeyRequest
 
 // AdminSetPlayerRoleJSONRequestBody defines body for AdminSetPlayerRole for application/json ContentType.
 type AdminSetPlayerRoleJSONRequestBody = RoleRequest
+
+// AdminCreatePostJSONRequestBody defines body for AdminCreatePost for application/json ContentType.
+type AdminCreatePostJSONRequestBody = PostDraft
+
+// AdminUpdatePostJSONRequestBody defines body for AdminUpdatePost for application/json ContentType.
+type AdminUpdatePostJSONRequestBody = PostDraft
 
 // AdminSetSettingJSONRequestBody defines body for AdminSetSetting for application/json ContentType.
 type AdminSetSettingJSONRequestBody = SettingValue
@@ -1821,6 +1984,21 @@ type ServerInterface interface {
 	// AdminSetPlayerRole Make a player a GM, or a GM a player
 	// (PUT /api/v1/admin/players/{player}/role)
 	AdminSetPlayerRole(w http.ResponseWriter, r *http.Request, player PlayerID)
+	// AdminListPosts Every news post, drafts and scheduled ones included
+	// (GET /api/v1/admin/posts)
+	AdminListPosts(w http.ResponseWriter, r *http.Request)
+	// AdminCreatePost Write a news post
+	// (POST /api/v1/admin/posts)
+	AdminCreatePost(w http.ResponseWriter, r *http.Request)
+	// AdminDeletePost Delete a post for good
+	// (DELETE /api/v1/admin/posts/{id})
+	AdminDeletePost(w http.ResponseWriter, r *http.Request, id PostID)
+	// AdminGetPost One news post, whatever its status
+	// (GET /api/v1/admin/posts/{id})
+	AdminGetPost(w http.ResponseWriter, r *http.Request, id PostID)
+	// AdminUpdatePost Edit, publish, schedule, unpublish or archive a post
+	// (PUT /api/v1/admin/posts/{id})
+	AdminUpdatePost(w http.ResponseWriter, r *http.Request, id PostID)
 	// AdminListSettings Settings GMs can change, and the config they can't
 	// (GET /api/v1/admin/settings)
 	AdminListSettings(w http.ResponseWriter, r *http.Request)
@@ -1908,6 +2086,12 @@ type ServerInterface interface {
 	// RemoveMyPasskey Remove a passkey
 	// (DELETE /api/v1/me/passkeys/{credential})
 	RemoveMyPasskey(w http.ResponseWriter, r *http.Request, credential CredentialID)
+	// ListPosts The galaxy's news, pinned posts first, then newest first
+	// (GET /api/v1/posts)
+	ListPosts(w http.ResponseWriter, r *http.Request, params ListPostsParams)
+	// GetPost One news post
+	// (GET /api/v1/posts/{id})
+	GetPost(w http.ResponseWriter, r *http.Request, id PostID)
 	// GetSite The website's look and names
 	// (GET /api/v1/site)
 	GetSite(w http.ResponseWriter, r *http.Request)
@@ -2647,6 +2831,112 @@ func (siw *ServerInterfaceWrapper) AdminSetPlayerRole(w http.ResponseWriter, r *
 	handler.ServeHTTP(w, r)
 }
 
+// AdminListPosts operation middleware
+func (siw *ServerInterfaceWrapper) AdminListPosts(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminListPosts(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminCreatePost operation middleware
+func (siw *ServerInterfaceWrapper) AdminCreatePost(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminCreatePost(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminDeletePost operation middleware
+func (siw *ServerInterfaceWrapper) AdminDeletePost(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id PostID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminDeletePost(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminGetPost operation middleware
+func (siw *ServerInterfaceWrapper) AdminGetPost(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id PostID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminGetPost(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminUpdatePost operation middleware
+func (siw *ServerInterfaceWrapper) AdminUpdatePost(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id PostID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminUpdatePost(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // AdminListSettings operation middleware
 func (siw *ServerInterfaceWrapper) AdminListSettings(w http.ResponseWriter, r *http.Request) {
 
@@ -3219,6 +3509,78 @@ func (siw *ServerInterfaceWrapper) RemoveMyPasskey(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// ListPosts operation middleware
+func (siw *ServerInterfaceWrapper) ListPosts(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListPostsParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "offset" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "offset", r.URL.Query(), &params.Offset, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "offset"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "offset", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListPosts(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetPost operation middleware
+func (siw *ServerInterfaceWrapper) GetPost(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id PostID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetPost(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetSite operation middleware
 func (siw *ServerInterfaceWrapper) GetSite(w http.ResponseWriter, r *http.Request) {
 
@@ -3564,6 +3926,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/war/map", wrapper.GetWarMap)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/war/map/background", wrapper.GetWarMapBackground)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/site", wrapper.GetSite)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/posts", wrapper.ListPosts)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/posts/{id}", wrapper.GetPost)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/site/theme.css", wrapper.GetThemeCSS)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/site/custom.css", wrapper.GetCustomCSS)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/site/assets/{name}", wrapper.GetSiteAsset)
@@ -3602,6 +3966,11 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/v1/admin/settings/{key}", wrapper.AdminResetSetting)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1/admin/settings/{key}", wrapper.AdminSetSetting)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1/admin/settings/{key}/file", wrapper.AdminUploadSettingFile)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/admin/posts", wrapper.AdminListPosts)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/admin/posts", wrapper.AdminCreatePost)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/v1/admin/posts/{id}", wrapper.AdminDeletePost)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/admin/posts/{id}", wrapper.AdminGetPost)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1/admin/posts/{id}", wrapper.AdminUpdatePost)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/admin/audit", wrapper.AdminAuditLog)
 
 	return m

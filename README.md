@@ -31,6 +31,7 @@ GMs run the galaxy at `<public_url>/admin`:
 - **Invites:** create and revoke invite codes.
 - **Galaxy:** add, edit and remove planets on a map, with their sector, biome, position, starting owner and liberation, resistance, missions, supply lines, size on the map, and whether they're hidden from players; add, rename and remove sectors and biomes; add, rename, recolor and remove factions (and set enemies' aggression); set a planet's current owner and liberation in the war.
 - **Map:** see [The galaxy map](#the-galaxy-map).
+- **Posts:** write news for players. See [News posts](#news-posts).
 - **Settings:** galaxy name, registration mode, registration rate limit, login length, tick length, war speed and expected players. A setting changed here takes effect at once and wins over the config file until it is reset. The website's look is set here too: see [The website's look](#the-websites-look).
 - **Sign-in:** let players sign in on the website with passkeys, or with sign-in providers (OpenID Connect or OAuth2: presets for Discord, GitHub, Google and GitLab, or any other provider). See [Signing in](#signing-in).
 - **War:** pause and resume.
@@ -102,6 +103,17 @@ The war map shows each sector as a territory: the area nearer to its planets tha
 
 All of it is stored in the ruleset's `galaxy.json` (a `map` section, and fields on sectors, biomes and planets), so it can be written there by hand too. Visitors zoom with the buttons, Ctrl + scroll or a pinch, drag to move around, and turn layers on and off under the map.
 
+## News posts
+
+GMs write news in the admin panel's **Posts** page, in Markdown, with a preview. A post can be:
+
+- a **draft**, which only GMs see;
+- **published** now;
+- **scheduled** for a date and time (in the GM's time zone), after which it shows on its own. The server checks the time whenever posts are read, so a post appears on time even if the server was down at that moment. A scheduled post can be sent out early, moved back to drafts, or rescheduled;
+- **archived**, which hides it and keeps it. Deleting removes it for good.
+
+A pinned post stays at the top. Published posts show on the website's News page (`/news`), in a News box on the home page (the `news` section in Settings → Home page), and to launchers through `GET /api/v1/posts`. Raw HTML in a post is shown as text, never run. Every change goes in the audit log.
+
 ## Rulesets
 
 A ruleset is a folder of data files that defines the galaxy: factions, the map (biomes, sectors, planets, supply lines) and missions (difficulty levels, mission types). Its format is defined by the JSON Schemas in [`schemas/ruleset/v1`](schemas/ruleset/v1), and [`rulesets/example`](rulesets/example) is a small working one. Players download it as a zip whose SHA-256 is in the galaxy manifest.
@@ -145,6 +157,7 @@ deploy/                     Docker Compose setup (server + Caddy)
 internal/
   api/          REST handlers (implements the generated interface)
   admin/        GM actions on players, bans and invites
+  news/         news posts: drafts, publishing and scheduling
   settings/     settings GMs change in the admin panel
   rulesetstore/ the ruleset copy GMs edit in the admin panel
   ws/           WebSocket hub: sessions, subscriptions, fan-out

@@ -10,8 +10,9 @@
 	import HistoryChart from '#lib/HistoryChart.svelte';
 	import LayerToggles from '#lib/LayerToggles.svelte';
 	import { fetchMapLayout } from '#lib/mapLayout.ts';
+	import { excerpt } from '#lib/markdown.ts';
 	import { cap, num, site, term, word } from '#lib/site.svelte.ts';
-	import type { HistoryPoint, MapLayers, MapLayout, Planet, PlanetHistory, WarState } from '#lib/types.ts';
+	import type { HistoryPoint, MapLayers, MapLayout, Planet, PlanetHistory, Post, PostPage, WarState } from '#lib/types.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -27,8 +28,15 @@
 	let selected = $state(page.url.searchParams.get('planet') ?? '');
 	let history = $state<{ planet: string; points: HistoryPoint[] } | null>(null);
 	let copied = $state(false);
+	let latest = $state<Post[]>([]);
 
 	async function refresh() {
+		if (sections.includes('news')) {
+			// The news box is extra: if it can't load, the war still shows.
+			get<PostPage>('/api/v1/posts?limit=3')
+				.then((p) => (latest = p.posts))
+				.catch(() => {});
+		}
 		try {
 			const w = await get<WarState>('/api/v1/war');
 			const l = await fetchMapLayout(w.ruleset_version);
@@ -154,7 +162,7 @@
 		oidc: `New ${term('player', 2)} sign up with a sign-in provider.`
 	});
 	let title = $derived(site.value?.title ?? manifest.name);
-	let sections = $derived(site.value?.home.sections ?? ['control', 'fronts', 'join', 'sectors', 'factions']);
+	let sections = $derived(site.value?.home.sections ?? ['control', 'fronts', 'news', 'join', 'sectors', 'factions']);
 	let browserSignIn = $derived(manifest.auth.passkeys || manifest.auth.providers.length > 0);
 </script>
 
@@ -218,6 +226,24 @@
 			{:else if !war.major_orders.length}
 				<p class="muted">No {term('planet')} is being fought over right now. Choose a {term('planet')} on the map to see more.</p>
 			{/if}
+		</section>
+	{/if}
+{/snippet}
+
+{#snippet newsCard()}
+	{#if latest.length}
+		<section class="card news">
+			<h2>{site.value?.nav.news ?? 'News'}</h2>
+			<ul class="plain">
+				{#each latest as p (p.id)}
+					<li>
+						<a href="/news/{p.id}"><strong>{p.title}</strong></a>
+						<span class="muted small" title={when(p.published_at)}>{ago(p.published_at)}</span>
+						<p class="small">{excerpt(p.body, 140)}</p>
+					</li>
+				{/each}
+			</ul>
+			<p class="small"><a href="/news">All {(site.value?.nav.news ?? 'News').toLowerCase()} →</a></p>
 		</section>
 	{/if}
 {/snippet}
@@ -371,6 +397,8 @@
 				{#each sections as section (section)}
 					{#if section === 'fronts' && !planet}
 						{@render frontsCard()}
+					{:else if section === 'news'}
+						{@render newsCard()}
 					{:else if section === 'join'}
 						{@render joinCard()}
 					{/if}
@@ -546,6 +574,19 @@
 	}
 	.join p {
 		margin: 0 0 0.5rem;
+	}
+	.news li {
+		padding: 0.5rem 0;
+		border-bottom: 1px solid var(--line);
+	}
+	.news li a {
+		margin-right: 0.4rem;
+	}
+	.news li p {
+		margin: 0.2rem 0 0;
+	}
+	.news > p {
+		margin: 0.6rem 0 0;
 	}
 	.sectors {
 		display: grid;

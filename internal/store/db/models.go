@@ -154,6 +154,19 @@ type PlayerProgress struct {
 	Unlocks  string `json:"unlocks"`
 }
 
+type Post struct {
+	ID        int64        `json:"id"`
+	Title     string       `json:"title"`
+	Body      string       `json:"body"`
+	Pinned    int64        `json:"pinned"`
+	Status    string       `json:"status"`
+	PublishAt sql.NullTime `json:"publish_at"`
+	CreatedBy string       `json:"created_by"`
+	CreatedAt time.Time    `json:"created_at"`
+	UpdatedBy string       `json:"updated_by"`
+	UpdatedAt time.Time    `json:"updated_at"`
+}
+
 type Sector struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
