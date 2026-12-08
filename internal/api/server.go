@@ -105,6 +105,7 @@ func NewHandler(deps Deps) http.Handler {
 		War:      deps.War,
 		Admin:    deps.Admin,
 		News:     deps.News,
+		Clans:    deps.Clans,
 		Version:  deps.Version,
 		Log:      log,
 		ClientIP: s.clientIP,

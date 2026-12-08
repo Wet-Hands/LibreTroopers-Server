@@ -742,9 +742,9 @@ paths:
       summary: Your AI assistants and tokens, newest first
       description: >-
         An AI assistant reads the galaxy through the MCP endpoint at /mcp,
-        acting for you with your permissions. It connects either with a
-        token you make here, or by having you sign in through it, which
-        lists it here too.
+        acting for you, in the areas you allowed it and your roles let
+        assistants use. It connects either with a token you make here, or
+        by having you sign in through it, which lists it here too.
       security:
         - bearerAuth: []
       responses:
@@ -758,11 +758,12 @@ paths:
           $ref: "#/components/responses/Error"
     post:
       operationId: createMyAIToken
-      summary: Make a read-only AI token
+      summary: Make an AI token
       description: >-
         The response holds the token's secret, which is not stored and
         can't be shown again. The server console can't make one: a token
-        acts for your own account.
+        acts for your own account. Fails with 403 when your roles don't
+        let assistants use an area asked for, or any at all.
       security:
         - bearerAuth: []
       requestBody:
@@ -785,6 +786,25 @@ paths:
         "403":
           $ref: "#/components/responses/Error"
         "409":
+          $ref: "#/components/responses/Error"
+  /api/v1/me/ai-areas:
+    get:
+      operationId: listMyAIAreas
+      summary: The areas an AI assistant could read or write for you
+      description: >-
+        Every area, with whether your roles let assistants read or write
+        it now. Roles give AI permissions by area, and each also needs the
+        player's own permission for the area.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The areas, in order.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AIAreaList"
+        "401":
           $ref: "#/components/responses/Error"
   /api/v1/me/ai-tokens/{id}:
     delete:
@@ -829,6 +849,11 @@ paths:
           in: query
           schema:
             type: string
+        - name: scope
+          in: query
+          description: The scope the assistant asked for, space-separated.
+          schema:
+            type: string
       responses:
         "200":
           description: The assistant, and where a refusal goes.
@@ -843,9 +868,9 @@ paths:
       operationId: approveAIConnect
       summary: Let an AI assistant act for you
       description: >-
-        The player's yes to an assistant's sign-in request. Answers the
-        address to send the browser to, which takes the assistant a code
-        to swap at /oauth/token.
+        The player's yes to an assistant's sign-in request, with the areas
+        they let it use. Answers the address to send the browser to, which
+        takes the assistant a code to swap at /oauth/token.
       security:
         - bearerAuth: []
       requestBody:
@@ -2280,8 +2305,8 @@ paths:
       description: >-
         AI tokens let a player's AI assistant read the galaxy through the
         MCP endpoint at /mcp. Players manage their own under
-        /api/v1/me/ai-tokens; this lets an Administrator see and revoke
-        anyone's, such as a leaked one.
+        /api/v1/me/ai-tokens; this lets a GM with Manage AI assistants see
+        and revoke anyone's, such as a leaked one.
       tags: [admin]
       security:
         - bearerAuth: []
@@ -2300,7 +2325,7 @@ paths:
     delete:
       operationId: adminRevokeAIToken
       summary: Revoke anyone's AI token
-      description: Needs Administrator.
+      description: Needs Manage AI assistants.
       tags: [admin]
       security:
         - bearerAuth: []
@@ -4094,6 +4119,24 @@ components:
         staff:
           type: boolean
           description: Opens the admin panel.
+        ai_area:
+          type: string
+          description: >-
+            For an AI permission, the area an assistant may use with it;
+            Administrator doesn't imply AI permissions.
+        ai_mode:
+          type: string
+          enum: [read, write]
+        needs:
+          type: array
+          description: >-
+            For an AI permission, the permissions a player needs one of
+            themselves for it to do anything; empty for any player.
+          items:
+            type: string
+        ai_tools:
+          type: boolean
+          description: Assistants have tools for this area and mode yet.
     RoleList:
       type: object
       required: [roles, permissions]
@@ -4152,7 +4195,7 @@ components:
             $ref: "#/components/schemas/AIToken"
     AIToken:
       type: object
-      required: [id, player_id, name, scope, created_at]
+      required: [id, player_id, name, scopes, created_at]
       properties:
         id:
           type: string
@@ -4171,10 +4214,14 @@ components:
           description: >-
             The assistant got the token by having the player sign in
             through it, and renews it itself.
-        scope:
-          type: string
-          enum: [read]
-          description: What the token may do. "read" can only look at the war.
+        scopes:
+          type: array
+          description: >-
+            The areas the token may use, as "<area>:read" or
+            "<area>:write"; writing includes reading. It can use them only
+            while the owner's roles let assistants do so.
+          items:
+            type: string
         created_at:
           type: string
           format: date-time
@@ -4184,6 +4231,44 @@ components:
         last_used_at:
           type: string
           format: date-time
+    AIAreaList:
+      type: object
+      required: [areas]
+      properties:
+        areas:
+          type: array
+          items:
+            $ref: "#/components/schemas/AIArea"
+    AIArea:
+      type: object
+      required: [id, label]
+      properties:
+        id:
+          type: string
+        label:
+          type: string
+        read:
+          $ref: "#/components/schemas/AIAreaMode"
+        write:
+          $ref: "#/components/schemas/AIAreaMode"
+    AIAreaMode:
+      type: object
+      required: [scope, label, help, allowed, tools]
+      description: Reading or writing an area; left out where the area has no such mode.
+      properties:
+        scope:
+          type: string
+          description: The scope that allows it, such as "news:write".
+        label:
+          type: string
+        help:
+          type: string
+        allowed:
+          type: boolean
+          description: Your roles let assistants do this now.
+        tools:
+          type: boolean
+          description: Assistants have tools for it yet.
     AITokenRequest:
       type: object
       required: [name]
@@ -4198,6 +4283,14 @@ components:
           maximum: 365
           default: 30
           description: How long the token works. 0 means until revoked.
+        scopes:
+          type: array
+          description: >-
+            The areas the token may use, such as "news:read" (see
+            /api/v1/me/ai-areas). Left out, it may read every area your
+            roles let assistants read.
+          items:
+            type: string
     AITokenCreated:
       type: object
       required: [token, secret]
@@ -4211,7 +4304,7 @@ components:
             <secret>" on /mcp. Shown only this once.
     AIConnectInfo:
       type: object
-      required: [client_name, redirect_uri, redirect_host, deny_url]
+      required: [client_name, redirect_uri, redirect_host, deny_url, requested]
       properties:
         client_name:
           type: string
@@ -4226,6 +4319,13 @@ components:
         deny_url:
           type: string
           description: Where to send the browser if the player says no.
+        requested:
+          type: array
+          description: >-
+            The areas the assistant asked for, out of its scope; empty
+            when it named none.
+          items:
+            type: string
     AIConnectRequest:
       type: object
       required: [client_id, redirect_uri, code_challenge, code_challenge_method]
@@ -4240,6 +4340,14 @@ components:
           type: string
         scope:
           type: string
+          description: The scope the assistant asked for.
+        scopes:
+          type: array
+          description: >-
+            The areas the player lets the assistant use. Left out, those it
+            asked for, or if none, reading everything the roles allow.
+          items:
+            type: string
         state:
           type: string
         resource:

@@ -3,7 +3,8 @@
 // can hold several roles, each until an optional end date, and has the
 // permissions of all of them. Every player has the built-in Everyone
 // role. The built-in Gamemaster role has Administrator, which allows
-// everything.
+// everything but the AI permissions (see ai.go): what a player's AI
+// assistant may do is granted on its own, even to administrators.
 //
 // Roles are ranked: someone with Manage roles can only change roles
 // ranked below their own highest role, give them to players ranked below
@@ -12,7 +13,7 @@
 // can take Administrator away from themselves.
 //
 // The server console account (see players.ConsoleID) holds no roles: it
-// can always do everything.
+// can always do everything, but connect an AI assistant.
 package roles
 
 import (
@@ -55,6 +56,7 @@ const (
 	PublishPosts   Permission = "publish_posts"
 	ModerateClans  Permission = "moderate_clans"
 	FoundClans     Permission = "found_clans"
+	ManageAI       Permission = "manage_ai"
 )
 
 // Info describes a permission for the admin panel.
@@ -65,26 +67,33 @@ type Info struct {
 	Help  string
 	// Staff permissions open the admin panel.
 	Staff bool
+	// AIArea and AIMode say which area an AI permission opens to
+	// assistants, and how; Needs are the permissions its holder also
+	// needs, one of, for it to do anything. Empty for other permissions.
+	AIArea string
+	AIMode AIMode
+	Needs  []Permission
 }
 
 // Catalog lists every permission, in the order the admin panel shows them.
-var Catalog = []Info{
-	{Administrator, "Galaxy", "Administrator", "Can do everything, and change any role. Roles with it can't be given until a date.", true},
-	{ManageSettings, "Galaxy", "Change settings", "The Settings page: the galaxy's settings and the website's look.", true},
-	{ManageSignIn, "Galaxy", "Change sign-in", "The Sign-in page: passkeys and sign-in providers.", true},
-	{ManageGalaxy, "Galaxy", "Edit the galaxy", "The Galaxy page: planets, sectors, factions, biomes and the map.", true},
-	{ManageWar, "Galaxy", "Run the war", "Pause and resume the war, and set a planet's owner and control.", true},
-	{ViewAudit, "Galaxy", "View the audit log", "", true},
-	{ApprovePlayers, "Players", "Approve players", "Let in or turn away players waiting for approval.", true},
-	{ManageInvites, "Players", "Manage invites", "Create and revoke invite codes.", true},
-	{BanPlayers, "Players", "Ban players", "Ban and unban players ranked below them.", true},
-	{ManageAccounts, "Players", "Manage accounts", "Replace the keys of, and delete, accounts ranked below them.", true},
-	{ManageRoles, "Players", "Manage roles", "Create and change roles ranked below their own, and give them to players ranked below them.", true},
-	{WritePosts, "News", "Write posts", "Write news posts and edit their own drafts, without publishing.", true},
-	{PublishPosts, "News", "Publish posts", "Publish, schedule, edit, archive and delete any post.", true},
-	{ModerateClans, "Clans", "Moderate clans", "Rename clans, remove their logos and members, and disband them.", true},
-	{FoundClans, "Clans", "Found a clan", "Create a clan and become its leader.", false},
-}
+var Catalog = append([]Info{
+	{ID: Administrator, Group: "Galaxy", Label: "Administrator", Help: "Can do everything, and change any role. Roles with it can't be given until a date.", Staff: true},
+	{ID: ManageSettings, Group: "Galaxy", Label: "Change settings", Help: "The Settings page: the galaxy's settings and the website's look.", Staff: true},
+	{ID: ManageSignIn, Group: "Galaxy", Label: "Change sign-in", Help: "The Sign-in page: passkeys and sign-in providers.", Staff: true},
+	{ID: ManageGalaxy, Group: "Galaxy", Label: "Edit the galaxy", Help: "The Galaxy page: planets, sectors, factions, biomes and the map.", Staff: true},
+	{ID: ManageWar, Group: "Galaxy", Label: "Run the war", Help: "Pause and resume the war, and set a planet's owner and control.", Staff: true},
+	{ID: ViewAudit, Group: "Galaxy", Label: "View the audit log", Staff: true},
+	{ID: ApprovePlayers, Group: "Players", Label: "Approve players", Help: "Let in or turn away players waiting for approval.", Staff: true},
+	{ID: ManageInvites, Group: "Players", Label: "Manage invites", Help: "Create and revoke invite codes.", Staff: true},
+	{ID: BanPlayers, Group: "Players", Label: "Ban players", Help: "Ban and unban players ranked below them.", Staff: true},
+	{ID: ManageAccounts, Group: "Players", Label: "Manage accounts", Help: "Replace the keys of, and delete, accounts ranked below them.", Staff: true},
+	{ID: ManageRoles, Group: "Players", Label: "Manage roles", Help: "Create and change roles ranked below their own, and give them to players ranked below them.", Staff: true},
+	{ID: WritePosts, Group: "News", Label: "Write posts", Help: "Write news posts and edit their own drafts, without publishing.", Staff: true},
+	{ID: PublishPosts, Group: "News", Label: "Publish posts", Help: "Publish, schedule, edit, archive and delete any post.", Staff: true},
+	{ID: ModerateClans, Group: "Clans", Label: "Moderate clans", Help: "Rename clans, remove their logos and members, and disband them.", Staff: true},
+	{ID: FoundClans, Group: "Clans", Label: "Found a clan", Help: "Create a clan and become its leader."},
+	{ID: ManageAI, Group: aiGroup, Label: "Manage AI assistants", Help: "See and revoke every player's AI assistants and tokens.", Staff: true},
+}, aiInfos()...)
 
 // Known reports whether p is a permission.
 func Known(p Permission) bool {
@@ -115,9 +124,10 @@ type Role struct {
 // Builtin reports whether the role is Everyone or Gamemaster.
 func (r Role) Builtin() bool { return r.Role.Builtin != "" }
 
-// Has reports whether the role grants p (Administrator grants everything).
+// Has reports whether the role grants p. Administrator grants
+// everything but the AI permissions, which a role must list.
 func (r Role) Has(p Permission) bool {
-	return slices.Contains(r.Perms, Administrator) || slices.Contains(r.Perms, p)
+	return !IsAI(p) && slices.Contains(r.Perms, Administrator) || slices.Contains(r.Perms, p)
 }
 
 func decode(r db.Role) Role {
@@ -152,8 +162,13 @@ type Access struct {
 	Roles []Held
 }
 
-// Has reports whether the player may do p.
+// Has reports whether the player may do p. Console and Administrator
+// may do everything, but hold no AI permissions unless a role gives
+// them: see Access.AI.
 func (a Access) Has(p Permission) bool {
+	if IsAI(p) {
+		return a.perms[p]
+	}
 	return a.Console || a.perms[Administrator] || a.perms[p]
 }
 
@@ -525,9 +540,10 @@ func (s *Service) Give(ctx context.Context, actorID, playerID string, roleID int
 			return fail(http.StatusBadRequest, "invalid_request", "every player has Everyone")
 		}
 		// Otherwise a role ranked below someone could hand them, or a
-		// friend, permissions they don't have.
+		// friend, permissions they don't have. Administrators may give
+		// any, AI permissions included, as they may grant them.
 		for _, p := range role.Perms {
-			if !actor.Has(p) {
+			if !actor.Admin() && !actor.Has(p) {
 				return fail(http.StatusForbidden, "forbidden", "%s has permissions you don't have, so you can't give it", role.Name)
 			}
 		}

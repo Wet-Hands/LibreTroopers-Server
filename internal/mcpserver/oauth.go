@@ -6,11 +6,13 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/oauthex"
 
 	gauth "github.com/wet-hands/libretroopers-server/internal/auth"
+	"github.com/wet-hands/libretroopers-server/internal/roles"
 )
 
 // An assistant can connect by having the player sign in
@@ -23,7 +25,10 @@ import (
 //  2. It reads the authorization server metadata (RFC 8414) and
 //     registers itself at /oauth/register (RFC 7591).
 //  3. It opens /oauth/authorize, a page of the web UI, where the player
-//     signs in and approves it (see the api package's ApproveAIConnect).
+//     signs in, chooses the areas it may use and approves it (see the
+//     api package's ApproveAIConnect). Scopes name the areas, such as
+//     "news:read"; an assistant that asks for none, or for ones the
+//     player's roles don't allow, is offered reading what they do.
 //  4. It swaps the code it gets back for tokens at /oauth/token, with
 //     PKCE, and renews them there with its refresh token.
 //
@@ -128,7 +133,7 @@ func (s *server) resourceMetadata(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, oauthex.ProtectedResourceMetadata{
 		Resource:               s.deps.Auth.AIResource(),
 		AuthorizationServers:   []string{s.deps.Auth.AIIssuer()},
-		ScopesSupported:        []string{gauth.ScopeRead},
+		ScopesSupported:        roles.AllAIScopes(),
 		BearerMethodsSupported: []string{"header"},
 		ResourceName:           name,
 	})
@@ -159,7 +164,7 @@ func (s *server) authServerMetadata(w http.ResponseWriter, _ *http.Request) {
 		AuthorizationEndpoint:             iss + authorizePath,
 		TokenEndpoint:                     iss + tokenPath,
 		RegistrationEndpoint:              iss + registerPath,
-		ScopesSupported:                   []string{gauth.ScopeRead},
+		ScopesSupported:                   roles.AllAIScopes(),
 		ResponseTypesSupported:            []string{"code"},
 		ResponseModesSupported:            []string{"query"},
 		GrantTypesSupported:               grantTypes,
@@ -195,7 +200,7 @@ func (s *server) register(w http.ResponseWriter, r *http.Request) {
 		"grant_types":                grantTypes,
 		"response_types":             []string{"code"},
 		"token_endpoint_auth_method": "none",
-		"scope":                      gauth.ScopeRead,
+		"scope":                      strings.Join(roles.AllAIScopes(), " "),
 	})
 }
 

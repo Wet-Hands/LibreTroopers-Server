@@ -38,7 +38,7 @@ func (s *Server) CreateMyAIToken(w http.ResponseWriter, r *http.Request) {
 	if req.ExpiresInDays != nil {
 		days = *req.ExpiresInDays
 	}
-	secret, t, err := s.deps.Auth.CreateAIToken(r.Context(), p, req.Name, time.Duration(days)*24*time.Hour)
+	secret, t, err := s.deps.Auth.CreateAIToken(r.Context(), p, req.Name, derefList(req.Scopes), time.Duration(days)*24*time.Hour)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -53,13 +53,13 @@ func (s *Server) RevokeMyAIToken(w http.ResponseWriter, r *http.Request, id stri
 	if !ok {
 		return
 	}
-	// Only their own: without Administrator, another's reads as unknown.
+	// Only their own: without ManageAI, another's reads as unknown.
 	s.revokeAIToken(w, r, p, roles.Access{}, id)
 }
 
 // AdminListAITokens implements ServerInterface.
 func (s *Server) AdminListAITokens(w http.ResponseWriter, r *http.Request) {
-	if _, _, ok := s.require(w, r, roles.Administrator); !ok {
+	if _, _, ok := s.require(w, r, roles.ManageAI); !ok {
 		return
 	}
 	list, err := s.deps.Auth.AllAITokens(r.Context())
@@ -77,7 +77,7 @@ func (s *Server) AdminListAITokens(w http.ResponseWriter, r *http.Request) {
 
 // AdminRevokeAIToken implements ServerInterface.
 func (s *Server) AdminRevokeAIToken(w http.ResponseWriter, r *http.Request, id string) {
-	p, access, ok := s.require(w, r, roles.Administrator)
+	p, access, ok := s.require(w, r, roles.ManageAI)
 	if !ok {
 		return
 	}
@@ -109,7 +109,7 @@ func apiAIToken(t auth.AIToken, names map[string]string) AIToken {
 		Id:         t.ID,
 		PlayerId:   t.PlayerID,
 		Name:       t.Name,
-		Scope:      AITokenScope(t.Scope),
+		Scopes:     append([]string{}, t.Scopes...),
 		CreatedAt:  t.CreatedAt.UTC(),
 		ExpiresAt:  nullTime(t.ExpiresAt),
 		LastUsedAt: nullTime(t.LastUsedAt),
@@ -122,6 +122,50 @@ func apiAIToken(t auth.AIToken, names map[string]string) AIToken {
 		out.PlayerName = &name
 	}
 	return out
+}
+
+// ListMyAIAreas implements ServerInterface.
+func (s *Server) ListMyAIAreas(w http.ResponseWriter, r *http.Request) {
+	p, ok := s.authenticate(w, r)
+	if !ok {
+		return
+	}
+	access, err := s.deps.Roles.Access(r.Context(), p.PlayerID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	out := AIAreaList{Areas: make([]AIArea, len(roles.AIAreas))}
+	for i, a := range roles.AIAreas {
+		out.Areas[i] = AIArea{Id: a.ID, Label: a.Label}
+		for _, info := range roles.Catalog {
+			if info.AIArea != a.ID {
+				continue
+			}
+			m := &AIAreaMode{
+				Scope: roles.AIScope(a.ID, info.AIMode), Label: info.Label, Help: info.Help,
+				Allowed: access.AI(a.ID, info.AIMode), Tools: aiTools(info),
+			}
+			if info.AIMode == roles.AIRead {
+				out.Areas[i].Read = m
+			} else {
+				out.Areas[i].Write = m
+			}
+		}
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// aiTools reports whether assistants have tools for an AI permission.
+func aiTools(info roles.Info) bool {
+	a, ok := roles.FindAIArea(info.AIArea)
+	if !ok {
+		return false
+	}
+	if info.AIMode == roles.AIWrite {
+		return a.WriteTools
+	}
+	return a.ReadTools
 }
 
 // GetAIConnect implements ServerInterface.
@@ -144,6 +188,7 @@ func (s *Server) GetAIConnect(w http.ResponseWriter, r *http.Request, params Get
 		ClientName:   c.Name,
 		RedirectUri:  params.RedirectUri,
 		RedirectHost: host,
+		Requested:    append([]string{}, auth.RequestedAIScopes(deref(params.Scope))...),
 		DenyUrl: s.aiRedirect(params.RedirectUri, url.Values{
 			"error": {"access_denied"}, "error_description": {"the player said no"},
 		}, state),
@@ -166,6 +211,7 @@ func (s *Server) ApproveAIConnect(w http.ResponseWriter, r *http.Request) {
 		CodeChallenge:       req.CodeChallenge,
 		CodeChallengeMethod: req.CodeChallengeMethod,
 		Scope:               deref(req.Scope),
+		Scopes:              derefList(req.Scopes),
 		Resource:            deref(req.Resource),
 	})
 	if err != nil {
@@ -191,4 +237,12 @@ func (s *Server) aiRedirect(redirectURI string, v url.Values, state string) stri
 	q.Set("iss", s.deps.Auth.AIIssuer())
 	u.RawQuery = q.Encode()
 	return u.String()
+}
+
+// derefList returns a list, or nil when it was left out.
+func derefList(v *[]string) []string {
+	if v == nil {
+		return nil
+	}
+	return *v
 }

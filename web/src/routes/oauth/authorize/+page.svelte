@@ -11,7 +11,9 @@
 	import { fetchManifest } from '#lib/manifest.ts';
 	import { session, setToken } from '#lib/session.svelte.ts';
 	import SignIn from '#lib/SignIn.svelte';
-	import type { AIConnectApproved, AIConnectInfo, Manifest, Profile } from '#lib/types.ts';
+	import AIAreasPicker from '#lib/AIAreasPicker.svelte';
+	import { allowedAreas, defaultScopes } from '#lib/ai.ts';
+	import type { AIArea, AIConnectApproved, AIConnectInfo, Manifest, Profile } from '#lib/types.ts';
 
 	type View = 'loading' | 'error' | 'signin' | 'console' | 'ask' | 'leaving';
 	let view = $state<View>('loading');
@@ -20,6 +22,9 @@
 	let me = $state<Profile | null>(null);
 	let error = $state('');
 	let busy = $state(false);
+	let areas = $state<AIArea[]>([]);
+	let scopes = $state<string[]>([]);
+	let anyAllowed = $derived(allowedAreas(areas).length > 0);
 
 	const params = page.url.searchParams;
 	// Back here after a sign-in that leaves the page.
@@ -36,6 +41,7 @@
 				redirect_uri: params.get('redirect_uri') ?? ''
 			});
 			if (params.get('state')) q.set('state', params.get('state')!);
+			if (params.get('scope')) q.set('scope', params.get('scope')!);
 			info = await api<AIConnectInfo>('GET', `/api/v1/ai-connect?${q}`);
 		} catch (err) {
 			error = errorMessage(err);
@@ -57,11 +63,24 @@
 		}
 		try {
 			me = await api<Profile>('GET', '/api/v1/me');
+			if (me.id !== 'console') {
+				areas = (await api<{ areas: AIArea[] }>('GET', '/api/v1/me/ai-areas')).areas;
+				scopes = startingScopes();
+			}
 			view = me.id === 'console' ? 'console' : 'ask';
 		} catch {
 			setToken('');
 			view = 'signin';
 		}
+	}
+
+	// The reads the assistant asked for that the roles allow, or if it
+	// named none of those, every read they allow. Writing is never ticked
+	// for the player.
+	function startingScopes(): string[] {
+		const reads = defaultScopes(areas);
+		const asked = reads.filter((s) => info?.requested.includes(s));
+		return asked.length ? asked : reads;
 	}
 
 	async function allow() {
@@ -74,6 +93,7 @@
 				code_challenge: params.get('code_challenge') ?? '',
 				code_challenge_method: params.get('code_challenge_method') ?? '',
 				scope: params.get('scope') ?? undefined,
+				scopes,
 				state: params.get('state') ?? undefined,
 				resource: params.get('resource') ?? undefined
 			});
@@ -124,7 +144,7 @@
 		{:else if info}
 			<h1>Connect {info.client_name}?</h1>
 			<p>
-				<strong>{info.client_name}</strong> wants to look at the {term('galaxy')} for you. It will return to
+				<strong>{info.client_name}</strong> wants to use the {term('galaxy')} for you. It will return to
 				<strong class="host">{info.redirect_host}</strong>{#if appOnComputer}, an app on your computer{/if}.
 			</p>
 			<p class="muted small">
@@ -150,22 +170,25 @@
 					<button class="primary" onclick={otherAccount}>Sign in as yourself</button>
 					<button onclick={deny}>Cancel</button>
 				</div>
+			{:else if view === 'ask' && me && !anyAllowed}
+				<p class="notice">Your roles don't let you connect AI assistants. A game master can allow it in the roles.</p>
+				<div class="row">
+					<button onclick={deny}>Go back</button>
+				</div>
+				<p class="muted small">Not {me.name}? <button class="link" onclick={otherAccount}>Use another account</button></p>
 			{:else if view === 'ask' && me}
 				<div class="card grant">
-					<p>It will act as <strong>{me.name}</strong>, and can:</p>
-					<ul>
-						<li>See the war: the map, planets, sectors and their history.</li>
-						<li>See what your roles let you see in the admin panel, if anything, such as news drafts or the audit log.</li>
-					</ul>
-					<p>It <strong>can't</strong> change anything, or see how you sign in.</p>
+					<p>It will act as <strong>{me.name}</strong>. Choose what it may use:</p>
+					<AIAreasPicker {areas} bind:scopes />
 					<p class="muted small">
-						It stays connected while you use it. Disconnect it any time in <a href="/account?section=security">your account</a>, under
-						Sign-in &amp; security.
+						It never sees how you sign in, and can't change roles, bans or settings. It stays connected while you use it. Disconnect
+						it any time in <a href="/account?section=security">your account</a>, under Sign-in &amp; security; to change what it may
+						use, connect it again.
 					</p>
 				</div>
 				{#if error}<p class="error-text" role="alert">{error}</p>{/if}
 				<div class="row">
-					<button class="primary" disabled={busy} onclick={allow}>{busy ? 'Connecting…' : `Connect ${info.client_name}`}</button>
+					<button class="primary" disabled={busy || scopes.length === 0} onclick={allow}>{busy ? 'Connecting…' : `Connect ${info.client_name}`}</button>
 					<button disabled={busy} onclick={deny}>Don't connect</button>
 				</div>
 				<p class="muted small">Not {me.name}? <button class="link" onclick={otherAccount}>Use another account</button></p>
@@ -194,10 +217,6 @@
 	}
 	.grant p {
 		margin: 0.4rem 0;
-	}
-	.grant ul {
-		margin: 0.3rem 0 0.6rem;
-		padding-left: 1.2rem;
 	}
 	.notice {
 		padding: 0.6rem 0.8rem;

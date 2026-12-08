@@ -23,12 +23,43 @@
 	let groups = $derived.by(() => {
 		const out: { name: string; items: PermissionInfo[] }[] = [];
 		for (const p of catalog) {
+			if (p.ai_area) continue; // shown as the grid below
 			let g = out.find((x) => x.name === p.group);
 			if (!g) out.push((g = { name: p.group, items: [] }));
 			g.items.push(p);
 		}
 		return out;
 	});
+	// The AI permissions, by area: a row with a Read and a Write box.
+	type AIRow = { area: string; label: string; read?: PermissionInfo; write?: PermissionInfo };
+	let aiRows = $derived.by(() => {
+		const out: AIRow[] = [];
+		for (const p of catalog) {
+			if (!p.ai_area) continue;
+			let row = out.find((r) => r.area === p.ai_area);
+			if (!row) out.push((row = { area: p.ai_area, label: '' }));
+			row[p.ai_mode === 'write' ? 'write' : 'read'] = p;
+		}
+		for (const r of out) r.label = r.read ? sentence(r.read.label.replace(/^Read /, '')) : (r.write?.label ?? r.area);
+		return out;
+	});
+	let aiGroup = $derived(catalog.find((p) => p.ai_area)?.group ?? 'AI assistants');
+
+	function sentence(s: string) {
+		return s.charAt(0).toUpperCase() + s.slice(1);
+	}
+
+	// What a ticked AI permission still needs, when this role doesn't
+	// give it: the player must get it from another role.
+	function needsNote(row: AIRow): string {
+		const ticked = [row.read, row.write].filter((p) => p && perms.includes(p.id)) as PermissionInfo[];
+		if (perms.includes('administrator')) return '';
+		const missing = ticked.filter((p) => p.needs?.length && !p.needs.some((n) => perms.includes(n)));
+		if (!missing.length) return '';
+		const names = (missing[0].needs ?? []).map((n) => catalog.find((c) => c.id === n)?.label ?? n);
+		return `Does nothing unless the player also has ${names.join(' or ')}.`;
+	}
+
 	let dirty = $derived(
 		!!selected &&
 			(name !== selected.name || color !== selected.color || isPublic !== selected.public || [...perms].sort().join() !== [...selected.permissions].sort().join())
@@ -196,20 +227,16 @@
 				{/if}
 
 				{#each groups as g (g.name)}
-					<fieldset>
-						<legend>{g.name}</legend>
-						{#each g.items as p (p.id)}
-							{@const why = locked(p)}
-							<label class="perm" title={why}>
-								<input type="checkbox" checked={perms.includes(p.id)} disabled={!!why} onchange={(e) => toggle(p.id, e.currentTarget.checked)} />
-								<span>
-									<strong>{p.label}</strong>
-									{#if p.help}<span class="muted small">{p.help}</span>{/if}
-								</span>
-							</label>
-						{/each}
-					</fieldset>
+					{#if g.name === aiGroup}
+						{@render aiPermissions(g.items)}
+					{:else}
+						<fieldset>
+							<legend>{g.name}</legend>
+							{#each g.items as p (p.id)}{@render perm(p)}{/each}
+						</fieldset>
+					{/if}
 				{/each}
+				{#if !groups.some((g) => g.name === aiGroup) && aiRows.length}{@render aiPermissions([])}{/if}
 
 				{#if selected.can_manage}
 					<div class="actions">
@@ -225,6 +252,63 @@
 		{/if}
 	</div>
 {/if}
+
+{#snippet perm(p: PermissionInfo)}
+	{@const why = locked(p)}
+	<label class="perm" title={why}>
+		<input type="checkbox" checked={perms.includes(p.id)} disabled={!!why} onchange={(e) => toggle(p.id, e.currentTarget.checked)} />
+		<span>
+			<strong>{p.label}</strong>
+			{#if p.help}<span class="muted small">{p.help}</span>{/if}
+		</span>
+	</label>
+{/snippet}
+
+{#snippet aiBox(p: PermissionInfo | undefined)}
+	{#if p}
+		{@const why = locked(p)}
+		<label class="ai-box" title={why || p.help}>
+			<input
+				type="checkbox"
+				aria-label={p.label}
+				checked={perms.includes(p.id)}
+				disabled={!!why}
+				onchange={(e) => toggle(p.id, e.currentTarget.checked)}
+			/>
+			{#if !p.ai_tools}<span class="muted tiny">no tools yet</span>{/if}
+		</label>
+	{:else}
+		<span class="muted" aria-hidden="true">—</span>
+	{/if}
+{/snippet}
+
+{#snippet aiPermissions(others: PermissionInfo[])}
+	<fieldset>
+		<legend>{aiGroup}</legend>
+		{#each others as p (p.id)}{@render perm(p)}{/each}
+		<p class="muted small">
+			What the holders' AI assistants may read or write for them. Administrator doesn't include these. An assistant only gets an area
+			its player could use themselves, and only if the player allowed it when connecting it.
+		</p>
+		<table class="ai">
+			<thead><tr><th>Area</th><th>Read</th><th>Write</th></tr></thead>
+			<tbody>
+				{#each aiRows as row (row.area)}
+					{@const note = needsNote(row)}
+					<tr>
+						<td>
+							<strong>{row.label}</strong>
+							<span class="muted small">{[row.read?.help, row.write && `Write: ${row.write.help}`].filter(Boolean).join(' ')}</span>
+							{#if note}<span class="note small">{note}</span>{/if}
+						</td>
+						<td>{@render aiBox(row.read)}</td>
+						<td>{@render aiBox(row.write)}</td>
+					</tr>
+				{/each}
+			</tbody>
+		</table>
+	</fieldset>
+{/snippet}
 
 <style>
 	.toolbar h1 {
@@ -328,6 +412,42 @@
 	.perm span {
 		display: flex;
 		flex-direction: column;
+	}
+	table.ai {
+		width: 100%;
+		border-collapse: collapse;
+	}
+	table.ai th {
+		text-align: left;
+		font-weight: normal;
+		color: var(--muted);
+		font-size: 0.85rem;
+	}
+	table.ai th:not(:first-child),
+	table.ai td:not(:first-child) {
+		text-align: center;
+		width: 5.5rem;
+	}
+	table.ai td {
+		border-top: 1px solid var(--line);
+		padding: 0.4rem 0;
+		vertical-align: top;
+	}
+	table.ai td:first-child {
+		display: flex;
+		flex-direction: column;
+	}
+	.ai-box {
+		display: inline-flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 0.1rem;
+	}
+	.tiny {
+		font-size: 0.72rem;
+	}
+	.note {
+		color: var(--warn);
 	}
 	.actions {
 		display: flex;

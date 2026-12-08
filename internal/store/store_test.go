@@ -276,6 +276,66 @@ func TestAISignInMigration(t *testing.T) {
 	}
 }
 
+func TestAIPermissionsMigration(t *testing.T) {
+	ctx := context.Background()
+	s, _ := openTest(t)
+	sub, err := fs.Sub(migrations, "migrations")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := goose.NewProvider(s.dialect, s.DB, sub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.UpTo(ctx, 9); err != nil {
+		t.Fatal(err)
+	}
+	for _, stmt := range []string{
+		`INSERT INTO players (id, name, status) VALUES ('p1', 'Player', 'active')`,
+		`INSERT INTO ai_tokens (id, player_id, name, scope, token_hash, created_at) VALUES ('t1', 'p1', 'Old', 'read', x'01', CURRENT_TIMESTAMP)`,
+	} {
+		if _, err := s.DB.ExecContext(ctx, stmt); err != nil {
+			t.Fatalf("%s: %v", stmt, err)
+		}
+	}
+	if _, err := p.UpTo(ctx, 10); err != nil {
+		t.Fatal(err)
+	}
+	scan := func(query string) string {
+		t.Helper()
+		var out string
+		if err := s.DB.QueryRowContext(ctx, query).Scan(&out); err != nil {
+			t.Fatalf("%s: %v", query, err)
+		}
+		return out
+	}
+	if got := scan(`SELECT scope FROM ai_tokens WHERE id = 't1'`); got != "war_map:read account:read war:read galaxy:read news:read players:read audit:read" {
+		t.Errorf("old token's scope = %q", got)
+	}
+	if got := scan(`SELECT permissions FROM roles WHERE builtin = 'everyone'`); !strings.Contains(got, `"ai_read_war_map","ai_read_account"`) {
+		t.Errorf("Everyone = %s", got)
+	}
+	if got := scan(`SELECT permissions FROM roles WHERE builtin = 'gamemaster'`); strings.Contains(got, "ai_") {
+		t.Errorf("Gamemaster = %s", got)
+	}
+	if _, err := s.DB.ExecContext(ctx, `UPDATE roles SET permissions = '["administrator","ai_read_audit","manage_ai"]' WHERE builtin = 'gamemaster'`); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := p.DownTo(ctx, 9); err != nil {
+		t.Fatal(err)
+	}
+	if got := scan(`SELECT scope FROM ai_tokens WHERE id = 't1'`); got != "read" {
+		t.Errorf("after going down, scope = %q", got)
+	}
+	if got := scan(`SELECT group_concat(permissions, ' ') FROM roles`); strings.Contains(got, "ai_") || !strings.Contains(got, "administrator") {
+		t.Errorf("after going down, roles = %s", got)
+	}
+	if _, err := s.Migrate(ctx); err != nil {
+		t.Fatalf("up again: %v", err)
+	}
+}
+
 func TestInTxRollsBack(t *testing.T) {
 	ctx := context.Background()
 	s, _ := openTest(t)

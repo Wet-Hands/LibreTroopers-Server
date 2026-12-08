@@ -34,6 +34,32 @@ func (ts *testServer) withRole(t *testing.T, p player, name, role string) (strin
 	return id, token
 }
 
+// allowAI adds permissions to a role through the role editor, as the
+// console.
+func (ts *testServer) allowAI(t *testing.T, role string, perms ...string) {
+	t.Helper()
+	console := ts.consoleToken(t)
+	var list RoleList
+	ts.call(t, "GET", "/api/v1/admin/roles", console, nil, &list)
+	for _, r := range list.Roles {
+		if r.Name != role {
+			continue
+		}
+		d := RoleDraft{Name: r.Name, Permissions: append(r.Permissions, perms...)}
+		if resp := ts.call(t, "PUT", "/api/v1/admin/roles/"+strconv.FormatInt(r.Id, 10), console, d, nil); resp.StatusCode != http.StatusOK {
+			t.Fatalf("allow %v to %s: %d", perms, role, resp.StatusCode)
+		}
+		return
+	}
+	t.Fatalf("no role called %s", role)
+}
+
+// gmAI lets Gamemaster's assistants read everything there are tools for.
+func (ts *testServer) gmAI(t *testing.T) {
+	t.Helper()
+	ts.allowAI(t, "Gamemaster", "ai_read_galaxy", "ai_read_news", "ai_read_audit")
+}
+
 // aiToken makes an AI token with a session token.
 func (ts *testServer) aiToken(t *testing.T, session string) string {
 	t.Helper()
@@ -114,7 +140,7 @@ func TestMyAITokensAPI(t *testing.T) {
 	if resp := ts.call(t, "POST", "/api/v1/me/ai-tokens", player, AITokenRequest{Name: "Claude"}, &created); resp.StatusCode != http.StatusCreated {
 		t.Fatalf("create: %d", resp.StatusCode)
 	}
-	if created.Secret == "" || created.Token.PlayerId != playerID || created.Token.ExpiresAt == nil || created.Token.Scope != "read" || created.Token.SignedIn != nil {
+	if created.Secret == "" || created.Token.PlayerId != playerID || created.Token.ExpiresAt == nil || !slices.Equal(created.Token.Scopes, []string{"war_map:read", "account:read"}) || created.Token.SignedIn != nil {
 		t.Fatalf("created = %+v", created)
 	}
 	never := 0
@@ -162,7 +188,8 @@ func TestMyAITokensAPI(t *testing.T) {
 	}
 }
 
-// Administrators see and revoke everyone's tokens; nobody else can.
+// GMs with Manage AI assistants, which Administrator implies, see and
+// revoke everyone's tokens; nobody else can.
 func TestAdminAITokensAPI(t *testing.T) {
 	ts := newTestServer(t, config.RegistrationOpen)
 	console := ts.consoleToken(t)
@@ -224,6 +251,7 @@ func TestMCPAuth(t *testing.T) {
 
 func TestMCPTools(t *testing.T) {
 	ts := newTestServer(t, config.RegistrationOpen)
+	ts.gmAI(t)
 	_, gm := ts.gmToken(t, "Ada")
 	cs, err := ts.mcpSession(t, ts.aiToken(t, gm))
 	if err != nil {
@@ -245,7 +273,7 @@ func TestMCPTools(t *testing.T) {
 		}
 	}
 	slices.Sort(names)
-	if want := []string{"audit_log", "galaxy_overview", "list_planets", "list_posts", "planet_history"}; !slices.Equal(names, want) {
+	if want := []string{"audit_log", "galaxy_overview", "list_planets", "list_posts", "my_account", "planet_history"}; !slices.Equal(names, want) {
 		t.Fatalf("tools = %v, want %v", names, want)
 	}
 
@@ -364,6 +392,19 @@ func TestMCPTools(t *testing.T) {
 		t.Fatalf("posts = %+v", posts)
 	}
 
+	var me struct {
+		Name      string
+		Roles     []struct{ Name string }
+		Assistant []string
+	}
+	if msg := callTool(t, cs, "my_account", nil, &me); msg != "" {
+		t.Fatal(msg)
+	}
+	if me.Name != "Ada" || len(me.Roles) != 1 || me.Roles[0].Name != "Gamemaster" ||
+		!slices.Equal(me.Assistant, []string{"war_map:read", "account:read", "galaxy:read", "news:read", "audit:read"}) {
+		t.Fatalf("my_account = %+v", me)
+	}
+
 	// Reading changes nothing.
 	var after struct{ Entries []struct{ Action string } }
 	callTool(t, cs, "audit_log", map[string]any{"limit": 1}, &after)
@@ -372,13 +413,13 @@ func TestMCPTools(t *testing.T) {
 	}
 }
 
-// A token can do what its owner's roles allow: a writer sees posts but
-// not the audit log, and not hidden planets.
+// A token can do what its owner's roles let assistants do: a writer's
+// sees posts but not the audit log, and not hidden planets.
 func TestMCPPermissions(t *testing.T) {
 	ctx := context.Background()
 	ts := newTestServer(t, config.RegistrationOpen)
 	console := ts.consoleToken(t)
-	if resp := ts.call(t, "POST", "/api/v1/admin/roles", console, RoleDraft{Name: "Writer", Permissions: []string{"write_posts"}}, nil); resp.StatusCode != http.StatusCreated {
+	if resp := ts.call(t, "POST", "/api/v1/admin/roles", console, RoleDraft{Name: "Writer", Permissions: []string{"write_posts", "ai_read_news", "ai_read_audit"}}, nil); resp.StatusCode != http.StatusCreated {
 		t.Fatalf("create role: %d", resp.StatusCode)
 	}
 	_, writer := ts.withRole(t, newPlayerKey(t), "Wren", "Writer")
@@ -399,7 +440,9 @@ func TestMCPPermissions(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if msg := callTool(t, cs, "audit_log", nil, nil); !strings.Contains(msg, "don't allow viewing the audit log") {
+	// Ai_read_audit does nothing without View audit log, so the
+	// connection wasn't allowed it.
+	if msg := callTool(t, cs, "audit_log", nil, nil); !strings.Contains(msg, "didn't allow this connection to read audit log") {
 		t.Errorf("writer read the audit log: %q", msg)
 	}
 	if msg := callTool(t, cs, "list_posts", nil, nil); msg != "" {
@@ -441,18 +484,100 @@ func TestMCPPermissions(t *testing.T) {
 		t.Errorf("player sees %d planets (%q)", len(planets.Planets), msg)
 	}
 	for _, tool := range []string{"audit_log", "list_posts"} {
-		if msg := callTool(t, pcs, tool, nil, nil); !strings.Contains(msg, "don't allow") {
+		if msg := callTool(t, pcs, tool, nil, nil); !strings.Contains(msg, "didn't allow this connection") {
 			t.Errorf("player used %s: %q", tool, msg)
 		}
 	}
 
-	// A GM sees it all.
+	// Administrator alone lets a GM's assistant see no more than a
+	// player's.
 	_, gm := ts.gmToken(t, "Ada")
 	gcs, err := ts.mcpSession(t, ts.aiToken(t, gm))
 	if err != nil {
 		t.Fatal(err)
 	}
+	if msg := callTool(t, gcs, "list_planets", nil, &planets); msg != "" || len(planets.Planets) != len(rs.Planets)-1 {
+		t.Errorf("GM sees %d planets (%q)", len(planets.Planets), msg)
+	}
+	var e Error
+	if resp := ts.call(t, "POST", "/api/v1/me/ai-tokens", gm, AITokenRequest{Name: "audit", Scopes: &[]string{"audit:read"}}, &e); resp.StatusCode != http.StatusForbidden {
+		t.Errorf("GM made an audit token without the AI permission: %d", resp.StatusCode)
+	}
+
+	// With Read galaxy, it sees hidden planets, but only through a
+	// connection allowed to read the galaxy.
+	ts.allowAI(t, "Gamemaster", "ai_read_galaxy")
+	if msg := callTool(t, gcs, "list_planets", nil, &planets); msg != "" || len(planets.Planets) != len(rs.Planets)-1 {
+		t.Errorf("old connection sees %d planets (%q)", len(planets.Planets), msg)
+	}
+	gcs, err = ts.mcpSession(t, ts.aiToken(t, gm))
+	if err != nil {
+		t.Fatal(err)
+	}
 	if msg := callTool(t, gcs, "list_planets", nil, &planets); msg != "" || len(planets.Planets) != len(rs.Planets) {
 		t.Errorf("GM sees %d planets (%q)", len(planets.Planets), msg)
+	}
+
+	// A connection limited to the war map can't read the account.
+	var narrow AITokenCreated
+	if resp := ts.call(t, "POST", "/api/v1/me/ai-tokens", player, AITokenRequest{Name: "map", Scopes: &[]string{"war_map:read"}}, &narrow); resp.StatusCode != http.StatusCreated {
+		t.Fatalf("narrow token: %d", resp.StatusCode)
+	}
+	ncs, err := ts.mcpSession(t, narrow.Secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if msg := callTool(t, ncs, "my_account", nil, nil); !strings.Contains(msg, "didn't allow this connection to read your account") {
+		t.Errorf("narrow connection read the account: %q", msg)
+	}
+	if msg := callTool(t, ncs, "galaxy_overview", nil, nil); msg != "" {
+		t.Errorf("narrow connection: %q", msg)
+	}
+
+	// Taking an AI permission away stops connections that had it.
+	if resp := ts.call(t, "PUT", "/api/v1/admin/roles/"+strconv.FormatInt(ts.roleID(t, console, "Writer"), 10), console, RoleDraft{Name: "Writer", Permissions: []string{"write_posts"}}, nil); resp.StatusCode != http.StatusOK {
+		t.Fatalf("update role: %d", resp.StatusCode)
+	}
+	if msg := callTool(t, cs, "list_posts", nil, nil); !strings.Contains(msg, "don't let assistants read news") {
+		t.Errorf("writer listed posts after losing the AI permission: %q", msg)
+	}
+}
+
+// The areas list says what a player's assistant may use.
+func TestMyAIAreas(t *testing.T) {
+	ts := newTestServer(t, config.RegistrationOpen)
+	ts.allowAI(t, "Gamemaster", "ai_write_news")
+	_, gm := ts.gmToken(t, "Ada")
+	_, player := ts.register(t, newPlayerKey(t), "Bram", "")
+
+	allowed := func(token string) []string {
+		var list AIAreaList
+		if resp := ts.call(t, "GET", "/api/v1/me/ai-areas", token, nil, &list); resp.StatusCode != http.StatusOK || len(list.Areas) == 0 {
+			t.Fatalf("areas: %d", resp.StatusCode)
+		}
+		var out []string
+		for _, a := range list.Areas {
+			for _, m := range []*AIAreaMode{a.Read, a.Write} {
+				if m != nil && m.Allowed {
+					out = append(out, m.Scope)
+				}
+			}
+		}
+		return out
+	}
+	if got := allowed(player); !slices.Equal(got, []string{"war_map:read", "account:read"}) {
+		t.Errorf("player: %v", got)
+	}
+	if got := allowed(gm); !slices.Equal(got, []string{"war_map:read", "account:read", "news:read", "news:write"}) {
+		t.Errorf("GM: %v", got)
+	}
+
+	// The role editor's catalog marks AI permissions.
+	var roles RoleList
+	ts.call(t, "GET", "/api/v1/admin/roles", gm, nil, &roles)
+	i := slices.IndexFunc(roles.Permissions, func(p PermissionInfo) bool { return p.Id == "ai_publish_news" })
+	if i < 0 || roles.Permissions[i].AiArea == nil || *roles.Permissions[i].AiArea != "news_publishing" || *roles.Permissions[i].AiMode != "write" ||
+		roles.Permissions[i].Needs == nil || !slices.Equal(*roles.Permissions[i].Needs, []string{"publish_posts"}) || *roles.Permissions[i].AiTools {
+		t.Errorf("ai_publish_news = %+v", roles.Permissions[i])
 	}
 }
