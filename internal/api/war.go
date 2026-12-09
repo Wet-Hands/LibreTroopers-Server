@@ -84,7 +84,7 @@ func (s *Server) writeAdminWar(w http.ResponseWriter, r *http.Request, status in
 		EndedAt:              nullTime(st.EndedAt),
 		LastTickAt:           nullTime(st.LastTickAt),
 		NextTickAt:           snap.NextTurnAt,
-		TickMinutes:          cfg.TickMinutes,
+		TurnHours:            cfg.TurnHours,
 		WarSpeed:             cfg.WarSpeed,
 		ExpectedPlayers:      cfg.MinPlayers,
 		ActivePlayers:        active,

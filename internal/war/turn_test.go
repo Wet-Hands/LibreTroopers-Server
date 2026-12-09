@@ -31,7 +31,7 @@ func newWarTest(t *testing.T) *warTest {
 	w.svc = New(newStore(t), loadExample(t))
 	w.svc.now = func() time.Time { return w.now }
 	w.svc.rng = rand.New(rand.NewPCG(1, 2))
-	w.svc.UseConfig(func() config.War { return config.War{TickMinutes: 60, WarSpeed: 1, MinPlayers: 10} })
+	w.svc.UseConfig(func() config.War { return config.War{TurnHours: 1, WarSpeed: 1, MinPlayers: 10} })
 	if _, err := w.svc.LoadRuleset(w.ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -395,7 +395,7 @@ func TestEnemyAttacksOnTheirOwn(t *testing.T) {
 	if res.AttacksBegun != 1 || len(attacks) != 1 || attacks[0].PlanetID != "meridian" || attacks[0].Attacker != "brood" || attacks[0].Source != "enemy" {
 		t.Fatalf("turn %+v, attacks %+v", res, attacks)
 	}
-	if !attacks[0].Deadline.Equal(w.now.Add(24 * time.Hour)) {
+	if !attacks[0].Deadline.Equal(w.now.Add(48 * time.Hour)) {
 		t.Errorf("deadline = %v", attacks[0].Deadline)
 	}
 	// One at a time (max_active 1), and the lattice stays quiet.
@@ -574,7 +574,7 @@ func TestRulesDefaultsAndValidation(t *testing.T) {
 		t.Fatal(err)
 	}
 	b := r.Enemy("brood")
-	if r.AttackScope != ScopeFrontLine || !b.Automatic || b.MaxActive != 3 || b.DurationHours != 24 || b.Targeting != TargetBorder || b.Protected == nil {
+	if r.AttackScope != ScopeFrontLine || !b.Automatic || b.MaxActive != 3 || b.DurationHours != 48 || b.Targeting != TargetBorder || b.Protected == nil {
 		t.Errorf("parsed = %+v, brood = %+v", r, b)
 	}
 	if l := r.Enemy("lattice"); l.Automatic || l.MaxActive != 1 {
@@ -631,5 +631,40 @@ func TestRunPlaysDueTurns(t *testing.T) {
 	<-done
 	if s := w.state(); s.Tick != 2 {
 		t.Errorf("tick = %d", s.Tick)
+	}
+}
+
+func TestSeveralAttacksInALongTurn(t *testing.T) {
+	w := newWarTest(t)
+	w.svc.UseConfig(func() config.War { return config.War{TurnHours: 12, WarSpeed: 1, MinPlayers: 10} })
+	rate := 100.0
+	w.setRules(func(r *Rules) {
+		e := DefaultEnemyRules()
+		e.Automatic, e.AttacksPerDay, e.StartAfterHours, e.HoursBetween, e.MaxActive, e.Targeting = true, &rate, 0, 0, 2, TargetAny
+		r.Enemies["lattice"] = e
+	})
+	w.start()
+	w.now = w.now.Add(12 * time.Hour)
+	res, ran, err := w.svc.runDueTurn(w.ctx)
+	w.must(err)
+	// 50 expected in 12 hours: as many as max_active allows.
+	if !ran || res.AttacksBegun != 2 || len(w.activeAttacks()) != 2 {
+		t.Errorf("turn %+v, attacks %+v", res, w.activeAttacks())
+	}
+
+	// Spaced attacks start one a turn, however high the rate.
+	w2 := newWarTest(t)
+	w2.svc.UseConfig(func() config.War { return config.War{TurnHours: 12, WarSpeed: 1, MinPlayers: 10} })
+	w2.setRules(func(r *Rules) {
+		e := DefaultEnemyRules()
+		e.Automatic, e.AttacksPerDay, e.StartAfterHours, e.HoursBetween, e.MaxActive, e.Targeting = true, &rate, 0, 1, 3, TargetAny
+		r.Enemies["lattice"] = e
+	})
+	w2.start()
+	w2.now = w2.now.Add(12 * time.Hour)
+	res, _, err = w2.svc.runDueTurn(w2.ctx)
+	w2.must(err)
+	if res.AttacksBegun != 1 {
+		t.Errorf("spaced: %+v", res)
 	}
 }

@@ -55,6 +55,7 @@ func cmdServe(args []string) error {
 	if err != nil {
 		return err
 	}
+	warnings = append(c.configWarnings, warnings...)
 	for _, w := range warnings {
 		log.Warn(w)
 	}

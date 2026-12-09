@@ -364,8 +364,8 @@ func TestWar(t *testing.T) {
 	if resp := ts.call(t, "GET", "/api/v1/war", "", nil, &ws); resp.StatusCode != http.StatusOK {
 		t.Fatalf("war: %d", resp.StatusCode)
 	}
-	if len(ws.Planets) != 10 || len(ws.Factions) != 3 || len(ws.SupplyLines) != 12 || ws.TickMinutes != 5 || ws.RulesetVersion != "0.1.0" {
-		t.Fatalf("war = %d planets, %d factions, %d lines, tick %d, ruleset %q", len(ws.Planets), len(ws.Factions), len(ws.SupplyLines), ws.TickMinutes, ws.RulesetVersion)
+	if len(ws.Planets) != 10 || len(ws.Factions) != 3 || len(ws.SupplyLines) != 12 || ws.TurnHours != 12 || ws.RulesetVersion != "0.1.0" {
+		t.Fatalf("war = %d planets, %d factions, %d lines, turn %v h, ruleset %q", len(ws.Planets), len(ws.Factions), len(ws.SupplyLines), ws.TurnHours, ws.RulesetVersion)
 	}
 	if ws.DefenseEvents == nil || ws.MajorOrders == nil {
 		t.Error("empty lists should be [] not null")

@@ -20,7 +20,7 @@ services:
       LIBRETROOPERS_SERVER_TRUST_PROXY: "true"
       LIBRETROOPERS_RULESET_PATH: ${RULESET_PATH:-rulesets/example}
       # Any other setting: LIBRETROOPERS_<SECTION>_<KEY>, for example
-      # LIBRETROOPERS_WAR_TICK_MINUTES: "5"
+      # LIBRETROOPERS_WAR_TURN_HOURS: "12"
     volumes:
       # Database, server key and backups. Losing the server key means
       # every launcher sees a new server.

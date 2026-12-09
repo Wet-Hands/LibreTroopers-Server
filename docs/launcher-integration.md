@@ -152,7 +152,7 @@ Send `Authorization: Bearer <token>` on authenticated requests. Sessions last 24
 | `GET /api/v1/posts/<id>` | None | One published post |
 | `GET /api/v1/site` | None | The website's look as GMs set it: title, logo, colors (dark and light), fonts, and the names it uses for planets, sectors, players and so on. Use the names and colors to match the galaxy's website. |
 
-The war changes once per turn (`tick_minutes` in the war state, 5 by default; `next_tick_at` says when the next is due while the war runs), so polling `/api/v1/war` more often gains nothing. Live updates over a WebSocket come later.
+The war changes once per turn (`turn_hours` in the war state, 12 by default; `next_tick_at` says when the next is due while the war runs), so polling `/api/v1/war` more often gains nothing: refresh at `next_tick_at`, or every few minutes when it is absent. Live updates over a WebSocket come later.
 
 ### 9. Launching the game
 

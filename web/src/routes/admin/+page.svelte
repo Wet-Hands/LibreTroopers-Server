@@ -2,7 +2,7 @@
 	import { onMount } from 'svelte';
 	import { api, get } from '#lib/api.ts';
 	import AuditList from '#lib/admin/AuditList.svelte';
-	import { act, ago } from '#lib/admin/format.ts';
+	import { act, ago, hoursText } from '#lib/admin/format.ts';
 	import { can, panel, refreshOverview } from '#lib/admin/state.svelte.ts';
 	import type { AuditPage } from '#lib/types.ts';
 
@@ -68,7 +68,7 @@
 				{:else}Turn {o.war.tick}{/if}
 			</div>
 			<div class="muted">
-				Every {o.war.tick_minutes} min
+				Every {hoursText(o.war.turn_hours)}
 				{#if o.war.status === 'running' && !o.war.paused}· next turn {ago(o.war.next_tick_at)}{/if} · {o.war.planets} planets
 			</div>
 			{#if can('manage_war')}

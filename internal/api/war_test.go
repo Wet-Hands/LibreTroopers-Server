@@ -52,7 +52,7 @@ func TestAdminWarLifecycle(t *testing.T) {
 		t.Fatalf("set rules: %d", resp.StatusCode)
 	}
 	lattice := aw.Rules.Enemies["lattice"]
-	if aw.Rules.AttackScope != WarRulesAttackScopeAny || !lattice.Automatic || *lattice.AttacksPerDay != 3 || lattice.DurationHours != 24 ||
+	if aw.Rules.AttackScope != WarRulesAttackScopeAny || !lattice.Automatic || *lattice.AttacksPerDay != 3 || lattice.DurationHours != 48 ||
 		!slices.Equal(aw.Rules.End.DefeatPlanets, []string{"harbor"}) || aw.RulesUpdatedBy == nil {
 		t.Errorf("rules = %+v", aw.Rules)
 	}

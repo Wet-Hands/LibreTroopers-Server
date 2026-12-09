@@ -1396,8 +1396,10 @@ type AdminWar struct {
 	StartedTick int64          `json:"started_tick"`
 	Status      AdminWarStatus `json:"status"`
 	Tick        int64          `json:"tick"`
-	TickMinutes int            `json:"tick_minutes"`
-	WarSpeed    float64        `json:"war_speed"`
+
+	// TurnHours How long a turn lasts, in hours.
+	TurnHours float64 `json:"turn_hours"`
+	WarSpeed  float64 `json:"war_speed"`
 }
 
 // AdminWarOutcome defines model for AdminWar.Outcome.
@@ -2825,8 +2827,10 @@ type WarState struct {
 	SupplyLines [][]string `json:"supply_lines"`
 
 	// Tick The current turn's number.
-	Tick        int64 `json:"tick"`
-	TickMinutes int   `json:"tick_minutes"`
+	Tick int64 `json:"tick"`
+
+	// TurnHours How long a turn lasts, in hours.
+	TurnHours float64 `json:"turn_hours"`
 }
 
 // WarStateAttackScope front_line: players can attack enemy planets with a supply line to a planet they hold. any: every enemy planet. Planets' `attackable` says which.
@@ -2840,13 +2844,15 @@ type WarStateStatus string
 
 // WarStatus defines model for WarStatus.
 type WarStatus struct {
-	LastTickAt  *time.Time      `json:"last_tick_at,omitempty"`
-	NextTickAt  *time.Time      `json:"next_tick_at,omitempty"`
-	Paused      bool            `json:"paused"`
-	Planets     int             `json:"planets"`
-	Status      WarStatusStatus `json:"status"`
-	Tick        int64           `json:"tick"`
-	TickMinutes int             `json:"tick_minutes"`
+	LastTickAt *time.Time      `json:"last_tick_at,omitempty"`
+	NextTickAt *time.Time      `json:"next_tick_at,omitempty"`
+	Paused     bool            `json:"paused"`
+	Planets    int             `json:"planets"`
+	Status     WarStatusStatus `json:"status"`
+	Tick       int64           `json:"tick"`
+
+	// TurnHours How long a turn lasts, in hours.
+	TurnHours float64 `json:"turn_hours"`
 }
 
 // WarStatusStatus defines model for WarStatus.Status.

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"time"
 
 	"github.com/wet-hands/libretroopers-server/internal/config"
@@ -49,9 +50,24 @@ func (s *Service) random() float64 {
 	return s.rng.Float64()
 }
 
+// poisson draws from a Poisson distribution with the given mean, up to
+// limit.
+func (s *Service) poisson(mean float64, limit int) int {
+	if mean <= 0 || limit <= 0 {
+		return 0
+	}
+	floor := math.Exp(-mean)
+	k, p := 0, s.random()
+	for p > floor && k < limit {
+		k++
+		p *= s.random()
+	}
+	return k
+}
+
 // TurnLength is how long a turn lasts now.
 func (s *Service) TurnLength() time.Duration {
-	return time.Duration(s.config().TickMinutes) * time.Minute
+	return hours(s.config().TurnHours)
 }
 
 // NextTurnAt is when the next turn is due, if the war is running and not

@@ -76,7 +76,7 @@ func (s *Server) warState(snap war.Snapshot, enlisted int) WarState {
 		AttackScope:    WarStateAttackScope(snap.Rules.AttackScope),
 		Tick:           snap.State.Tick,
 		Paused:         snap.State.Paused,
-		TickMinutes:    s.cfg().War.TickMinutes,
+		TurnHours:      s.cfg().War.TurnHours,
 		RulesetVersion: rs.Info.Version,
 		Factions:       make([]Faction, len(rs.Factions)),
 		Sectors:        make([]Sector, len(snap.Sectors)),

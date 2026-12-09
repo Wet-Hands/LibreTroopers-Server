@@ -402,12 +402,12 @@ func TestAdminWarAndSettings(t *testing.T) {
 	if m.Name != "Renamed" {
 		t.Errorf("manifest name = %q", m.Name)
 	}
-	if resp := ts.call(t, "PUT", "/api/v1/admin/settings/war.tick_minutes", gm, SettingValue{Value: 7}, &st); resp.StatusCode != http.StatusOK {
-		t.Fatalf("set tick: %d", resp.StatusCode)
+	if resp := ts.call(t, "PUT", "/api/v1/admin/settings/war.turn_hours", gm, SettingValue{Value: 1.5}, &st); resp.StatusCode != http.StatusOK {
+		t.Fatalf("set turn length: %d", resp.StatusCode)
 	}
 	ts.call(t, "GET", "/api/v1/war", "", nil, &ws)
-	if ws.TickMinutes != 7 {
-		t.Errorf("tick minutes = %d", ws.TickMinutes)
+	if ws.TurnHours != 1.5 {
+		t.Errorf("turn hours = %v", ws.TurnHours)
 	}
 
 	var e Error
@@ -423,7 +423,7 @@ func TestAdminWarAndSettings(t *testing.T) {
 	}
 	var o AdminOverview
 	ts.call(t, "GET", "/api/v1/admin/overview", gm, nil, &o)
-	if len(o.OverriddenSettings) != 1 || o.OverriddenSettings[0] != "war.tick_minutes" || !o.War.Paused || o.War.TickMinutes != 7 {
+	if len(o.OverriddenSettings) != 1 || o.OverriddenSettings[0] != "war.turn_hours" || !o.War.Paused || o.War.TurnHours != 1.5 {
 		t.Errorf("overview = %+v", o)
 	}
 }

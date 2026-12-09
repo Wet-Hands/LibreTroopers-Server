@@ -84,7 +84,7 @@ Players sign in at `<public_url>/login`, and manage their keys, passkeys and lin
 
 ## The war
 
-The war moves in turns, every *Minutes per turn* (5 by default, in Settings). A new galaxy is **preparing**: nothing moves until a GM starts the war from the admin panel's War page. Upgrading a galaxy from before turns existed leaves it preparing too.
+The war moves in turns, every *Hours per turn* (12 by default, in Settings or `war.turn_hours`; decimals work, such as 0.5 for half an hour). The 5-minute `war.tick_minutes` of earlier versions is gone: a config file that still sets it gets a warning and 12-hour turns, and a turn length set in the admin panel carries over in hours. A new galaxy is **preparing**: nothing moves until a GM starts the war from the admin panel's War page. Upgrading a galaxy from before turns existed leaves it preparing too.
 
 Each turn, in one transaction:
 
@@ -102,9 +102,9 @@ The War page's tabs set the rules. Changes count from the next turn, and every c
 - **Front line:** whether players can attack only enemy planets with a supply line to a planet they hold (the default), or any enemy planet. Resistance only lowers planets players can attack, and missions elsewhere have no effect.
 - **Enemy attacks**, for each enemy faction:
   - **Attacks on its own:** off by default. GMs can start attacks for any enemy by hand either way.
-  - **When:** how many a day on average (by default 2 × its aggression), how many at once, the least time between two, and how long after the war starts the first can come.
+  - **When:** how many a day on average (by default 2 × its aggression), how many at once, the least time between two, and how long after the war starts the first can come. A long turn can start several at once, up to how many may run at once, unless they must be spaced out.
   - **Where:** planets next to its own or any player planet, picked at random, the one the players took most recently (a counterattack), or the one with the most supply lines to its planets. Some planets can be kept out of its reach.
-  - **Each attack:** hours to defend, the defense needed, defense lost per hour, and the planet's liberation once the enemy takes it. An attack keeps the numbers it started with.
+  - **Each attack:** hours to defend (48 by default: attacks are settled at the end of a turn, so keep this a few turns long), the defense needed, defense lost per hour, and the planet's liberation once the enemy takes it. An attack keeps the numbers it started with.
 - **Ending:** none by default, so the war goes on until a GM ends it. Victory when the players hold every planet or a chosen set. Defeat when they hold none, or when an enemy takes any of a chosen set (such as a home world). Or the war ends after a number of turns or at a date.
 
 A GM can also end the war with victory, defeat or neither, and then prepare a new one, optionally putting every planet back to its starting owner and liberation. Turn numbers carry on from war to war.
@@ -237,7 +237,7 @@ Rulesets are data only: the server refuses any file that isn't `.json`, `.md` or
 
 ## Configuration
 
-One TOML file (see [`config.example.toml`](config.example.toml)). Registration defaults to `approval`. Any key can be overridden with an environment variable named `LIBRETROOPERS_<SECTION>_<KEY>`, for example `LIBRETROOPERS_WAR_TICK_MINUTES=10`. Lists are comma-separated. Settings changed in the admin panel win over both; the panel shows which ones are changed and can reset them.
+One TOML file (see [`config.example.toml`](config.example.toml)). Registration defaults to `approval`. Any key can be overridden with an environment variable named `LIBRETROOPERS_<SECTION>_<KEY>`, for example `LIBRETROOPERS_WAR_TURN_HOURS=6`. Lists are comma-separated. Settings changed in the admin panel win over both; the panel shows which ones are changed and can reset them.
 
 SQLite is the only database for now. `database.driver` exists so that others can be added later without changing the config format.
 
@@ -281,7 +281,7 @@ internal/
   ws/           WebSocket hub: sessions, subscriptions, fan-out
   auth/         challenges, tokens, registration modes, OIDC
   players/      profiles, progression, probation
-  war/          galaxy state, tick loop, events, major orders
+  war/          galaxy state, turn loop, rules, attacks, events
   ruleset/      load, validate and hash the ruleset
   lobby/        matchmaking, lobby state, signaling relay
   missions/     tickets, result reports, validation

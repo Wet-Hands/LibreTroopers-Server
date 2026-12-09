@@ -303,8 +303,9 @@ func get_me() -> Dictionary:
 	return {"ok": true, "player": player}
 
 
-## The whole war state. It changes once per tick (war.tick_minutes), so
-## poll no more often than that.
+## The whole war state. It changes once per turn: war.next_tick_at says
+## when the next is due (war.turn_hours apart), so poll no more often
+## than that.
 func get_war() -> Dictionary:
 	var r: Dictionary = await _request(HTTPClient.METHOD_GET, "/api/v1/war")
 	if r.code != 200:

@@ -167,7 +167,7 @@ func (s *Service) playTurn(ctx context.Context, q *db.Queries, state db.WarState
 	res.Contributions, res.ActivePlayers = len(contribs), int(active)
 
 	cfg := s.config()
-	tickHours := float64(cfg.TickMinutes) / 60
+	tickHours := cfg.TurnHours
 	player := t.rs.PlayerFaction().ID
 	sums := map[string][]float64{}
 	for _, c := range contribs {
@@ -313,58 +313,71 @@ func (t *turn) enemyAttacks(tickHours float64) (int, error) {
 		case !errors.Is(err, sql.ErrNoRows):
 			return begun, err
 		}
-		// A Poisson process at the faction's rate: the chance of at least
-		// one attack this turn.
-		chance := 1 - math.Exp(-e.AttackRate(f)*tickHours/24)
-		if t.s.random() >= chance {
-			continue
+		// A Poisson process at the faction's rate: how many attacks start
+		// this turn. Attacks that must be spaced out start one a turn.
+		limit := e.MaxActive - activeBy[f.ID]
+		if e.HoursBetween > 0 {
+			limit = 1
 		}
-
-		targets := t.targets(f.ID, e, player, underAttack)
-		if len(targets) == 0 {
-			continue
-		}
-		var target string
-		switch e.Choice {
-		case ChooseNewest:
-			if newest == nil {
-				if newest, err = latestCaptures(t.ctx, t.q); err != nil {
-					return begun, err
-				}
-				for _, ev := range t.events { // taken this turn: newest of all
-					if ev.Kind == EventPlanetCaptured {
-						newest[ev.PlanetID.String] = math.MaxInt64
-					}
-				}
+		count := t.s.poisson(e.AttackRate(f)*tickHours/24, limit)
+		for range count {
+			target, err := t.pickTarget(f.ID, e, player, underAttack, &newest)
+			if err != nil {
+				return begun, err
 			}
-			target = slices.MaxFunc(targets, func(a, b string) int { return cmp.Compare(newest[a], newest[b]) })
-		case ChooseExposed:
-			links := t.links(f.ID)
-			best := 0
-			for _, id := range targets {
-				best = max(best, links[id])
+			if target == "" {
+				break
 			}
-			targets = slices.DeleteFunc(targets, func(id string) bool { return links[id] < best })
-			target = targets[int(t.s.random()*float64(len(targets)))%len(targets)]
-		default:
-			target = targets[int(t.s.random()*float64(len(targets)))%len(targets)]
+			a, err := t.q.InsertDefenseEvent(t.ctx, db.InsertDefenseEventParams{
+				PlanetID: target, Attacker: f.ID,
+				TargetProgress: e.Target, DecayPerHour: e.DecayPerHour, LossLiberation: e.LossLiberation,
+				Deadline: t.now.Add(hours(e.DurationHours)), Source: "enemy",
+				StartedAt: t.now, StartedTick: t.tick,
+			})
+			if err != nil {
+				return begun, err
+			}
+			t.attacks = append(t.attacks, a)
+			underAttack[target] = true
+			activeBy[f.ID]++
+			begun++
+			t.event(EventAttackStarted, target, f.ID, map[string]any{"attack": a.ID, "deadline": a.Deadline})
 		}
-		a, err := t.q.InsertDefenseEvent(t.ctx, db.InsertDefenseEventParams{
-			PlanetID: target, Attacker: f.ID,
-			TargetProgress: e.Target, DecayPerHour: e.DecayPerHour, LossLiberation: e.LossLiberation,
-			Deadline: t.now.Add(hours(e.DurationHours)), Source: "enemy",
-			StartedAt: t.now, StartedTick: t.tick,
-		})
-		if err != nil {
-			return begun, err
-		}
-		t.attacks = append(t.attacks, a)
-		underAttack[target] = true
-		activeBy[f.ID]++
-		begun++
-		t.event(EventAttackStarted, target, f.ID, map[string]any{"attack": a.ID, "deadline": a.Deadline})
 	}
 	return begun, nil
+}
+
+// pickTarget chooses the planet an enemy attacks next, or "" if it can
+// reach none. newest is filled in the first time it is needed.
+func (t *turn) pickTarget(faction string, e EnemyRules, player string, underAttack map[string]bool, newest *map[string]int64) (string, error) {
+	targets := t.targets(faction, e, player, underAttack)
+	if len(targets) == 0 {
+		return "", nil
+	}
+	switch e.Choice {
+	case ChooseNewest:
+		if *newest == nil {
+			m, err := latestCaptures(t.ctx, t.q)
+			if err != nil {
+				return "", err
+			}
+			for _, ev := range t.events { // taken this turn: newest of all
+				if ev.Kind == EventPlanetCaptured {
+					m[ev.PlanetID.String] = math.MaxInt64
+				}
+			}
+			*newest = m
+		}
+		return slices.MaxFunc(targets, func(a, b string) int { return cmp.Compare((*newest)[a], (*newest)[b]) }), nil
+	case ChooseExposed:
+		links := t.links(faction)
+		best := 0
+		for _, id := range targets {
+			best = max(best, links[id])
+		}
+		targets = slices.DeleteFunc(targets, func(id string) bool { return links[id] < best })
+	}
+	return targets[int(t.s.random()*float64(len(targets)))%len(targets)], nil
 }
 
 // targets lists the player planets an enemy could attack now, in ID order.

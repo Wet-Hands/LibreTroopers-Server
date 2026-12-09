@@ -116,6 +116,8 @@ type common struct {
 	fset       *flag.FlagSet
 	configPath string
 	cfg        config.Config
+	// configWarnings are about keys the config sets that are no longer used.
+	configWarnings []string
 }
 
 func newCommon(name string) *common {
@@ -139,11 +141,11 @@ func (c *common) parse(args []string) error {
 			c.configPath = ""
 		}
 	}
-	cfg, err := config.Load(path, os.Environ())
+	cfg, warnings, err := config.LoadWithWarnings(path, os.Environ())
 	if err != nil {
 		return err
 	}
-	c.cfg = cfg
+	c.cfg, c.configWarnings = cfg, warnings
 	return nil
 }
 

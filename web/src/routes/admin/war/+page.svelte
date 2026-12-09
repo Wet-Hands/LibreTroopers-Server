@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { api, get } from '#lib/api.ts';
-	import { act, ago, when } from '#lib/admin/format.ts';
+	import { act, ago, hoursText, when } from '#lib/admin/format.ts';
 	import { can, refreshOverview } from '#lib/admin/state.svelte.ts';
 	import { cap, term } from '#lib/site.svelte.ts';
 	import type { AdminAttack, AdminWar, EnemyRules, WarOutcome, WarRules, WarTurnResult } from '#lib/types.ts';
@@ -69,7 +69,7 @@
 	}
 
 	async function start() {
-		if (!confirm(`Start the war? ${cap(term('turn', 2))} run every ${war?.tick_minutes} minutes from now.`)) return;
+		if (!confirm(`Start the war? A ${term('turn')} ends every ${hoursText(war?.turn_hours ?? 12)} from now.`)) return;
 		await action('POST', '/api/v1/admin/war/start', undefined, 'The war has started');
 	}
 
@@ -218,7 +218,7 @@
 
 	{#if war.status === 'preparing'}
 		<p class="intro">
-			The war hasn't started. Set the rules below, then start it: {term('turn', 2)} run every {war.tick_minutes} minutes from then on.
+			The war hasn't started. Set the rules below, then start it: a {term('turn')} ends every {hoursText(war.turn_hours)} from then on.
 			<button class="link" disabled={busy} onclick={() => prepareDialog?.showModal()}>Put every planet back to its starting owner…</button>
 		</p>
 	{/if}
@@ -237,7 +237,7 @@
 				{#if war.status !== 'running'}—{:else if war.paused}<span class="badge warn">Paused</span>{:else}{countdown(war.next_tick_at, now)}{/if}
 			</div>
 			<div class="muted">
-				Every {war.tick_minutes} min · last {ago(war.last_tick_at)}
+				Every {hoursText(war.turn_hours)} · last {ago(war.last_tick_at)}
 			</div>
 		</div>
 		<div class="card">
@@ -297,7 +297,7 @@
 						</label>
 						<label class="field">
 							<span>Hours to defend</span>
-							<input type="number" min="0.05" step="any" bind:value={atkHours} placeholder={String(atkDefaults?.duration_hours ?? 24)} />
+							<input type="number" min="0.05" step="any" bind:value={atkHours} placeholder={String(atkDefaults?.duration_hours ?? 48)} />
 						</label>
 						<label class="field">
 							<span>Defense needed</span>

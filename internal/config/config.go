@@ -2,7 +2,7 @@
 // environment variable overrides on top of it.
 //
 // Every key can be overridden with LIBRETROOPERS_<SECTION>_<KEY>, for
-// example LIBRETROOPERS_DATABASE_DSN or LIBRETROOPERS_WAR_TICK_MINUTES.
+// example LIBRETROOPERS_DATABASE_DSN or LIBRETROOPERS_WAR_TURN_HOURS.
 // List values are comma-separated.
 package config
 
@@ -64,9 +64,10 @@ type Server struct {
 
 // War holds the GM's pacing settings for the war simulation.
 type War struct {
-	TickMinutes int     `toml:"tick_minutes"`
-	WarSpeed    float64 `toml:"war_speed"`
-	MinPlayers  int     `toml:"min_players"`
+	// TurnHours is how long a turn lasts.
+	TurnHours  float64 `toml:"turn_hours"`
+	WarSpeed   float64 `toml:"war_speed"`
+	MinPlayers int     `toml:"min_players"`
 }
 
 // Database selects and locates the database.
@@ -113,9 +114,9 @@ func Default() Config {
 			DataDir: "data",
 		},
 		War: War{
-			TickMinutes: 5,
-			WarSpeed:    1.0,
-			MinPlayers:  20,
+			TurnHours:  12,
+			WarSpeed:   1.0,
+			MinPlayers: 20,
 		},
 		Database: Database{
 			Driver: DriverSQLite,
@@ -138,23 +139,52 @@ func Default() Config {
 // environment overrides from environ (as os.Environ returns), and
 // validates the result.
 func Load(path string, environ []string) (Config, error) {
+	cfg, _, err := LoadWithWarnings(path, environ)
+	return cfg, err
+}
+
+// removed are keys older versions read, and why they are ignored now.
+var removed = map[string]string{
+	"war.tick_minutes": "war.tick_minutes is no longer used: turns last war.turn_hours (12 by default)",
+}
+
+// LoadWithWarnings is Load that also reports keys it ignored because
+// they were removed.
+func LoadWithWarnings(path string, environ []string) (Config, []string, error) {
 	cfg := Default()
+	var warnings []string
 	if path != "" {
 		md, err := toml.DecodeFile(path, &cfg)
 		if err != nil {
-			return Config{}, fmt.Errorf("read config %s: %w", path, err)
+			return Config{}, nil, fmt.Errorf("read config %s: %w", path, err)
 		}
-		if undecoded := md.Undecoded(); len(undecoded) > 0 {
-			return Config{}, fmt.Errorf("config %s: unknown keys: %v", path, undecoded)
+		var unknown []string
+		for _, k := range md.Undecoded() {
+			if why, ok := removed[k.String()]; ok {
+				warnings = append(warnings, fmt.Sprintf("config %s: %s", path, why))
+				continue
+			}
+			unknown = append(unknown, k.String())
+		}
+		if len(unknown) > 0 {
+			return Config{}, nil, fmt.Errorf("config %s: unknown keys: %v", path, unknown)
+		}
+	}
+	for key, why := range removed {
+		name := strings.ToUpper(EnvPrefix + "_" + strings.ReplaceAll(key, ".", "_"))
+		for _, kv := range environ {
+			if strings.HasPrefix(kv, name+"=") {
+				warnings = append(warnings, name+": "+why)
+			}
 		}
 	}
 	if err := applyEnv(&cfg, environ); err != nil {
-		return Config{}, err
+		return Config{}, nil, err
 	}
 	if err := cfg.Validate(); err != nil {
-		return Config{}, err
+		return Config{}, nil, err
 	}
-	return cfg, nil
+	return cfg, warnings, nil
 }
 
 // Validate reports every invalid setting at once.
@@ -174,8 +204,8 @@ func (c Config) Validate() error {
 	if c.Server.DataDir == "" {
 		errs = append(errs, errors.New("server.data_dir is empty"))
 	}
-	if c.War.TickMinutes <= 0 {
-		errs = append(errs, errors.New("war.tick_minutes must be positive"))
+	if c.War.TurnHours <= 0 {
+		errs = append(errs, errors.New("war.turn_hours must be positive"))
 	}
 	if c.War.WarSpeed <= 0 {
 		errs = append(errs, errors.New("war.war_speed must be positive"))

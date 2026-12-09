@@ -38,7 +38,7 @@ func (s *server) addTools(m *mcp.Server) {
 	mcp.AddTool(m, &mcp.Tool{
 		Name:        "galaxy_overview",
 		Title:       "Galaxy overview",
-		Description: "The galaxy at a glance: war status (preparing, running or ended; turn, paused, next turn, which planets players can attack, turn length, war speed), the ruleset, every faction with the planets it holds, every sector with who controls it, biomes, mission types, active defense events and major orders, and player counts. Call this first.",
+		Description: "The galaxy at a glance: war status (preparing, running or ended; turn, paused, next turn, which planets players can attack, turn length in hours, war speed), the ruleset, every faction with the planets it holds, every sector with who controls it, biomes, mission types, active defense events and major orders, and player counts. Call this first.",
 		Annotations: readOnly,
 	}, s.galaxyOverview)
 	mcp.AddTool(m, &mcp.Tool{
@@ -98,7 +98,7 @@ type warStatus struct {
 	LastTickAt      string  `json:"last_tick_at,omitempty"`
 	NextTickAt      string  `json:"next_tick_at,omitempty" jsonschema:"when the next turn is due, while the war runs"`
 	AttackScope     string  `json:"attack_scope" jsonschema:"front_line: players can attack enemy planets with a supply line to a planet they hold; any: every enemy planet"`
-	TickMinutes     int     `json:"tick_minutes"`
+	TurnHours       float64 `json:"turn_hours" jsonschema:"how long a turn lasts"`
 	WarSpeed        float64 `json:"war_speed" jsonschema:"multiplier on how fast liberation moves"`
 	ExpectedPlayers int     `json:"expected_players" jsonschema:"how many players the GM expects; scales the war's pace"`
 	Planets         int     `json:"planets"`
@@ -184,7 +184,7 @@ func (s *server) galaxyOverview(ctx context.Context, req *mcp.CallToolRequest, _
 		War: warStatus{
 			Status: snap.State.Status, Outcome: snap.State.Outcome.String, AttackScope: snap.Rules.AttackScope,
 			Tick: snap.State.Tick, Paused: snap.State.Paused,
-			TickMinutes: cfg.War.TickMinutes, WarSpeed: cfg.War.WarSpeed, ExpectedPlayers: cfg.War.MinPlayers,
+			TurnHours: cfg.War.TurnHours, WarSpeed: cfg.War.WarSpeed, ExpectedPlayers: cfg.War.MinPlayers,
 			Planets: len(snap.Planets),
 		},
 		Ruleset:       rulesetInfo{ID: rs.Info.ID, Name: rs.Info.Name, Version: rs.Info.Version},

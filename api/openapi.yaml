@@ -901,7 +901,7 @@ paths:
       operationId: getWar
       summary: Full current war state
       description: |
-        Public. The war changes once per turn (see `tick_minutes` and
+        Public. The war changes once per turn (see `turn_hours` and
         `next_tick_at`), so polling more often than that gains nothing.
       responses:
         "200":
@@ -3623,7 +3623,7 @@ components:
             type: string
     WarState:
       type: object
-      required: [status, tick, paused, tick_minutes, attack_scope, ruleset_version, enlisted, factions, sectors, biomes, mission_types, planets, supply_lines, defense_events, major_orders, events]
+      required: [status, tick, paused, turn_hours, attack_scope, ruleset_version, enlisted, factions, sectors, biomes, mission_types, planets, supply_lines, defense_events, major_orders, events]
       properties:
         status:
           type: string
@@ -3660,8 +3660,10 @@ components:
           type: string
           format: date-time
           nullable: true
-        tick_minutes:
-          type: integer
+        turn_hours:
+          type: number
+          format: double
+          description: How long a turn lasts, in hours.
         ruleset_version:
           type: string
         enlisted:
@@ -3947,7 +3949,7 @@ components:
           format: int64
     WarStatus:
       type: object
-      required: [status, tick, paused, tick_minutes, planets]
+      required: [status, tick, paused, turn_hours, planets]
       properties:
         status:
           type: string
@@ -3960,8 +3962,10 @@ components:
           format: int64
         paused:
           type: boolean
-        tick_minutes:
-          type: integer
+        turn_hours:
+          type: number
+          format: double
+          description: How long a turn lasts, in hours.
         last_tick_at:
           type: string
           format: date-time
@@ -5496,7 +5500,7 @@ components:
           maximum: 100
     AdminWar:
       type: object
-      required: [status, tick, started_tick, paused, tick_minutes, war_speed, expected_players, active_players, pending_contributions, rules, factions, planets, attacks]
+      required: [status, tick, started_tick, paused, turn_hours, war_speed, expected_players, active_players, pending_contributions, rules, factions, planets, attacks]
       properties:
         status:
           type: string
@@ -5525,8 +5529,10 @@ components:
         next_tick_at:
           type: string
           format: date-time
-        tick_minutes:
-          type: integer
+        turn_hours:
+          type: number
+          format: double
+          description: How long a turn lasts, in hours.
         war_speed:
           type: number
           format: double

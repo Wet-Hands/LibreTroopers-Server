@@ -131,7 +131,7 @@ func DefaultEnemyRules() EnemyRules {
 		Targeting:       TargetBorder,
 		Choice:          ChooseRandom,
 		Protected:       []string{},
-		DurationHours:   24,
+		DurationHours:   48,
 		Target:          100,
 	}
 }

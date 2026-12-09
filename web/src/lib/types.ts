@@ -157,7 +157,7 @@ export interface WarStatus {
   next_tick_at?: string;
   paused: boolean;
   tick: number;
-  tick_minutes: number;
+  turn_hours: number;
   last_tick_at?: string;
   planets: number;
 }
@@ -635,7 +635,7 @@ export interface WarState {
   tick: number;
   paused: boolean;
   last_tick_at?: string | null;
-  tick_minutes: number;
+  turn_hours: number;
   ruleset_version: string;
   enlisted: number;
   factions: Faction[];
@@ -947,7 +947,7 @@ export interface AdminWar {
   ended_at?: string;
   last_tick_at?: string;
   next_tick_at?: string;
-  tick_minutes: number;
+  turn_hours: number;
   war_speed: number;
   expected_players: number;
   active_players: number;

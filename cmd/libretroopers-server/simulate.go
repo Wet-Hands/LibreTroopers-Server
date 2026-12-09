@@ -99,7 +99,7 @@ func cmdSimulate(args []string) error {
 			planet, owner, liberation, resistance = p.Name, p.OwnerFaction, p.Liberation, p.Resistance
 		}
 	}
-	turnHours := float64(cfg.TickMinutes) / 60
+	turnHours := cfg.TurnHours
 	scale := fmt.Sprintf("war speed %g ÷ %d players", cfg.WarSpeed, n)
 	switch {
 	case owner == rs.PlayerFaction().ID:
