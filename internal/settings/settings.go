@@ -107,7 +107,7 @@ var configDefs = []Def{
 		set:  func(c *config.Config, v any) { c.Auth.SessionHours = v.(int) },
 	},
 	{
-		Key: "war.tick_minutes", Group: "War", Label: "Minutes per war tick", Kind: KindInt, Min: 1, Max: 24 * 60,
+		Key: "war.tick_minutes", Group: "War", Label: "Minutes per turn", Kind: KindInt, Min: 1, Max: 24 * 60,
 		Help: "How often the war advances.",
 		get:  func(c *config.Config) any { return c.War.TickMinutes },
 		set:  func(c *config.Config, v any) { c.War.TickMinutes = v.(int) },

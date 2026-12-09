@@ -387,3 +387,35 @@ func TestOpenRejectsUnknownDriver(t *testing.T) {
 		t.Fatal("want error")
 	}
 }
+
+func TestWarTurnsMigration(t *testing.T) {
+	ctx := context.Background()
+	s, _ := openTest(t)
+	sub, err := fs.Sub(migrations, "migrations")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := goose.NewProvider(s.dialect, s.DB, sub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.UpTo(ctx, 11); err != nil {
+		t.Fatal(err)
+	}
+	var status, rules string
+	if err := s.DB.QueryRowContext(ctx, `SELECT status FROM war_state`).Scan(&status); err != nil || status != "preparing" {
+		t.Errorf("status = %q, %v", status, err)
+	}
+	if err := s.DB.QueryRowContext(ctx, `SELECT rules FROM war_rules`).Scan(&rules); err != nil || rules != "{}" {
+		t.Errorf("rules = %q, %v", rules, err)
+	}
+	if _, err := s.DB.ExecContext(ctx, `UPDATE war_state SET status = 'won'`); err == nil {
+		t.Error("an unknown status was accepted")
+	}
+	if _, err := p.DownTo(ctx, 10); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Migrate(ctx); err != nil {
+		t.Fatalf("up again: %v", err)
+	}
+}

@@ -18,6 +18,7 @@ import (
 	"github.com/wet-hands/libretroopers-server/internal/admin"
 	"github.com/wet-hands/libretroopers-server/internal/api"
 	"github.com/wet-hands/libretroopers-server/internal/auth"
+	"github.com/wet-hands/libretroopers-server/internal/config"
 	"github.com/wet-hands/libretroopers-server/internal/news"
 	"github.com/wet-hands/libretroopers-server/internal/ruleset"
 	"github.com/wet-hands/libretroopers-server/internal/rulesetstore"
@@ -89,6 +90,8 @@ func cmdServe(args []string) error {
 
 	warSvc := war.New(st, rs)
 	warSvc.UseRulesetStore(files)
+	warSvc.UseConfig(func() config.War { return settingsSvc.Config().War })
+	warSvc.UseLogger(log)
 	loaded, err := warSvc.LoadRuleset(ctx)
 	if err != nil {
 		return fmt.Errorf("load ruleset into the galaxy: %w", err)
@@ -104,6 +107,8 @@ func cmdServe(args []string) error {
 	if err != nil {
 		return err
 	}
+
+	go warSvc.Run(ctx)
 
 	authSvc := auth.New(st, settingsSvc.Config, key.PublicString())
 	authSvc.SetLogger(log)

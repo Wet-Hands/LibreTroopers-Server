@@ -120,13 +120,21 @@ type ClanRole struct {
 }
 
 type DefenseEvent struct {
-	ID             int64     `json:"id"`
-	PlanetID       string    `json:"planet_id"`
-	Attacker       string    `json:"attacker"`
-	Progress       float64   `json:"progress"`
-	TargetProgress float64   `json:"target_progress"`
-	Deadline       time.Time `json:"deadline"`
-	Status         string    `json:"status"`
+	ID             int64         `json:"id"`
+	PlanetID       string        `json:"planet_id"`
+	Attacker       string        `json:"attacker"`
+	Progress       float64       `json:"progress"`
+	TargetProgress float64       `json:"target_progress"`
+	DecayPerHour   float64       `json:"decay_per_hour"`
+	LossLiberation float64       `json:"loss_liberation"`
+	Deadline       time.Time     `json:"deadline"`
+	Status         string        `json:"status"`
+	Source         string        `json:"source"`
+	StartedBy      string        `json:"started_by"`
+	StartedAt      time.Time     `json:"started_at"`
+	StartedTick    int64         `json:"started_tick"`
+	ResolvedAt     sql.NullTime  `json:"resolved_at"`
+	ResolvedTick   sql.NullInt64 `json:"resolved_tick"`
 }
 
 type Invite struct {
@@ -285,12 +293,39 @@ type SupplyLine struct {
 	PlanetB string `json:"planet_b"`
 }
 
+type WarContribution struct {
+	ID          int64          `json:"id"`
+	PlanetID    string         `json:"planet_id"`
+	Amount      float64        `json:"amount"`
+	Source      string         `json:"source"`
+	PlayerID    sql.NullString `json:"player_id"`
+	CreatedAt   time.Time      `json:"created_at"`
+	AppliedTick sql.NullInt64  `json:"applied_tick"`
+}
+
+type WarEvent struct {
+	ID       int64          `json:"id"`
+	Tick     int64          `json:"tick"`
+	At       time.Time      `json:"at"`
+	Kind     string         `json:"kind"`
+	PlanetID sql.NullString `json:"planet_id"`
+	Faction  sql.NullString `json:"faction"`
+	Details  string         `json:"details"`
+}
+
 type WarHistory struct {
 	Tick         int64     `json:"tick"`
 	PlanetID     string    `json:"planet_id"`
 	Liberation   float64   `json:"liberation"`
 	OwnerFaction string    `json:"owner_faction"`
 	RecordedAt   time.Time `json:"recorded_at"`
+}
+
+type WarRule struct {
+	ID        int64        `json:"id"`
+	Rules     string       `json:"rules"`
+	UpdatedBy string       `json:"updated_by"`
+	UpdatedAt sql.NullTime `json:"updated_at"`
 }
 
 type WarState struct {
@@ -302,4 +337,10 @@ type WarState struct {
 	RulesetVersion sql.NullString `json:"ruleset_version"`
 	RulesetSha256  sql.NullString `json:"ruleset_sha256"`
 	RulesetEditSeq int64          `json:"ruleset_edit_seq"`
+	Status         string         `json:"status"`
+	Outcome        sql.NullString `json:"outcome"`
+	StartedAt      sql.NullTime   `json:"started_at"`
+	StartedTick    int64          `json:"started_tick"`
+	EndedAt        sql.NullTime   `json:"ended_at"`
+	PausedAt       sql.NullTime   `json:"paused_at"`
 }

@@ -126,7 +126,10 @@ func (s *Server) AdminOverview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cfg := s.cfg()
-	status := WarStatus{Tick: snap.State.Tick, Paused: snap.State.Paused, TickMinutes: cfg.War.TickMinutes, Planets: len(snap.Planets)}
+	status := WarStatus{
+		Status: WarStatusStatus(snap.State.Status), Tick: snap.State.Tick, Paused: snap.State.Paused,
+		TickMinutes: cfg.War.TickMinutes, Planets: len(snap.Planets), NextTickAt: snap.NextTurnAt,
+	}
 	if snap.State.LastTickAt.Valid {
 		t := snap.State.LastTickAt.Time.UTC()
 		status.LastTickAt = &t

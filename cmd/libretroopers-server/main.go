@@ -49,6 +49,10 @@ GM tools (the admin panel at <public_url>/admin does all this and more):
                                   Create an invite code (registration = "invite")
   planet set <id> [-owner f] [-liberation n]
                                   Set a planet's owner or liberation
+  simulate <planet> [-missions n] [-type t] [-difficulty n] [-objectives 0-1]
+                                  Queue made-up mission results for the next
+                                  turn, to test and tune the war (the war
+                                  must be running)
 
   version                         Print the version
 
@@ -81,6 +85,7 @@ func run(args []string) error {
 		"player replace-key": cmdPlayerReplaceKey,
 		"invite create":      cmdInviteCreate,
 		"planet set":         cmdPlanetSet,
+		"simulate":           cmdSimulate,
 	}
 	if len(args) == 0 {
 		fmt.Fprint(os.Stderr, usage)

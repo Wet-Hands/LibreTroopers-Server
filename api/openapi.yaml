@@ -901,8 +901,8 @@ paths:
       operationId: getWar
       summary: Full current war state
       description: |
-        Public. The war changes once per tick (see `tick_minutes`), so
-        polling more often than that gains nothing.
+        Public. The war changes once per turn (see `tick_minutes` and
+        `next_tick_at`), so polling more often than that gains nothing.
       responses:
         "200":
           description: The war state.
@@ -2728,10 +2728,250 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
+  /api/v1/admin/war:
+    get:
+      operationId: adminGetWar
+      summary: The war's status, rules and attacks
+      tags: [admin]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The war.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminWar"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/war/rules:
+    put:
+      operationId: adminSetWarRules
+      summary: Change how the war is played
+      description: >-
+        Which planets players can attack, each enemy's automatic attacks,
+        and the conditions that end the war. Takes effect at the next turn.
+        Attacks already running keep the numbers they started with.
+      tags: [admin]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WarRules"
+      responses:
+        "200":
+          description: The war, with the new rules.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminWar"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/war/start:
+    post:
+      operationId: adminStartWar
+      summary: Start the war
+      description: Starts a war being prepared. Turn 1 begins now.
+      tags: [admin]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The war.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminWar"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/war/end:
+    post:
+      operationId: adminEndWar
+      summary: End the war
+      description: Ends a running war with the outcome given. Its attacks are called off; the map stays as it is.
+      tags: [admin]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WarEndRequest"
+      responses:
+        "200":
+          description: The war.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminWar"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/war/prepare:
+    post:
+      operationId: adminPrepareWar
+      summary: Prepare a new war
+      description: >-
+        After a war ended, or before the first one starts: optionally puts
+        every planet back to its starting owner and liberation. Turn
+        numbers carry on.
+      tags: [admin]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WarPrepareRequest"
+      responses:
+        "200":
+          description: The war.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminWar"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/war/turn:
+    post:
+      operationId: adminRunTurn
+      summary: Play a turn now
+      description: >-
+        Plays a turn whether or not one is due; the next comes a full turn
+        later. Works while the war is paused, to step through turns.
+      tags: [admin]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: What the turn did.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WarTurnResult"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/war/attacks:
+    post:
+      operationId: adminStartAttack
+      summary: Start an enemy attack on a planet the players hold
+      description: Settings left out take the attacker's rules.
+      tags: [admin]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AttackDraft"
+      responses:
+        "201":
+          description: The attack.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminAttack"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/war/attacks/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+    patch:
+      operationId: adminUpdateAttack
+      summary: Change an active attack
+      description: The next turn settles it if it is won or past its deadline.
+      tags: [admin]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AttackChange"
+      responses:
+        "200":
+          description: The attack.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminAttack"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: adminCancelAttack
+      summary: Call off an active attack
+      tags: [admin]
+      security:
+        - bearerAuth: []
+      responses:
+        "204":
+          description: Called off; the planet stays the players'.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
   /api/v1/admin/war/paused:
     put:
       operationId: adminSetWarPaused
       summary: Pause or resume the war
+      description: >-
+        While paused no turns run, and attack deadlines and the turn timer
+        stand still. Only a running war can be paused.
       tags: [admin]
       security:
         - bearerAuth: []
@@ -2747,6 +2987,8 @@ paths:
         "401":
           $ref: "#/components/responses/Error"
         "403":
+          $ref: "#/components/responses/Error"
+        "409":
           $ref: "#/components/responses/Error"
   /api/v1/admin/settings:
     get:
@@ -3381,13 +3623,39 @@ components:
             type: string
     WarState:
       type: object
-      required: [tick, paused, tick_minutes, ruleset_version, enlisted, factions, sectors, biomes, mission_types, planets, supply_lines, defense_events, major_orders]
+      required: [status, tick, paused, tick_minutes, attack_scope, ruleset_version, enlisted, factions, sectors, biomes, mission_types, planets, supply_lines, defense_events, major_orders, events]
       properties:
+        status:
+          type: string
+          enum: [preparing, running, ended]
+          description: A galaxy is prepared until a GM starts the war; turns run only while it is running.
+        outcome:
+          type: string
+          enum: [victory, defeat, ended]
+          description: How the war ended, once it has.
+        started_at:
+          type: string
+          format: date-time
+        ended_at:
+          type: string
+          format: date-time
         tick:
           type: integer
           format: int64
+          description: The current turn's number.
         paused:
           type: boolean
+        next_tick_at:
+          type: string
+          format: date-time
+          description: When the next turn is due; left out unless the war is running and not paused.
+        attack_scope:
+          type: string
+          enum: [front_line, any]
+          description: >-
+            front_line: players can attack enemy planets with a supply line
+            to a planet they hold. any: every enemy planet. Planets'
+            `attackable` says which.
         last_tick_at:
           type: string
           format: date-time
@@ -3437,6 +3705,48 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/MajorOrder"
+        events:
+          type: array
+          description: The latest war events, newest first.
+          items:
+            $ref: "#/components/schemas/WarEvent"
+    WarEvent:
+      type: object
+      required: [id, tick, at, kind]
+      properties:
+        id:
+          type: integer
+          format: int64
+        tick:
+          type: integer
+          format: int64
+        at:
+          type: string
+          format: date-time
+        kind:
+          type: string
+          enum: [war_started, war_paused, war_resumed, war_ended, planet_captured, planet_lost, attack_started, attack_held, attack_cancelled]
+          description: >-
+            planet_captured: the players took the planet from `faction`.
+            planet_lost: `faction` took it from the players. attack_*:
+            `faction` attacking the planet.
+        planet:
+          type: string
+        faction:
+          type: string
+        attack:
+          type: integer
+          format: int64
+          description: The attack the event is about.
+        outcome:
+          type: string
+          enum: [victory, defeat, ended]
+          description: war_ended only.
+        reason:
+          type: string
+          description: >-
+            war_ended only: gm, capture_all, victory_planets,
+            no_planets_left, defeat_planets, max_turns or end_at.
     Faction:
       type: object
       required: [id, name, kind]
@@ -3471,8 +3781,11 @@ components:
             same number, or the sector has no planets.
     Planet:
       type: object
-      required: [id, name, sector, biome, owner, liberation, position, mission_types]
+      required: [id, name, sector, biome, owner, liberation, position, mission_types, attackable]
       properties:
+        attackable:
+          type: boolean
+          description: An enemy planet the players can attack now (see attack_scope).
         id:
           type: string
         name:
@@ -3512,7 +3825,11 @@ components:
           format: double
     DefenseEvent:
       type: object
-      required: [id, planet, attacker, progress, target_progress, deadline]
+      description: >-
+        An enemy attacking a planet the players hold. Missions on the
+        planet add to progress; reaching target_progress holds it, and at
+        the deadline the attacker takes it.
+      required: [id, planet, attacker, progress, target_progress, deadline, started_at]
       properties:
         id:
           type: integer
@@ -3529,6 +3846,9 @@ components:
           type: number
           format: double
         deadline:
+          type: string
+          format: date-time
+        started_at:
           type: string
           format: date-time
     MajorOrder:
@@ -3627,8 +3947,14 @@ components:
           format: int64
     WarStatus:
       type: object
-      required: [tick, paused, tick_minutes, planets]
+      required: [status, tick, paused, tick_minutes, planets]
       properties:
+        status:
+          type: string
+          enum: [preparing, running, ended]
+        next_tick_at:
+          type: string
+          format: date-time
         tick:
           type: integer
           format: int64
@@ -5168,6 +5494,338 @@ components:
           format: double
           minimum: 0
           maximum: 100
+    AdminWar:
+      type: object
+      required: [status, tick, started_tick, paused, tick_minutes, war_speed, expected_players, active_players, pending_contributions, rules, factions, planets, attacks]
+      properties:
+        status:
+          type: string
+          enum: [preparing, running, ended]
+        outcome:
+          type: string
+          enum: [victory, defeat, ended]
+        tick:
+          type: integer
+          format: int64
+        started_tick:
+          type: integer
+          format: int64
+          description: The turn the war started on; end.max_turns counts from it.
+        paused:
+          type: boolean
+        started_at:
+          type: string
+          format: date-time
+        ended_at:
+          type: string
+          format: date-time
+        last_tick_at:
+          type: string
+          format: date-time
+        next_tick_at:
+          type: string
+          format: date-time
+        tick_minutes:
+          type: integer
+        war_speed:
+          type: number
+          format: double
+        expected_players:
+          type: integer
+        active_players:
+          type: integer
+          description: Players with a contribution in the last 24 hours.
+        pending_contributions:
+          type: integer
+          description: Contributions waiting for the next turn.
+        rules:
+          $ref: "#/components/schemas/WarRules"
+        rules_updated_by:
+          type: string
+        rules_updated_at:
+          type: string
+          format: date-time
+        factions:
+          type: array
+          items:
+            $ref: "#/components/schemas/WarFaction"
+        planets:
+          type: array
+          description: Every planet, hidden ones too.
+          items:
+            $ref: "#/components/schemas/WarPlanet"
+        attacks:
+          type: array
+          description: The latest attacks, active or over, newest first.
+          items:
+            $ref: "#/components/schemas/AdminAttack"
+    WarFaction:
+      type: object
+      required: [id, name, kind]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        kind:
+          type: string
+          enum: [player, enemy]
+        color:
+          type: string
+        aggression:
+          type: number
+          format: double
+        attacks_per_day:
+          type: number
+          format: double
+          description: Enemies only. Attacks a day now, from the rules or the aggression.
+    WarPlanet:
+      type: object
+      required: [id, name, owner, liberation, resistance, hidden, attackable, under_attack]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        owner:
+          type: string
+        liberation:
+          type: number
+          format: double
+        resistance:
+          type: number
+          format: double
+        hidden:
+          type: boolean
+        attackable:
+          type: boolean
+        under_attack:
+          type: boolean
+    WarRules:
+      type: object
+      required: [attack_scope, enemies, end]
+      properties:
+        attack_scope:
+          type: string
+          enum: [front_line, any]
+          description: >-
+            front_line: players can attack enemy planets with a supply line
+            to a planet they hold; resistance only lowers those. any: every
+            enemy planet.
+        enemies:
+          type: object
+          description: Each enemy faction's attacks, by faction ID. A faction left out has the defaults.
+          additionalProperties:
+            $ref: "#/components/schemas/EnemyRules"
+        end:
+          $ref: "#/components/schemas/EndRules"
+    EnemyRules:
+      type: object
+      required: [automatic, attacks_per_day, max_active, hours_between, start_after_hours, targeting, choice, protected, duration_hours, target, decay_per_hour, loss_liberation]
+      properties:
+        automatic:
+          type: boolean
+          description: The faction starts attacks on its own. GMs can start attacks for it either way.
+        attacks_per_day:
+          type: number
+          format: double
+          nullable: true
+          description: Attacks it starts a day, on average (0 to 1000). Null means 2 × its aggression.
+        max_active:
+          type: integer
+          description: How many of its attacks can run at once (1 to 100).
+        hours_between:
+          type: number
+          format: double
+          description: The least time between two of its attacks starting.
+        start_after_hours:
+          type: number
+          format: double
+          description: How long after the war starts its first automatic attack can come.
+        targeting:
+          type: string
+          enum: [border, any]
+          description: "border: player planets with a supply line to one of its planets. any: every player planet."
+        choice:
+          type: string
+          enum: [random, newest, exposed]
+          description: >-
+            Which target it picks. random; newest: the planet the players
+            took most recently; exposed: the one with the most supply lines
+            to its planets.
+        protected:
+          type: array
+          description: Planets it never attacks on its own.
+          items:
+            type: string
+        duration_hours:
+          type: number
+          format: double
+          description: How long the players have to defend (0.05 to 8,760).
+        target:
+          type: number
+          format: double
+          description: The defense the players need, in liberation's units.
+        decay_per_hour:
+          type: number
+          format: double
+          description: Defense lost each hour.
+        loss_liberation:
+          type: number
+          format: double
+          description: The planet's liberation when the enemy takes it (0 to 99).
+    EndRules:
+      type: object
+      required: [capture_all, victory_planets, no_planets_left, defeat_planets, max_turns]
+      properties:
+        capture_all:
+          type: boolean
+          description: Victory when the players hold every planet.
+        victory_planets:
+          type: array
+          description: Victory when the players hold all of these.
+          items:
+            type: string
+        no_planets_left:
+          type: boolean
+          description: Defeat when the players hold no planet.
+        defeat_planets:
+          type: array
+          description: Defeat when an enemy holds any of these.
+          items:
+            type: string
+        max_turns:
+          type: integer
+          description: End after this many turns. 0 for no limit.
+        end_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: End at this time.
+    AdminAttack:
+      type: object
+      required: [id, planet, attacker, progress, target_progress, decay_per_hour, loss_liberation, deadline, status, source, started_at, started_tick]
+      properties:
+        id:
+          type: integer
+          format: int64
+        planet:
+          type: string
+        attacker:
+          type: string
+        progress:
+          type: number
+          format: double
+        target_progress:
+          type: number
+          format: double
+        decay_per_hour:
+          type: number
+          format: double
+        loss_liberation:
+          type: number
+          format: double
+        deadline:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum: [active, held, lost, cancelled]
+        source:
+          type: string
+          enum: [enemy, gm]
+          description: "enemy: started on its own. gm: started by a GM."
+        started_by:
+          type: string
+          description: The GM's name, for attacks a GM started.
+        started_at:
+          type: string
+          format: date-time
+        started_tick:
+          type: integer
+          format: int64
+        resolved_at:
+          type: string
+          format: date-time
+        resolved_tick:
+          type: integer
+          format: int64
+    AttackDraft:
+      type: object
+      required: [planet, attacker]
+      properties:
+        planet:
+          type: string
+        attacker:
+          type: string
+        duration_hours:
+          type: number
+          format: double
+        target:
+          type: number
+          format: double
+        decay_per_hour:
+          type: number
+          format: double
+        loss_liberation:
+          type: number
+          format: double
+    AttackChange:
+      type: object
+      properties:
+        deadline:
+          type: string
+          format: date-time
+        progress:
+          type: number
+          format: double
+        target_progress:
+          type: number
+          format: double
+    WarEndRequest:
+      type: object
+      required: [outcome]
+      properties:
+        outcome:
+          type: string
+          enum: [victory, defeat, ended]
+    WarPrepareRequest:
+      type: object
+      required: [reset_planets]
+      properties:
+        reset_planets:
+          type: boolean
+          description: Put every planet back to its starting owner and liberation.
+    WarTurnResult:
+      type: object
+      required: [tick, contributions, active_players, captured, lost, attacks_held, attacks_lost, attacks_begun, ended]
+      properties:
+        tick:
+          type: integer
+          format: int64
+        contributions:
+          type: integer
+        active_players:
+          type: integer
+        captured:
+          type: array
+          items:
+            type: string
+        lost:
+          type: array
+          items:
+            type: string
+        attacks_held:
+          type: integer
+        attacks_lost:
+          type: integer
+        attacks_begun:
+          type: integer
+        ended:
+          type: boolean
+        outcome:
+          type: string
+          enum: [victory, defeat, ended]
     PauseRequest:
       type: object
       required: [paused]

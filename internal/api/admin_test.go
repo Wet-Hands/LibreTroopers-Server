@@ -368,6 +368,12 @@ func TestAdminWarAndSettings(t *testing.T) {
 	ts := newTestServer(t, config.RegistrationOpen)
 	gm := ts.consoleToken(t)
 
+	if resp := ts.call(t, "PUT", "/api/v1/admin/war/paused", gm, PauseRequest{Paused: true}, nil); resp.StatusCode != http.StatusConflict {
+		t.Fatalf("pause before the start: %d", resp.StatusCode)
+	}
+	if resp := ts.call(t, "POST", "/api/v1/admin/war/start", gm, nil, nil); resp.StatusCode != http.StatusOK {
+		t.Fatalf("start: %d", resp.StatusCode)
+	}
 	if resp := ts.call(t, "PUT", "/api/v1/admin/war/paused", gm, PauseRequest{Paused: true}, nil); resp.StatusCode != http.StatusNoContent {
 		t.Fatalf("pause: %d", resp.StatusCode)
 	}

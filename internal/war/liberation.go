@@ -31,11 +31,17 @@ type LiberationInput struct {
 // Dividing by the active player count makes a 20-player galaxy and a
 // 2,000-player galaxy move at similar speeds.
 func NextLiberation(in LiberationInput) float64 {
+	return math.Min(100, math.Max(0, in.Current+NextLiberationDelta(in)))
+}
+
+// NextLiberationDelta is how much the liberation formula moves a planet
+// this turn, before the clamp to 0–100. Attacks use it for the players'
+// defense, with the attack's decay as the resistance.
+func NextLiberationDelta(in LiberationInput) float64 {
 	var sum float64
 	for _, c := range in.Contributions {
 		sum += c
 	}
 	n := max(in.ActivePlayers, in.MinPlayers, 1)
-	next := in.Current + in.WarSpeed/float64(n)*sum - in.Resistance*in.TickHours
-	return math.Min(100, math.Max(0, next))
+	return in.WarSpeed/float64(n)*sum - in.Resistance*in.TickHours
 }

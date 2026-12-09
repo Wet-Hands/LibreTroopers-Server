@@ -149,7 +149,12 @@ export interface AdminRulesetInfo {
   configured_changed?: boolean;
 }
 
+export type WarStatusName = 'preparing' | 'running' | 'ended';
+export type WarOutcome = 'victory' | 'defeat' | 'ended';
+
 export interface WarStatus {
+  status: WarStatusName;
+  next_tick_at?: string;
   paused: boolean;
   tick: number;
   tick_minutes: number;
@@ -574,6 +579,8 @@ export interface Planet extends MapPlanet {
   biome: string;
   mission_types: string[];
   description?: string;
+  /** An enemy planet the players can attack now. */
+  attackable: boolean;
 }
 
 export interface DefenseEvent {
@@ -583,6 +590,30 @@ export interface DefenseEvent {
   progress: number;
   target_progress: number;
   deadline: string;
+  started_at: string;
+}
+
+export type WarEventKind =
+  | 'war_started'
+  | 'war_paused'
+  | 'war_resumed'
+  | 'war_ended'
+  | 'planet_captured'
+  | 'planet_lost'
+  | 'attack_started'
+  | 'attack_held'
+  | 'attack_cancelled';
+
+export interface WarEvent {
+  id: number;
+  tick: number;
+  at: string;
+  kind: WarEventKind;
+  planet?: string;
+  faction?: string;
+  attack?: number;
+  outcome?: WarOutcome;
+  reason?: string;
 }
 
 export interface MajorOrder {
@@ -594,6 +625,13 @@ export interface MajorOrder {
 }
 
 export interface WarState {
+  status: WarStatusName;
+  outcome?: WarOutcome;
+  started_at?: string;
+  ended_at?: string;
+  next_tick_at?: string;
+  attack_scope: AttackScope;
+  events: WarEvent[];
   tick: number;
   paused: boolean;
   last_tick_at?: string | null;
@@ -827,4 +865,110 @@ export interface ClanJoinResult {
   /** False when the player asked to join instead. */
   joined: boolean;
   clan: ClanDetail;
+}
+
+export type AttackScope = 'front_line' | 'any';
+
+export interface EnemyRules {
+  automatic: boolean;
+  attacks_per_day: number | null;
+  max_active: number;
+  hours_between: number;
+  start_after_hours: number;
+  targeting: 'border' | 'any';
+  choice: 'random' | 'newest' | 'exposed';
+  protected: string[];
+  duration_hours: number;
+  target: number;
+  decay_per_hour: number;
+  loss_liberation: number;
+}
+
+export interface EndRules {
+  capture_all: boolean;
+  victory_planets: string[];
+  no_planets_left: boolean;
+  defeat_planets: string[];
+  max_turns: number;
+  end_at?: string | null;
+}
+
+export interface WarRules {
+  attack_scope: AttackScope;
+  enemies: Record<string, EnemyRules>;
+  end: EndRules;
+}
+
+export interface WarFaction {
+  id: string;
+  name: string;
+  kind: 'player' | 'enemy';
+  color?: string;
+  aggression?: number;
+  attacks_per_day?: number;
+}
+
+export interface WarPlanet {
+  id: string;
+  name: string;
+  owner: string;
+  liberation: number;
+  resistance: number;
+  hidden: boolean;
+  attackable: boolean;
+  under_attack: boolean;
+}
+
+export interface AdminAttack {
+  id: number;
+  planet: string;
+  attacker: string;
+  progress: number;
+  target_progress: number;
+  decay_per_hour: number;
+  loss_liberation: number;
+  deadline: string;
+  status: 'active' | 'held' | 'lost' | 'cancelled';
+  source: 'enemy' | 'gm';
+  started_by?: string;
+  started_at: string;
+  started_tick: number;
+  resolved_at?: string;
+  resolved_tick?: number;
+}
+
+export interface AdminWar {
+  status: WarStatusName;
+  outcome?: WarOutcome;
+  tick: number;
+  started_tick: number;
+  paused: boolean;
+  started_at?: string;
+  ended_at?: string;
+  last_tick_at?: string;
+  next_tick_at?: string;
+  tick_minutes: number;
+  war_speed: number;
+  expected_players: number;
+  active_players: number;
+  pending_contributions: number;
+  rules: WarRules;
+  rules_updated_by?: string;
+  rules_updated_at?: string;
+  factions: WarFaction[];
+  planets: WarPlanet[];
+  attacks: AdminAttack[];
+}
+
+export interface WarTurnResult {
+  tick: number;
+  contributions: number;
+  active_players: number;
+  captured: string[];
+  lost: string[];
+  attacks_held: number;
+  attacks_lost: number;
+  attacks_begun: number;
+  ended: boolean;
+  outcome?: WarOutcome;
 }

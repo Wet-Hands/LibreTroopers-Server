@@ -33,9 +33,9 @@ GMs run the galaxy at `<public_url>/admin`. Each person sees only the pages thei
 - **Galaxy:** add, edit and remove planets on a map, with their sector, biome, position, starting owner and liberation, resistance, missions, supply lines, size on the map, and whether they're hidden from players; add, rename and remove sectors and biomes; add, rename, recolor and remove factions (and set enemies' aggression); set a planet's current owner and liberation in the war.
 - **Map:** see [The galaxy map](#the-galaxy-map).
 - **Posts:** write news for players. See [News posts](#news-posts).
-- **Settings:** galaxy name, registration mode, registration rate limit, login length, tick length, war speed and expected players. A setting changed here takes effect at once and wins over the config file until it is reset. The website's look is set here too: see [The website's look](#the-websites-look).
+- **Settings:** galaxy name, registration mode, registration rate limit, login length, turn length, war speed and expected players. A setting changed here takes effect at once and wins over the config file until it is reset. The website's look is set here too: see [The website's look](#the-websites-look).
 - **Sign-in:** let players sign in on the website with passkeys, or with sign-in providers (OpenID Connect or OAuth2: presets for Discord, GitHub, Google and GitLab, or any other provider). See [Signing in](#signing-in).
-- **War:** pause and resume.
+- **War:** start, pause, step and end the war, start and manage enemy attacks, and set the war's rules. See [The war](#the-war).
 - **AI assistants:** GMs with *Manage AI assistants* see and revoke the AI assistants players have connected. See [AI assistants](#ai-assistants).
 - **Audit log:** everything GMs, the command line and the server changed.
 
@@ -77,9 +77,43 @@ Players sign in at `<public_url>/login`, and manage their keys, passkeys and lin
 | `player delete [-yes] <player>` | Delete an account and its progress |
 | `invite create [-uses n] [-expires d]` | Create an invite code (registration mode `invite`) |
 | `planet set <id> [-owner f] [-liberation n]` | Set a planet's owner or liberation |
+| `simulate <planet> [-missions n] [-type t] [-difficulty n] [-objectives 0-1]` | Queue made-up mission results for the next turn, to test and tune the war before the game plays missions. Prints what the next turn will make of them |
 | `version` | Print the version |
 
 `<player>` is an account ID or a key fingerprint, as `player list` shows them. Commands take `-config <file>` (default `config.toml`) before their other arguments. The player, invite and planet commands do the same as the admin panel, and each writes to the audit log.
+
+## The war
+
+The war moves in turns, every *Minutes per turn* (5 by default, in Settings). A new galaxy is **preparing**: nothing moves until a GM starts the war from the admin panel's War page. Upgrading a galaxy from before turns existed leaves it preparing too.
+
+Each turn, in one transaction:
+
+1. **Liberation.** Mission results queued since the last turn raise the liberation of the planets they were played on: `speed ÷ max(active players, expected players) × Σ contributions`. A mission's contribution is its type's base contribution × the difficulty's multiplier × the share of objectives completed. Active players are those with a result in the last day. Resistance lowers liberation by its rate per hour.
+2. **Capture.** An enemy planet at 100% goes to the players.
+3. **Attacks.** Results on a planet under attack add to its defense the same way. Reaching the defense needed holds the planet; at the deadline the attacker takes it.
+4. **Enemy attacks** start, if their rules allow (below).
+5. **The end:** the war ends if an end condition is met.
+6. **History** for the charts, and the events in the website's *Latest* list, are written.
+
+If the server was down, the missed turns are skipped: it plays one, and the next comes a full turn later. While the war is paused, no turns run and attack deadlines stand still. **Play a turn now** plays one at once, also while paused, so a GM can step through turns.
+
+The War page's tabs set the rules. Changes count from the next turn, and every change is in the audit log.
+
+- **Front line:** whether players can attack only enemy planets with a supply line to a planet they hold (the default), or any enemy planet. Resistance only lowers planets players can attack, and missions elsewhere have no effect.
+- **Enemy attacks**, for each enemy faction:
+  - **Attacks on its own:** off by default. GMs can start attacks for any enemy by hand either way.
+  - **When:** how many a day on average (by default 2 × its aggression), how many at once, the least time between two, and how long after the war starts the first can come.
+  - **Where:** planets next to its own or any player planet, picked at random, the one the players took most recently (a counterattack), or the one with the most supply lines to its planets. Some planets can be kept out of its reach.
+  - **Each attack:** hours to defend, the defense needed, defense lost per hour, and the planet's liberation once the enemy takes it. An attack keeps the numbers it started with.
+- **Ending:** none by default, so the war goes on until a GM ends it. Victory when the players hold every planet or a chosen set. Defeat when they hold none, or when an enemy takes any of a chosen set (such as a home world). Or the war ends after a number of turns or at a date.
+
+A GM can also end the war with victory, defeat or neither, and then prepare a new one, optionally putting every planet back to its starting owner and liberation. Turn numbers carry on from war to war.
+
+Until the game can play missions, a GM can run the war by hand: move planets on the Galaxy page, and start, extend or call off attacks on the War page. Owner changes show in the *Latest* list as captures and losses. Or try the pace with `simulate`, which queues made-up results through the same code real missions will use:
+
+```bash
+./bin/libretroopers-server simulate kiln -missions 20 -difficulty 3
+```
 
 ## The website's look
 

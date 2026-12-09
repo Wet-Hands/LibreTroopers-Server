@@ -34,7 +34,14 @@ export async function act<T>(fn: () => Promise<T>, done?: string): Promise<Outco
 		return { ok: true, value };
 	} catch (err) {
 		const problems = err instanceof ApiError ? err.problems : [];
-		const text = err instanceof ApiError && problems.length ? 'The ruleset would be broken by this change.' : err instanceof Error ? err.message : String(err);
+		const text =
+			err instanceof ApiError && problems.length
+				? err.code === 'invalid_rules'
+					? 'These rules have problems.'
+					: 'The ruleset would be broken by this change.'
+				: err instanceof Error
+					? err.message
+					: String(err);
 		notify(text, 'error', problems.length ? problems : undefined);
 		return { ok: false };
 	}

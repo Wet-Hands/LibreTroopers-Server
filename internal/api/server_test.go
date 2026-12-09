@@ -93,6 +93,7 @@ func startTestServer(t *testing.T, mode string, atURL bool) *testServer {
 	}
 	warSvc := war.New(st, rs)
 	warSvc.UseRulesetStore(files)
+	warSvc.UseConfig(func() config.War { return settingsSvc.Config().War })
 	if _, err := warSvc.LoadRuleset(ctx); err != nil {
 		t.Fatal(err)
 	}
