@@ -14,6 +14,48 @@ import (
 	"github.com/oapi-codegen/runtime"
 )
 
+// Defines values for AdminAttackSource.
+const (
+	AdminAttackSourceEnemy AdminAttackSource = "enemy"
+	AdminAttackSourceGm    AdminAttackSource = "gm"
+)
+
+// Valid indicates whether the value is a known member of the AdminAttackSource enum.
+func (e AdminAttackSource) Valid() bool {
+	switch e {
+	case AdminAttackSourceEnemy:
+		return true
+	case AdminAttackSourceGm:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AdminAttackStatus.
+const (
+	AdminAttackStatusActive    AdminAttackStatus = "active"
+	AdminAttackStatusCancelled AdminAttackStatus = "cancelled"
+	AdminAttackStatusHeld      AdminAttackStatus = "held"
+	AdminAttackStatusLost      AdminAttackStatus = "lost"
+)
+
+// Valid indicates whether the value is a known member of the AdminAttackStatus enum.
+func (e AdminAttackStatus) Valid() bool {
+	switch e {
+	case AdminAttackStatusActive:
+		return true
+	case AdminAttackStatusCancelled:
+		return true
+	case AdminAttackStatusHeld:
+		return true
+	case AdminAttackStatusLost:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AdminFactionKind.
 const (
 	AdminFactionKindEnemy  AdminFactionKind = "enemy"
@@ -206,6 +248,48 @@ func (e AdminSettingKind) Valid() bool {
 	}
 }
 
+// Defines values for AdminWarOutcome.
+const (
+	AdminWarOutcomeDefeat  AdminWarOutcome = "defeat"
+	AdminWarOutcomeEnded   AdminWarOutcome = "ended"
+	AdminWarOutcomeVictory AdminWarOutcome = "victory"
+)
+
+// Valid indicates whether the value is a known member of the AdminWarOutcome enum.
+func (e AdminWarOutcome) Valid() bool {
+	switch e {
+	case AdminWarOutcomeDefeat:
+		return true
+	case AdminWarOutcomeEnded:
+		return true
+	case AdminWarOutcomeVictory:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AdminWarStatus.
+const (
+	AdminWarStatusEnded     AdminWarStatus = "ended"
+	AdminWarStatusPreparing AdminWarStatus = "preparing"
+	AdminWarStatusRunning   AdminWarStatus = "running"
+)
+
+// Valid indicates whether the value is a known member of the AdminWarStatus enum.
+func (e AdminWarStatus) Valid() bool {
+	switch e {
+	case AdminWarStatusEnded:
+		return true
+	case AdminWarStatusPreparing:
+		return true
+	case AdminWarStatusRunning:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AuthInfoKeyTypes.
 const (
 	Ed25519 AuthInfoKeyTypes = "ed25519"
@@ -350,6 +434,45 @@ func (e ClanSummaryJoinMode) Valid() bool {
 	case ClanSummaryJoinModeOpen:
 		return true
 	case ClanSummaryJoinModeRequest:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for EnemyRulesChoice.
+const (
+	Exposed EnemyRulesChoice = "exposed"
+	Newest  EnemyRulesChoice = "newest"
+	Random  EnemyRulesChoice = "random"
+)
+
+// Valid indicates whether the value is a known member of the EnemyRulesChoice enum.
+func (e EnemyRulesChoice) Valid() bool {
+	switch e {
+	case Exposed:
+		return true
+	case Newest:
+		return true
+	case Random:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for EnemyRulesTargeting.
+const (
+	EnemyRulesTargetingAny    EnemyRulesTargeting = "any"
+	EnemyRulesTargetingBorder EnemyRulesTargeting = "border"
+)
+
+// Valid indicates whether the value is a known member of the EnemyRulesTargeting enum.
+func (e EnemyRulesTargeting) Valid() bool {
+	switch e {
+	case EnemyRulesTargetingAny:
+		return true
+	case EnemyRulesTargetingBorder:
 		return true
 	default:
 		return false
@@ -548,6 +671,225 @@ func (e SiteScheme) Valid() bool {
 	}
 }
 
+// Defines values for WarEndRequestOutcome.
+const (
+	WarEndRequestOutcomeDefeat  WarEndRequestOutcome = "defeat"
+	WarEndRequestOutcomeEnded   WarEndRequestOutcome = "ended"
+	WarEndRequestOutcomeVictory WarEndRequestOutcome = "victory"
+)
+
+// Valid indicates whether the value is a known member of the WarEndRequestOutcome enum.
+func (e WarEndRequestOutcome) Valid() bool {
+	switch e {
+	case WarEndRequestOutcomeDefeat:
+		return true
+	case WarEndRequestOutcomeEnded:
+		return true
+	case WarEndRequestOutcomeVictory:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for WarEventKind.
+const (
+	AttackCancelled WarEventKind = "attack_cancelled"
+	AttackHeld      WarEventKind = "attack_held"
+	AttackStarted   WarEventKind = "attack_started"
+	PlanetCaptured  WarEventKind = "planet_captured"
+	PlanetLost      WarEventKind = "planet_lost"
+	WarEnded        WarEventKind = "war_ended"
+	WarPaused       WarEventKind = "war_paused"
+	WarResumed      WarEventKind = "war_resumed"
+	WarStarted      WarEventKind = "war_started"
+)
+
+// Valid indicates whether the value is a known member of the WarEventKind enum.
+func (e WarEventKind) Valid() bool {
+	switch e {
+	case AttackCancelled:
+		return true
+	case AttackHeld:
+		return true
+	case AttackStarted:
+		return true
+	case PlanetCaptured:
+		return true
+	case PlanetLost:
+		return true
+	case WarEnded:
+		return true
+	case WarPaused:
+		return true
+	case WarResumed:
+		return true
+	case WarStarted:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for WarEventOutcome.
+const (
+	WarEventOutcomeDefeat  WarEventOutcome = "defeat"
+	WarEventOutcomeEnded   WarEventOutcome = "ended"
+	WarEventOutcomeVictory WarEventOutcome = "victory"
+)
+
+// Valid indicates whether the value is a known member of the WarEventOutcome enum.
+func (e WarEventOutcome) Valid() bool {
+	switch e {
+	case WarEventOutcomeDefeat:
+		return true
+	case WarEventOutcomeEnded:
+		return true
+	case WarEventOutcomeVictory:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for WarFactionKind.
+const (
+	WarFactionKindEnemy  WarFactionKind = "enemy"
+	WarFactionKindPlayer WarFactionKind = "player"
+)
+
+// Valid indicates whether the value is a known member of the WarFactionKind enum.
+func (e WarFactionKind) Valid() bool {
+	switch e {
+	case WarFactionKindEnemy:
+		return true
+	case WarFactionKindPlayer:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for WarRulesAttackScope.
+const (
+	WarRulesAttackScopeAny       WarRulesAttackScope = "any"
+	WarRulesAttackScopeFrontLine WarRulesAttackScope = "front_line"
+)
+
+// Valid indicates whether the value is a known member of the WarRulesAttackScope enum.
+func (e WarRulesAttackScope) Valid() bool {
+	switch e {
+	case WarRulesAttackScopeAny:
+		return true
+	case WarRulesAttackScopeFrontLine:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for WarStateAttackScope.
+const (
+	WarStateAttackScopeAny       WarStateAttackScope = "any"
+	WarStateAttackScopeFrontLine WarStateAttackScope = "front_line"
+)
+
+// Valid indicates whether the value is a known member of the WarStateAttackScope enum.
+func (e WarStateAttackScope) Valid() bool {
+	switch e {
+	case WarStateAttackScopeAny:
+		return true
+	case WarStateAttackScopeFrontLine:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for WarStateOutcome.
+const (
+	WarStateOutcomeDefeat  WarStateOutcome = "defeat"
+	WarStateOutcomeEnded   WarStateOutcome = "ended"
+	WarStateOutcomeVictory WarStateOutcome = "victory"
+)
+
+// Valid indicates whether the value is a known member of the WarStateOutcome enum.
+func (e WarStateOutcome) Valid() bool {
+	switch e {
+	case WarStateOutcomeDefeat:
+		return true
+	case WarStateOutcomeEnded:
+		return true
+	case WarStateOutcomeVictory:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for WarStateStatus.
+const (
+	WarStateStatusEnded     WarStateStatus = "ended"
+	WarStateStatusPreparing WarStateStatus = "preparing"
+	WarStateStatusRunning   WarStateStatus = "running"
+)
+
+// Valid indicates whether the value is a known member of the WarStateStatus enum.
+func (e WarStateStatus) Valid() bool {
+	switch e {
+	case WarStateStatusEnded:
+		return true
+	case WarStateStatusPreparing:
+		return true
+	case WarStateStatusRunning:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for WarStatusStatus.
+const (
+	WarStatusStatusEnded     WarStatusStatus = "ended"
+	WarStatusStatusPreparing WarStatusStatus = "preparing"
+	WarStatusStatusRunning   WarStatusStatus = "running"
+)
+
+// Valid indicates whether the value is a known member of the WarStatusStatus enum.
+func (e WarStatusStatus) Valid() bool {
+	switch e {
+	case WarStatusStatusEnded:
+		return true
+	case WarStatusStatusPreparing:
+		return true
+	case WarStatusStatusRunning:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for WarTurnResultOutcome.
+const (
+	WarTurnResultOutcomeDefeat  WarTurnResultOutcome = "defeat"
+	WarTurnResultOutcomeEnded   WarTurnResultOutcome = "ended"
+	WarTurnResultOutcomeVictory WarTurnResultOutcome = "victory"
+)
+
+// Valid indicates whether the value is a known member of the WarTurnResultOutcome enum.
+func (e WarTurnResultOutcome) Valid() bool {
+	switch e {
+	case WarTurnResultOutcomeDefeat:
+		return true
+	case WarTurnResultOutcomeEnded:
+		return true
+	case WarTurnResultOutcomeVictory:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AdminListPlayersParamsStatus.
 const (
 	AdminListPlayersParamsStatusActive  AdminListPlayersParamsStatus = "active"
@@ -690,6 +1032,35 @@ type AddKeyRequest struct {
 	// Timestamp Unix time in seconds. Must be within 5 minutes of the server's clock.
 	Timestamp int64 `json:"timestamp"`
 }
+
+// AdminAttack defines model for AdminAttack.
+type AdminAttack struct {
+	Attacker       string     `json:"attacker"`
+	Deadline       time.Time  `json:"deadline"`
+	DecayPerHour   float64    `json:"decay_per_hour"`
+	Id             int64      `json:"id"`
+	LossLiberation float64    `json:"loss_liberation"`
+	Planet         string     `json:"planet"`
+	Progress       float64    `json:"progress"`
+	ResolvedAt     *time.Time `json:"resolved_at,omitempty"`
+	ResolvedTick   *int64     `json:"resolved_tick,omitempty"`
+
+	// Source enemy: started on its own. gm: started by a GM.
+	Source    AdminAttackSource `json:"source"`
+	StartedAt time.Time         `json:"started_at"`
+
+	// StartedBy The GM's name, for attacks a GM started.
+	StartedBy      *string           `json:"started_by,omitempty"`
+	StartedTick    int64             `json:"started_tick"`
+	Status         AdminAttackStatus `json:"status"`
+	TargetProgress float64           `json:"target_progress"`
+}
+
+// AdminAttackSource enemy: started on its own. gm: started by a GM.
+type AdminAttackSource string
+
+// AdminAttackStatus defines model for AdminAttack.Status.
+type AdminAttackStatus string
 
 // AdminAuth defines model for AdminAuth.
 type AdminAuth struct {
@@ -994,6 +1365,64 @@ type AdminSettings struct {
 	// Config Config that can only be changed in config.toml or the environment, shown for reference.
 	Config   []ConfigEntry  `json:"config"`
 	Settings []AdminSetting `json:"settings"`
+}
+
+// AdminWar defines model for AdminWar.
+type AdminWar struct {
+	// ActivePlayers Players with a contribution in the last 24 hours.
+	ActivePlayers int `json:"active_players"`
+
+	// Attacks The latest attacks, active or over, newest first.
+	Attacks         []AdminAttack    `json:"attacks"`
+	EndedAt         *time.Time       `json:"ended_at,omitempty"`
+	ExpectedPlayers int              `json:"expected_players"`
+	Factions        []WarFaction     `json:"factions"`
+	LastTickAt      *time.Time       `json:"last_tick_at,omitempty"`
+	NextTickAt      *time.Time       `json:"next_tick_at,omitempty"`
+	Outcome         *AdminWarOutcome `json:"outcome,omitempty"`
+	Paused          bool             `json:"paused"`
+
+	// PendingContributions Contributions waiting for the next turn.
+	PendingContributions int `json:"pending_contributions"`
+
+	// Planets Every planet, hidden ones too.
+	Planets        []WarPlanet `json:"planets"`
+	Rules          WarRules    `json:"rules"`
+	RulesUpdatedAt *time.Time  `json:"rules_updated_at,omitempty"`
+	RulesUpdatedBy *string     `json:"rules_updated_by,omitempty"`
+	StartedAt      *time.Time  `json:"started_at,omitempty"`
+
+	// StartedTick The turn the war started on; end.max_turns counts from it.
+	StartedTick int64          `json:"started_tick"`
+	Status      AdminWarStatus `json:"status"`
+	Tick        int64          `json:"tick"`
+
+	// TurnHours How long a turn lasts, in hours.
+	TurnHours float64 `json:"turn_hours"`
+	WarSpeed  float64 `json:"war_speed"`
+}
+
+// AdminWarOutcome defines model for AdminWar.Outcome.
+type AdminWarOutcome string
+
+// AdminWarStatus defines model for AdminWar.Status.
+type AdminWarStatus string
+
+// AttackChange defines model for AttackChange.
+type AttackChange struct {
+	Deadline       *time.Time `json:"deadline,omitempty"`
+	Progress       *float64   `json:"progress,omitempty"`
+	TargetProgress *float64   `json:"target_progress,omitempty"`
+}
+
+// AttackDraft defines model for AttackDraft.
+type AttackDraft struct {
+	Attacker       string   `json:"attacker"`
+	DecayPerHour   *float64 `json:"decay_per_hour,omitempty"`
+	DurationHours  *float64 `json:"duration_hours,omitempty"`
+	LossLiberation *float64 `json:"loss_liberation,omitempty"`
+	Planet         string   `json:"planet"`
+	Target         *float64 `json:"target,omitempty"`
 }
 
 // AuditEntry defines model for AuditEntry.
@@ -1310,7 +1739,7 @@ type Credentials struct {
 	Passkeys   []PasskeyCredential  `json:"passkeys"`
 }
 
-// DefenseEvent defines model for DefenseEvent.
+// DefenseEvent An enemy attacking a planet the players hold. Missions on the planet add to progress; reaching target_progress holds it, and at the deadline the attacker takes it.
 type DefenseEvent struct {
 	// Attacker Faction ID.
 	Attacker       string    `json:"attacker"`
@@ -1318,8 +1747,75 @@ type DefenseEvent struct {
 	Id             int64     `json:"id"`
 	Planet         string    `json:"planet"`
 	Progress       float64   `json:"progress"`
+	StartedAt      time.Time `json:"started_at"`
 	TargetProgress float64   `json:"target_progress"`
 }
+
+// EndRules defines model for EndRules.
+type EndRules struct {
+	// CaptureAll Victory when the players hold every planet.
+	CaptureAll bool `json:"capture_all"`
+
+	// DefeatPlanets Defeat when an enemy holds any of these.
+	DefeatPlanets []string `json:"defeat_planets"`
+
+	// EndAt End at this time.
+	EndAt *time.Time `json:"end_at"`
+
+	// MaxTurns End after this many turns. 0 for no limit.
+	MaxTurns int `json:"max_turns"`
+
+	// NoPlanetsLeft Defeat when the players hold no planet.
+	NoPlanetsLeft bool `json:"no_planets_left"`
+
+	// VictoryPlanets Victory when the players hold all of these.
+	VictoryPlanets []string `json:"victory_planets"`
+}
+
+// EnemyRules defines model for EnemyRules.
+type EnemyRules struct {
+	// AttacksPerDay Attacks it starts a day, on average (0 to 1000). Null means 2 × its aggression.
+	AttacksPerDay *float64 `json:"attacks_per_day"`
+
+	// Automatic The faction starts attacks on its own. GMs can start attacks for it either way.
+	Automatic bool `json:"automatic"`
+
+	// Choice Which target it picks. random; newest: the planet the players took most recently; exposed: the one with the most supply lines to its planets.
+	Choice EnemyRulesChoice `json:"choice"`
+
+	// DecayPerHour Defense lost each hour.
+	DecayPerHour float64 `json:"decay_per_hour"`
+
+	// DurationHours How long the players have to defend (0.05 to 8,760).
+	DurationHours float64 `json:"duration_hours"`
+
+	// HoursBetween The least time between two of its attacks starting.
+	HoursBetween float64 `json:"hours_between"`
+
+	// LossLiberation The planet's liberation when the enemy takes it (0 to 99).
+	LossLiberation float64 `json:"loss_liberation"`
+
+	// MaxActive How many of its attacks can run at once (1 to 100).
+	MaxActive int `json:"max_active"`
+
+	// Protected Planets it never attacks on its own.
+	Protected []string `json:"protected"`
+
+	// StartAfterHours How long after the war starts its first automatic attack can come.
+	StartAfterHours float64 `json:"start_after_hours"`
+
+	// Target The defense the players need, in liberation's units.
+	Target float64 `json:"target"`
+
+	// Targeting border: player planets with a supply line to one of its planets. any: every player planet.
+	Targeting EnemyRulesTargeting `json:"targeting"`
+}
+
+// EnemyRulesChoice Which target it picks. random; newest: the planet the players took most recently; exposed: the one with the most supply lines to its planets.
+type EnemyRulesChoice string
+
+// EnemyRulesTargeting border: player planets with a supply line to one of its planets. any: every player planet.
+type EnemyRulesTargeting string
 
 // Error defines model for Error.
 type Error struct {
@@ -1711,6 +2207,8 @@ type PermissionInfoAiMode string
 
 // Planet defines model for Planet.
 type Planet struct {
+	// Attackable An enemy planet the players can attack now (see attack_scope).
+	Attackable  bool    `json:"attackable"`
 	Biome       string  `json:"biome"`
 	Description *string `json:"description,omitempty"`
 	Id          string  `json:"id"`
@@ -2210,38 +2708,172 @@ type TokenRequest struct {
 	CodeVerifier string `json:"code_verifier"`
 }
 
+// WarEndRequest defines model for WarEndRequest.
+type WarEndRequest struct {
+	Outcome WarEndRequestOutcome `json:"outcome"`
+}
+
+// WarEndRequestOutcome defines model for WarEndRequest.Outcome.
+type WarEndRequestOutcome string
+
+// WarEvent defines model for WarEvent.
+type WarEvent struct {
+	At time.Time `json:"at"`
+
+	// Attack The attack the event is about.
+	Attack  *int64  `json:"attack,omitempty"`
+	Faction *string `json:"faction,omitempty"`
+	Id      int64   `json:"id"`
+
+	// Kind planet_captured: the players took the planet from `faction`. planet_lost: `faction` took it from the players. attack_*: `faction` attacking the planet.
+	Kind WarEventKind `json:"kind"`
+
+	// Outcome war_ended only.
+	Outcome *WarEventOutcome `json:"outcome,omitempty"`
+	Planet  *string          `json:"planet,omitempty"`
+
+	// Reason war_ended only: gm, capture_all, victory_planets, no_planets_left, defeat_planets, max_turns or end_at.
+	Reason *string `json:"reason,omitempty"`
+	Tick   int64   `json:"tick"`
+}
+
+// WarEventKind planet_captured: the players took the planet from `faction`. planet_lost: `faction` took it from the players. attack_*: `faction` attacking the planet.
+type WarEventKind string
+
+// WarEventOutcome war_ended only.
+type WarEventOutcome string
+
+// WarFaction defines model for WarFaction.
+type WarFaction struct {
+	Aggression *float64 `json:"aggression,omitempty"`
+
+	// AttacksPerDay Enemies only. Attacks a day now, from the rules or the aggression.
+	AttacksPerDay *float64       `json:"attacks_per_day,omitempty"`
+	Color         *string        `json:"color,omitempty"`
+	Id            string         `json:"id"`
+	Kind          WarFactionKind `json:"kind"`
+	Name          string         `json:"name"`
+}
+
+// WarFactionKind defines model for WarFaction.Kind.
+type WarFactionKind string
+
+// WarPlanet defines model for WarPlanet.
+type WarPlanet struct {
+	Attackable  bool    `json:"attackable"`
+	Hidden      bool    `json:"hidden"`
+	Id          string  `json:"id"`
+	Liberation  float64 `json:"liberation"`
+	Name        string  `json:"name"`
+	Owner       string  `json:"owner"`
+	Resistance  float64 `json:"resistance"`
+	UnderAttack bool    `json:"under_attack"`
+}
+
+// WarPrepareRequest defines model for WarPrepareRequest.
+type WarPrepareRequest struct {
+	// ResetPlanets Put every planet back to its starting owner and liberation.
+	ResetPlanets bool `json:"reset_planets"`
+}
+
+// WarRules defines model for WarRules.
+type WarRules struct {
+	// AttackScope front_line: players can attack enemy planets with a supply line to a planet they hold; resistance only lowers those. any: every enemy planet.
+	AttackScope WarRulesAttackScope `json:"attack_scope"`
+	End         EndRules            `json:"end"`
+
+	// Enemies Each enemy faction's attacks, by faction ID. A faction left out has the defaults.
+	Enemies map[string]EnemyRules `json:"enemies"`
+}
+
+// WarRulesAttackScope front_line: players can attack enemy planets with a supply line to a planet they hold; resistance only lowers those. any: every enemy planet.
+type WarRulesAttackScope string
+
 // WarState defines model for WarState.
 type WarState struct {
-	Biomes        []Biome        `json:"biomes"`
-	DefenseEvents []DefenseEvent `json:"defense_events"`
+	// AttackScope front_line: players can attack enemy planets with a supply line to a planet they hold. any: every enemy planet. Planets' `attackable` says which.
+	AttackScope   WarStateAttackScope `json:"attack_scope"`
+	Biomes        []Biome             `json:"biomes"`
+	DefenseEvents []DefenseEvent      `json:"defense_events"`
+	EndedAt       *time.Time          `json:"ended_at,omitempty"`
 
 	// Enlisted Players with an active account.
-	Enlisted    int          `json:"enlisted"`
+	Enlisted int `json:"enlisted"`
+
+	// Events The latest war events, newest first.
+	Events      []WarEvent   `json:"events"`
 	Factions    []Faction    `json:"factions"`
 	LastTickAt  *time.Time   `json:"last_tick_at"`
 	MajorOrders []MajorOrder `json:"major_orders"`
 
 	// MissionTypes Names of the mission types planets list.
-	MissionTypes   []NamedEntry `json:"mission_types"`
-	Paused         bool         `json:"paused"`
-	Planets        []Planet     `json:"planets"`
-	RulesetVersion string       `json:"ruleset_version"`
-	Sectors        []Sector     `json:"sectors"`
+	MissionTypes []NamedEntry `json:"mission_types"`
+
+	// NextTickAt When the next turn is due; left out unless the war is running and not paused.
+	NextTickAt *time.Time `json:"next_tick_at,omitempty"`
+
+	// Outcome How the war ended, once it has.
+	Outcome        *WarStateOutcome `json:"outcome,omitempty"`
+	Paused         bool             `json:"paused"`
+	Planets        []Planet         `json:"planets"`
+	RulesetVersion string           `json:"ruleset_version"`
+	Sectors        []Sector         `json:"sectors"`
+	StartedAt      *time.Time       `json:"started_at,omitempty"`
+
+	// Status A galaxy is prepared until a GM starts the war; turns run only while it is running.
+	Status WarStateStatus `json:"status"`
 
 	// SupplyLines Two-way links between planet IDs.
 	SupplyLines [][]string `json:"supply_lines"`
-	Tick        int64      `json:"tick"`
-	TickMinutes int        `json:"tick_minutes"`
+
+	// Tick The current turn's number.
+	Tick int64 `json:"tick"`
+
+	// TurnHours How long a turn lasts, in hours.
+	TurnHours float64 `json:"turn_hours"`
 }
+
+// WarStateAttackScope front_line: players can attack enemy planets with a supply line to a planet they hold. any: every enemy planet. Planets' `attackable` says which.
+type WarStateAttackScope string
+
+// WarStateOutcome How the war ended, once it has.
+type WarStateOutcome string
+
+// WarStateStatus A galaxy is prepared until a GM starts the war; turns run only while it is running.
+type WarStateStatus string
 
 // WarStatus defines model for WarStatus.
 type WarStatus struct {
-	LastTickAt  *time.Time `json:"last_tick_at,omitempty"`
-	Paused      bool       `json:"paused"`
-	Planets     int        `json:"planets"`
-	Tick        int64      `json:"tick"`
-	TickMinutes int        `json:"tick_minutes"`
+	LastTickAt *time.Time      `json:"last_tick_at,omitempty"`
+	NextTickAt *time.Time      `json:"next_tick_at,omitempty"`
+	Paused     bool            `json:"paused"`
+	Planets    int             `json:"planets"`
+	Status     WarStatusStatus `json:"status"`
+	Tick       int64           `json:"tick"`
+
+	// TurnHours How long a turn lasts, in hours.
+	TurnHours float64 `json:"turn_hours"`
 }
+
+// WarStatusStatus defines model for WarStatus.Status.
+type WarStatusStatus string
+
+// WarTurnResult defines model for WarTurnResult.
+type WarTurnResult struct {
+	ActivePlayers int                   `json:"active_players"`
+	AttacksBegun  int                   `json:"attacks_begun"`
+	AttacksHeld   int                   `json:"attacks_held"`
+	AttacksLost   int                   `json:"attacks_lost"`
+	Captured      []string              `json:"captured"`
+	Contributions int                   `json:"contributions"`
+	Ended         bool                  `json:"ended"`
+	Lost          []string              `json:"lost"`
+	Outcome       *WarTurnResultOutcome `json:"outcome,omitempty"`
+	Tick          int64                 `json:"tick"`
+}
+
+// WarTurnResultOutcome defines model for WarTurnResult.Outcome.
+type WarTurnResultOutcome string
 
 // ClanID defines model for ClanID.
 type ClanID = int64
@@ -2389,11 +3021,26 @@ type AdminUpdateRoleJSONRequestBody = RoleDraft
 // AdminSetSettingJSONRequestBody defines body for AdminSetSetting for application/json ContentType.
 type AdminSetSettingJSONRequestBody = SettingValue
 
+// AdminStartAttackJSONRequestBody defines body for AdminStartAttack for application/json ContentType.
+type AdminStartAttackJSONRequestBody = AttackDraft
+
+// AdminUpdateAttackJSONRequestBody defines body for AdminUpdateAttack for application/json ContentType.
+type AdminUpdateAttackJSONRequestBody = AttackChange
+
+// AdminEndWarJSONRequestBody defines body for AdminEndWar for application/json ContentType.
+type AdminEndWarJSONRequestBody = WarEndRequest
+
 // AdminSetWarPausedJSONRequestBody defines body for AdminSetWarPaused for application/json ContentType.
 type AdminSetWarPausedJSONRequestBody = PauseRequest
 
 // AdminSetPlanetStateJSONRequestBody defines body for AdminSetPlanetState for application/json ContentType.
 type AdminSetPlanetStateJSONRequestBody = PlanetStateChange
+
+// AdminPrepareWarJSONRequestBody defines body for AdminPrepareWar for application/json ContentType.
+type AdminPrepareWarJSONRequestBody = WarPrepareRequest
+
+// AdminSetWarRulesJSONRequestBody defines body for AdminSetWarRules for application/json ContentType.
+type AdminSetWarRulesJSONRequestBody = WarRules
 
 // CreateChallengeJSONRequestBody defines body for CreateChallenge for application/json ContentType.
 type CreateChallengeJSONRequestBody = ChallengeRequest
@@ -2619,12 +3266,39 @@ type ServerInterface interface {
 	// AdminUploadSettingFile Upload a setting's image or font
 	// (PUT /api/v1/admin/settings/{key}/file)
 	AdminUploadSettingFile(w http.ResponseWriter, r *http.Request, key SettingKey)
+	// AdminGetWar The war's status, rules and attacks
+	// (GET /api/v1/admin/war)
+	AdminGetWar(w http.ResponseWriter, r *http.Request)
+	// AdminStartAttack Start an enemy attack on a planet the players hold
+	// (POST /api/v1/admin/war/attacks)
+	AdminStartAttack(w http.ResponseWriter, r *http.Request)
+	// AdminCancelAttack Call off an active attack
+	// (DELETE /api/v1/admin/war/attacks/{id})
+	AdminCancelAttack(w http.ResponseWriter, r *http.Request, id int64)
+	// AdminUpdateAttack Change an active attack
+	// (PATCH /api/v1/admin/war/attacks/{id})
+	AdminUpdateAttack(w http.ResponseWriter, r *http.Request, id int64)
+	// AdminEndWar End the war
+	// (POST /api/v1/admin/war/end)
+	AdminEndWar(w http.ResponseWriter, r *http.Request)
 	// AdminSetWarPaused Pause or resume the war
 	// (PUT /api/v1/admin/war/paused)
 	AdminSetWarPaused(w http.ResponseWriter, r *http.Request)
 	// AdminSetPlanetState Change a planet's owner or liberation in the war
 	// (PATCH /api/v1/admin/war/planets/{id})
 	AdminSetPlanetState(w http.ResponseWriter, r *http.Request, id RulesetID)
+	// AdminPrepareWar Prepare a new war
+	// (POST /api/v1/admin/war/prepare)
+	AdminPrepareWar(w http.ResponseWriter, r *http.Request)
+	// AdminSetWarRules Change how the war is played
+	// (PUT /api/v1/admin/war/rules)
+	AdminSetWarRules(w http.ResponseWriter, r *http.Request)
+	// AdminStartWar Start the war
+	// (POST /api/v1/admin/war/start)
+	AdminStartWar(w http.ResponseWriter, r *http.Request)
+	// AdminRunTurn Play a turn now
+	// (POST /api/v1/admin/war/turn)
+	AdminRunTurn(w http.ResponseWriter, r *http.Request)
 	// GetAIConnect Check an AI assistant's request to sign in
 	// (GET /api/v1/ai-connect)
 	GetAIConnect(w http.ResponseWriter, r *http.Request, params GetAIConnectParams)
@@ -3911,6 +4585,100 @@ func (siw *ServerInterfaceWrapper) AdminUploadSettingFile(w http.ResponseWriter,
 	handler.ServeHTTP(w, r)
 }
 
+// AdminGetWar operation middleware
+func (siw *ServerInterfaceWrapper) AdminGetWar(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminGetWar(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminStartAttack operation middleware
+func (siw *ServerInterfaceWrapper) AdminStartAttack(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminStartAttack(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminCancelAttack operation middleware
+func (siw *ServerInterfaceWrapper) AdminCancelAttack(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id int64
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminCancelAttack(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminUpdateAttack operation middleware
+func (siw *ServerInterfaceWrapper) AdminUpdateAttack(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id int64
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminUpdateAttack(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminEndWar operation middleware
+func (siw *ServerInterfaceWrapper) AdminEndWar(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminEndWar(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // AdminSetWarPaused operation middleware
 func (siw *ServerInterfaceWrapper) AdminSetWarPaused(w http.ResponseWriter, r *http.Request) {
 
@@ -3942,6 +4710,62 @@ func (siw *ServerInterfaceWrapper) AdminSetPlanetState(w http.ResponseWriter, r 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.AdminSetPlanetState(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminPrepareWar operation middleware
+func (siw *ServerInterfaceWrapper) AdminPrepareWar(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminPrepareWar(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminSetWarRules operation middleware
+func (siw *ServerInterfaceWrapper) AdminSetWarRules(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminSetWarRules(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminStartWar operation middleware
+func (siw *ServerInterfaceWrapper) AdminStartWar(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminStartWar(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminRunTurn operation middleware
+func (siw *ServerInterfaceWrapper) AdminRunTurn(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminRunTurn(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -5716,6 +6540,15 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/v1/admin/galaxy/biomes/{id}", wrapper.AdminDeleteBiome)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1/admin/galaxy/biomes/{id}", wrapper.AdminPutBiome)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/v1/admin/war/planets/{id}", wrapper.AdminSetPlanetState)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/admin/war", wrapper.AdminGetWar)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1/admin/war/rules", wrapper.AdminSetWarRules)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/admin/war/start", wrapper.AdminStartWar)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/admin/war/end", wrapper.AdminEndWar)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/admin/war/prepare", wrapper.AdminPrepareWar)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/admin/war/turn", wrapper.AdminRunTurn)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/admin/war/attacks", wrapper.AdminStartAttack)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/v1/admin/war/attacks/{id}", wrapper.AdminCancelAttack)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/v1/admin/war/attacks/{id}", wrapper.AdminUpdateAttack)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1/admin/war/paused", wrapper.AdminSetWarPaused)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/admin/settings", wrapper.AdminListSettings)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/v1/admin/settings/{key}", wrapper.AdminResetSetting)

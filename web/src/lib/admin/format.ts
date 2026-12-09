@@ -13,6 +13,17 @@ export function day(t: number | string): string {
 	return new Date(t).toLocaleDateString(formatOptions().locale, { month: 'short', day: 'numeric' });
 }
 
+/** A length of time given in hours, such as "12 hours" or "30 minutes". */
+export function hoursText(h: number): string {
+	if (h < 1) {
+		const m = Math.round(h * 60);
+		return `${m} minute${m === 1 ? '' : 's'}`;
+	}
+	if (h >= 48 && h % 24 === 0) return `${h / 24} days`;
+	const r = Math.round(h * 100) / 100;
+	return `${r} hour${r === 1 ? '' : 's'}`;
+}
+
 export function ago(iso: string | undefined | null): string {
 	if (!iso) return '—';
 	const s = Math.round((Date.now() - new Date(iso).getTime()) / 1000);
@@ -34,7 +45,14 @@ export async function act<T>(fn: () => Promise<T>, done?: string): Promise<Outco
 		return { ok: true, value };
 	} catch (err) {
 		const problems = err instanceof ApiError ? err.problems : [];
-		const text = err instanceof ApiError && problems.length ? 'The ruleset would be broken by this change.' : err instanceof Error ? err.message : String(err);
+		const text =
+			err instanceof ApiError && problems.length
+				? err.code === 'invalid_rules'
+					? 'These rules have problems.'
+					: 'The ruleset would be broken by this change.'
+				: err instanceof Error
+					? err.message
+					: String(err);
 		notify(text, 'error', problems.length ? problems : undefined);
 		return { ok: false };
 	}

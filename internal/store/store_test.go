@@ -387,3 +387,67 @@ func TestOpenRejectsUnknownDriver(t *testing.T) {
 		t.Fatal("want error")
 	}
 }
+
+func TestWarTurnsMigration(t *testing.T) {
+	ctx := context.Background()
+	s, _ := openTest(t)
+	sub, err := fs.Sub(migrations, "migrations")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := goose.NewProvider(s.dialect, s.DB, sub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.UpTo(ctx, 11); err != nil {
+		t.Fatal(err)
+	}
+	var status, rules string
+	if err := s.DB.QueryRowContext(ctx, `SELECT status FROM war_state`).Scan(&status); err != nil || status != "preparing" {
+		t.Errorf("status = %q, %v", status, err)
+	}
+	if err := s.DB.QueryRowContext(ctx, `SELECT rules FROM war_rules`).Scan(&rules); err != nil || rules != "{}" {
+		t.Errorf("rules = %q, %v", rules, err)
+	}
+	if _, err := s.DB.ExecContext(ctx, `UPDATE war_state SET status = 'won'`); err == nil {
+		t.Error("an unknown status was accepted")
+	}
+	if _, err := p.DownTo(ctx, 10); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Migrate(ctx); err != nil {
+		t.Fatalf("up again: %v", err)
+	}
+}
+
+func TestTurnHoursMigration(t *testing.T) {
+	ctx := context.Background()
+	s, _ := openTest(t)
+	sub, err := fs.Sub(migrations, "migrations")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := goose.NewProvider(s.dialect, s.DB, sub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.UpTo(ctx, 11); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.DB.ExecContext(ctx, `INSERT INTO settings (key, value, updated_by, updated_at) VALUES ('war.tick_minutes', '90', 'gm', CURRENT_TIMESTAMP)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.UpTo(ctx, 12); err != nil {
+		t.Fatal(err)
+	}
+	var key, value string
+	if err := s.DB.QueryRowContext(ctx, `SELECT key, value FROM settings`).Scan(&key, &value); err != nil || key != "war.turn_hours" || value != "1.5" {
+		t.Errorf("setting = %s %s, %v", key, value, err)
+	}
+	if _, err := p.DownTo(ctx, 11); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DB.QueryRowContext(ctx, `SELECT key, value FROM settings`).Scan(&key, &value); err != nil || key != "war.tick_minutes" || value != "90" {
+		t.Errorf("after going down = %s %s, %v", key, value, err)
+	}
+}

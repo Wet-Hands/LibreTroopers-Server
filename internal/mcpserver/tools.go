@@ -38,7 +38,7 @@ func (s *server) addTools(m *mcp.Server) {
 	mcp.AddTool(m, &mcp.Tool{
 		Name:        "galaxy_overview",
 		Title:       "Galaxy overview",
-		Description: "The galaxy at a glance: war status (tick, paused, tick length, war speed), the ruleset, every faction with the planets it holds, every sector with who controls it, biomes, mission types, active defense events and major orders, and player counts. Call this first.",
+		Description: "The galaxy at a glance: war status (preparing, running or ended; turn, paused, next turn, which planets players can attack, turn length in hours, war speed), the ruleset, every faction with the planets it holds, every sector with who controls it, biomes, mission types, active defense events and major orders, and player counts. Call this first.",
 		Annotations: readOnly,
 	}, s.galaxyOverview)
 	mcp.AddTool(m, &mcp.Tool{
@@ -91,10 +91,14 @@ type galaxyInfo struct {
 }
 
 type warStatus struct {
-	Tick            int64   `json:"tick"`
+	Status          string  `json:"status" jsonschema:"preparing (not started yet), running or ended; turns run only while running"`
+	Outcome         string  `json:"outcome,omitempty" jsonschema:"once ended: victory, defeat or ended"`
+	Tick            int64   `json:"tick" jsonschema:"the current turn's number"`
 	Paused          bool    `json:"paused"`
 	LastTickAt      string  `json:"last_tick_at,omitempty"`
-	TickMinutes     int     `json:"tick_minutes"`
+	NextTickAt      string  `json:"next_tick_at,omitempty" jsonschema:"when the next turn is due, while the war runs"`
+	AttackScope     string  `json:"attack_scope" jsonschema:"front_line: players can attack enemy planets with a supply line to a planet they hold; any: every enemy planet"`
+	TurnHours       float64 `json:"turn_hours" jsonschema:"how long a turn lasts"`
 	WarSpeed        float64 `json:"war_speed" jsonschema:"multiplier on how fast liberation moves"`
 	ExpectedPlayers int     `json:"expected_players" jsonschema:"how many players the GM expects; scales the war's pace"`
 	Planets         int     `json:"planets"`
@@ -178,8 +182,9 @@ func (s *server) galaxyOverview(ctx context.Context, req *mcp.CallToolRequest, _
 	out := overviewOut{
 		Galaxy: galaxyInfo{Name: cfg.Galaxy.Name, ServerVersion: s.deps.Version},
 		War: warStatus{
+			Status: snap.State.Status, Outcome: snap.State.Outcome.String, AttackScope: snap.Rules.AttackScope,
 			Tick: snap.State.Tick, Paused: snap.State.Paused,
-			TickMinutes: cfg.War.TickMinutes, WarSpeed: cfg.War.WarSpeed, ExpectedPlayers: cfg.War.MinPlayers,
+			TurnHours: cfg.War.TurnHours, WarSpeed: cfg.War.WarSpeed, ExpectedPlayers: cfg.War.MinPlayers,
 			Planets: len(snap.Planets),
 		},
 		Ruleset:       rulesetInfo{ID: rs.Info.ID, Name: rs.Info.Name, Version: rs.Info.Version},
@@ -192,6 +197,9 @@ func (s *server) galaxyOverview(ctx context.Context, req *mcp.CallToolRequest, _
 	}
 	if snap.State.LastTickAt.Valid {
 		out.War.LastTickAt = utc(snap.State.LastTickAt.Time)
+	}
+	if snap.NextTurnAt != nil {
+		out.War.NextTickAt = utc(*snap.NextTurnAt)
 	}
 	if src, ok := s.deps.War.RulesetSource(); ok {
 		out.Ruleset.Edited = src.Edited
@@ -292,6 +300,7 @@ type planetOut struct {
 	StartOwner      string   `json:"start_owner"`
 	StartLiberation float64  `json:"start_liberation"`
 	Neighbors       []string `json:"neighbors" jsonschema:"planet IDs it shares a supply line with"`
+	Attackable      bool     `json:"attackable,omitempty" jsonschema:"an enemy planet the players can attack now"`
 	Hidden          bool     `json:"hidden,omitempty" jsonschema:"left off the public map"`
 	MissionTypes    []string `json:"mission_types"`
 	Description     string   `json:"description,omitempty"`
@@ -352,7 +361,7 @@ func (s *server) listPlanets(ctx context.Context, req *mcp.CallToolRequest, in l
 			ID: rp.ID, Name: rp.Name, Sector: rp.Sector, Biome: rp.Biome,
 			Owner: cur.owner, Liberation: cur.liberation, Resistance: rp.Resistance,
 			StartOwner: rp.Owner, StartLiberation: rs.StartingLiberation(rp),
-			Neighbors: n, Hidden: rp.Hidden, MissionTypes: append([]string{}, rp.MissionTypes...),
+			Neighbors: n, Attackable: snap.Attackable[rp.ID], Hidden: rp.Hidden, MissionTypes: append([]string{}, rp.MissionTypes...),
 			Description: rp.Description, X: rp.Position.X, Y: rp.Position.Y,
 		})
 	}

@@ -11,8 +11,78 @@ import (
 	"time"
 )
 
+const countActivePlayers = `-- name: CountActivePlayers :one
+SELECT COUNT(DISTINCT player_id) FROM war_contributions
+WHERE player_id IS NOT NULL AND created_at >= ?
+`
+
+// CountActivePlayers counts the players with a contribution since a time.
+func (q *Queries) CountActivePlayers(ctx context.Context, createdAt time.Time) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countActivePlayers, createdAt)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const countPendingContributions = `-- name: CountPendingContributions :one
+SELECT COUNT(*) FROM war_contributions
+WHERE applied_tick IS NULL
+`
+
+func (q *Queries) CountPendingContributions(ctx context.Context) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countPendingContributions)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const getDefenseEvent = `-- name: GetDefenseEvent :one
+SELECT id, planet_id, attacker, progress, target_progress, decay_per_hour, loss_liberation, deadline, status, source, started_by, started_at, started_tick, resolved_at, resolved_tick FROM defense_events
+WHERE id = ?
+`
+
+func (q *Queries) GetDefenseEvent(ctx context.Context, id int64) (DefenseEvent, error) {
+	row := q.db.QueryRowContext(ctx, getDefenseEvent, id)
+	var i DefenseEvent
+	err := row.Scan(
+		&i.ID,
+		&i.PlanetID,
+		&i.Attacker,
+		&i.Progress,
+		&i.TargetProgress,
+		&i.DecayPerHour,
+		&i.LossLiberation,
+		&i.Deadline,
+		&i.Status,
+		&i.Source,
+		&i.StartedBy,
+		&i.StartedAt,
+		&i.StartedTick,
+		&i.ResolvedAt,
+		&i.ResolvedTick,
+	)
+	return i, err
+}
+
+const getWarRules = `-- name: GetWarRules :one
+SELECT id, rules, updated_by, updated_at FROM war_rules
+WHERE id = 1
+`
+
+func (q *Queries) GetWarRules(ctx context.Context) (WarRule, error) {
+	row := q.db.QueryRowContext(ctx, getWarRules)
+	var i WarRule
+	err := row.Scan(
+		&i.ID,
+		&i.Rules,
+		&i.UpdatedBy,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const getWarState = `-- name: GetWarState :one
-SELECT id, tick, paused, last_tick_at, ruleset_id, ruleset_version, ruleset_sha256, ruleset_edit_seq FROM war_state
+SELECT id, tick, paused, last_tick_at, ruleset_id, ruleset_version, ruleset_sha256, ruleset_edit_seq, status, outcome, started_at, started_tick, ended_at, paused_at FROM war_state
 WHERE id = 1
 `
 
@@ -28,12 +98,213 @@ func (q *Queries) GetWarState(ctx context.Context) (WarState, error) {
 		&i.RulesetVersion,
 		&i.RulesetSha256,
 		&i.RulesetEditSeq,
+		&i.Status,
+		&i.Outcome,
+		&i.StartedAt,
+		&i.StartedTick,
+		&i.EndedAt,
+		&i.PausedAt,
 	)
 	return i, err
 }
 
+const insertContribution = `-- name: InsertContribution :exec
+INSERT INTO war_contributions (planet_id, amount, source, player_id, created_at)
+VALUES (?, ?, ?, ?, ?)
+`
+
+type InsertContributionParams struct {
+	PlanetID  string         `json:"planet_id"`
+	Amount    float64        `json:"amount"`
+	Source    string         `json:"source"`
+	PlayerID  sql.NullString `json:"player_id"`
+	CreatedAt time.Time      `json:"created_at"`
+}
+
+func (q *Queries) InsertContribution(ctx context.Context, arg InsertContributionParams) error {
+	_, err := q.db.ExecContext(ctx, insertContribution,
+		arg.PlanetID,
+		arg.Amount,
+		arg.Source,
+		arg.PlayerID,
+		arg.CreatedAt,
+	)
+	return err
+}
+
+const insertDefenseEvent = `-- name: InsertDefenseEvent :one
+INSERT INTO defense_events (planet_id, attacker, progress, target_progress, decay_per_hour, loss_liberation, deadline, source, started_by, started_at, started_tick)
+VALUES (?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?)
+RETURNING id, planet_id, attacker, progress, target_progress, decay_per_hour, loss_liberation, deadline, status, source, started_by, started_at, started_tick, resolved_at, resolved_tick
+`
+
+type InsertDefenseEventParams struct {
+	PlanetID       string    `json:"planet_id"`
+	Attacker       string    `json:"attacker"`
+	TargetProgress float64   `json:"target_progress"`
+	DecayPerHour   float64   `json:"decay_per_hour"`
+	LossLiberation float64   `json:"loss_liberation"`
+	Deadline       time.Time `json:"deadline"`
+	Source         string    `json:"source"`
+	StartedBy      string    `json:"started_by"`
+	StartedAt      time.Time `json:"started_at"`
+	StartedTick    int64     `json:"started_tick"`
+}
+
+func (q *Queries) InsertDefenseEvent(ctx context.Context, arg InsertDefenseEventParams) (DefenseEvent, error) {
+	row := q.db.QueryRowContext(ctx, insertDefenseEvent,
+		arg.PlanetID,
+		arg.Attacker,
+		arg.TargetProgress,
+		arg.DecayPerHour,
+		arg.LossLiberation,
+		arg.Deadline,
+		arg.Source,
+		arg.StartedBy,
+		arg.StartedAt,
+		arg.StartedTick,
+	)
+	var i DefenseEvent
+	err := row.Scan(
+		&i.ID,
+		&i.PlanetID,
+		&i.Attacker,
+		&i.Progress,
+		&i.TargetProgress,
+		&i.DecayPerHour,
+		&i.LossLiberation,
+		&i.Deadline,
+		&i.Status,
+		&i.Source,
+		&i.StartedBy,
+		&i.StartedAt,
+		&i.StartedTick,
+		&i.ResolvedAt,
+		&i.ResolvedTick,
+	)
+	return i, err
+}
+
+const insertWarEvent = `-- name: InsertWarEvent :exec
+INSERT INTO war_events (tick, at, kind, planet_id, faction, details)
+VALUES (?, ?, ?, ?, ?, ?)
+`
+
+type InsertWarEventParams struct {
+	Tick     int64          `json:"tick"`
+	At       time.Time      `json:"at"`
+	Kind     string         `json:"kind"`
+	PlanetID sql.NullString `json:"planet_id"`
+	Faction  sql.NullString `json:"faction"`
+	Details  string         `json:"details"`
+}
+
+func (q *Queries) InsertWarEvent(ctx context.Context, arg InsertWarEventParams) error {
+	_, err := q.db.ExecContext(ctx, insertWarEvent,
+		arg.Tick,
+		arg.At,
+		arg.Kind,
+		arg.PlanetID,
+		arg.Faction,
+		arg.Details,
+	)
+	return err
+}
+
+const insertWarHistory = `-- name: InsertWarHistory :exec
+INSERT INTO war_history (tick, planet_id, liberation, owner_faction, recorded_at)
+VALUES (?, ?, ?, ?, ?)
+ON CONFLICT (tick, planet_id) DO UPDATE SET
+    liberation = excluded.liberation,
+    owner_faction = excluded.owner_faction,
+    recorded_at = excluded.recorded_at
+`
+
+type InsertWarHistoryParams struct {
+	Tick         int64     `json:"tick"`
+	PlanetID     string    `json:"planet_id"`
+	Liberation   float64   `json:"liberation"`
+	OwnerFaction string    `json:"owner_faction"`
+	RecordedAt   time.Time `json:"recorded_at"`
+}
+
+func (q *Queries) InsertWarHistory(ctx context.Context, arg InsertWarHistoryParams) error {
+	_, err := q.db.ExecContext(ctx, insertWarHistory,
+		arg.Tick,
+		arg.PlanetID,
+		arg.Liberation,
+		arg.OwnerFaction,
+		arg.RecordedAt,
+	)
+	return err
+}
+
+const lastAttackBy = `-- name: LastAttackBy :one
+SELECT id, planet_id, attacker, progress, target_progress, decay_per_hour, loss_liberation, deadline, status, source, started_by, started_at, started_tick, resolved_at, resolved_tick FROM defense_events
+WHERE attacker = ?
+ORDER BY started_at DESC, id DESC
+LIMIT 1
+`
+
+func (q *Queries) LastAttackBy(ctx context.Context, attacker string) (DefenseEvent, error) {
+	row := q.db.QueryRowContext(ctx, lastAttackBy, attacker)
+	var i DefenseEvent
+	err := row.Scan(
+		&i.ID,
+		&i.PlanetID,
+		&i.Attacker,
+		&i.Progress,
+		&i.TargetProgress,
+		&i.DecayPerHour,
+		&i.LossLiberation,
+		&i.Deadline,
+		&i.Status,
+		&i.Source,
+		&i.StartedBy,
+		&i.StartedAt,
+		&i.StartedTick,
+		&i.ResolvedAt,
+		&i.ResolvedTick,
+	)
+	return i, err
+}
+
+const latestCaptures = `-- name: LatestCaptures :many
+SELECT planet_id, CAST(MAX(id) AS INTEGER) AS event_id FROM war_events
+WHERE kind = 'planet_captured'
+GROUP BY planet_id
+`
+
+type LatestCapturesRow struct {
+	PlanetID sql.NullString `json:"planet_id"`
+	EventID  int64          `json:"event_id"`
+}
+
+func (q *Queries) LatestCaptures(ctx context.Context) ([]LatestCapturesRow, error) {
+	rows, err := q.db.QueryContext(ctx, latestCaptures)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LatestCapturesRow{}
+	for rows.Next() {
+		var i LatestCapturesRow
+		if err := rows.Scan(&i.PlanetID, &i.EventID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listActiveDefenseEvents = `-- name: ListActiveDefenseEvents :many
-SELECT id, planet_id, attacker, progress, target_progress, deadline, status FROM defense_events
+SELECT id, planet_id, attacker, progress, target_progress, decay_per_hour, loss_liberation, deadline, status, source, started_by, started_at, started_tick, resolved_at, resolved_tick FROM defense_events
 WHERE status = 'active'
 ORDER BY deadline
 `
@@ -53,8 +324,16 @@ func (q *Queries) ListActiveDefenseEvents(ctx context.Context) ([]DefenseEvent, 
 			&i.Attacker,
 			&i.Progress,
 			&i.TargetProgress,
+			&i.DecayPerHour,
+			&i.LossLiberation,
 			&i.Deadline,
 			&i.Status,
+			&i.Source,
+			&i.StartedBy,
+			&i.StartedAt,
+			&i.StartedTick,
+			&i.ResolvedAt,
+			&i.ResolvedTick,
 		); err != nil {
 			return nil, err
 		}
@@ -104,6 +383,140 @@ func (q *Queries) ListActiveMajorOrders(ctx context.Context) ([]MajorOrder, erro
 		return nil, err
 	}
 	return items, nil
+}
+
+const listPendingContributions = `-- name: ListPendingContributions :many
+SELECT id, planet_id, amount, source, player_id, created_at, applied_tick FROM war_contributions
+WHERE applied_tick IS NULL
+ORDER BY id
+`
+
+func (q *Queries) ListPendingContributions(ctx context.Context) ([]WarContribution, error) {
+	rows, err := q.db.QueryContext(ctx, listPendingContributions)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []WarContribution{}
+	for rows.Next() {
+		var i WarContribution
+		if err := rows.Scan(
+			&i.ID,
+			&i.PlanetID,
+			&i.Amount,
+			&i.Source,
+			&i.PlayerID,
+			&i.CreatedAt,
+			&i.AppliedTick,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRecentDefenseEvents = `-- name: ListRecentDefenseEvents :many
+SELECT id, planet_id, attacker, progress, target_progress, decay_per_hour, loss_liberation, deadline, status, source, started_by, started_at, started_tick, resolved_at, resolved_tick FROM defense_events
+ORDER BY id DESC
+LIMIT ?
+`
+
+func (q *Queries) ListRecentDefenseEvents(ctx context.Context, limit int64) ([]DefenseEvent, error) {
+	rows, err := q.db.QueryContext(ctx, listRecentDefenseEvents, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []DefenseEvent{}
+	for rows.Next() {
+		var i DefenseEvent
+		if err := rows.Scan(
+			&i.ID,
+			&i.PlanetID,
+			&i.Attacker,
+			&i.Progress,
+			&i.TargetProgress,
+			&i.DecayPerHour,
+			&i.LossLiberation,
+			&i.Deadline,
+			&i.Status,
+			&i.Source,
+			&i.StartedBy,
+			&i.StartedAt,
+			&i.StartedTick,
+			&i.ResolvedAt,
+			&i.ResolvedTick,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listWarEvents = `-- name: ListWarEvents :many
+SELECT id, tick, at, kind, planet_id, faction, details FROM war_events
+ORDER BY id DESC
+LIMIT ?
+`
+
+func (q *Queries) ListWarEvents(ctx context.Context, limit int64) ([]WarEvent, error) {
+	rows, err := q.db.QueryContext(ctx, listWarEvents, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []WarEvent{}
+	for rows.Next() {
+		var i WarEvent
+		if err := rows.Scan(
+			&i.ID,
+			&i.Tick,
+			&i.At,
+			&i.Kind,
+			&i.PlanetID,
+			&i.Faction,
+			&i.Details,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const markContributionsApplied = `-- name: MarkContributionsApplied :exec
+UPDATE war_contributions SET applied_tick = ?1
+WHERE applied_tick IS NULL AND id <= ?2
+`
+
+type MarkContributionsAppliedParams struct {
+	Tick   sql.NullInt64 `json:"tick"`
+	LastID int64         `json:"last_id"`
+}
+
+func (q *Queries) MarkContributionsApplied(ctx context.Context, arg MarkContributionsAppliedParams) error {
+	_, err := q.db.ExecContext(ctx, markContributionsApplied, arg.Tick, arg.LastID)
+	return err
 }
 
 const nextRulesetEditSeq = `-- name: NextRulesetEditSeq :one
@@ -169,13 +582,19 @@ func (q *Queries) PlanetHistory(ctx context.Context, arg PlanetHistoryParams) ([
 	return items, nil
 }
 
-const setWarPaused = `-- name: SetWarPaused :exec
-UPDATE war_state SET paused = ?
+const setWarRules = `-- name: SetWarRules :exec
+UPDATE war_rules SET rules = ?, updated_by = ?, updated_at = ?
 WHERE id = 1
 `
 
-func (q *Queries) SetWarPaused(ctx context.Context, paused bool) error {
-	_, err := q.db.ExecContext(ctx, setWarPaused, paused)
+type SetWarRulesParams struct {
+	Rules     string       `json:"rules"`
+	UpdatedBy string       `json:"updated_by"`
+	UpdatedAt sql.NullTime `json:"updated_at"`
+}
+
+func (q *Queries) SetWarRules(ctx context.Context, arg SetWarRulesParams) error {
+	_, err := q.db.ExecContext(ctx, setWarRules, arg.Rules, arg.UpdatedBy, arg.UpdatedAt)
 	return err
 }
 
@@ -193,5 +612,75 @@ type SetWarRulesetParams struct {
 
 func (q *Queries) SetWarRuleset(ctx context.Context, arg SetWarRulesetParams) error {
 	_, err := q.db.ExecContext(ctx, setWarRuleset, arg.RulesetID, arg.RulesetVersion, arg.RulesetSha256)
+	return err
+}
+
+const updateDefenseEvent = `-- name: UpdateDefenseEvent :exec
+UPDATE defense_events SET
+    progress = ?, target_progress = ?, deadline = ?, status = ?, resolved_at = ?, resolved_tick = ?
+WHERE id = ?
+`
+
+type UpdateDefenseEventParams struct {
+	Progress       float64       `json:"progress"`
+	TargetProgress float64       `json:"target_progress"`
+	Deadline       time.Time     `json:"deadline"`
+	Status         string        `json:"status"`
+	ResolvedAt     sql.NullTime  `json:"resolved_at"`
+	ResolvedTick   sql.NullInt64 `json:"resolved_tick"`
+	ID             int64         `json:"id"`
+}
+
+func (q *Queries) UpdateDefenseEvent(ctx context.Context, arg UpdateDefenseEventParams) error {
+	_, err := q.db.ExecContext(ctx, updateDefenseEvent,
+		arg.Progress,
+		arg.TargetProgress,
+		arg.Deadline,
+		arg.Status,
+		arg.ResolvedAt,
+		arg.ResolvedTick,
+		arg.ID,
+	)
+	return err
+}
+
+const updateWarState = `-- name: UpdateWarState :exec
+UPDATE war_state SET
+    tick = ?1,
+    paused = ?2,
+    paused_at = ?3,
+    last_tick_at = ?4,
+    status = ?5,
+    outcome = ?6,
+    started_at = ?7,
+    started_tick = ?8,
+    ended_at = ?9
+WHERE id = 1
+`
+
+type UpdateWarStateParams struct {
+	Tick        int64          `json:"tick"`
+	Paused      bool           `json:"paused"`
+	PausedAt    sql.NullTime   `json:"paused_at"`
+	LastTickAt  sql.NullTime   `json:"last_tick_at"`
+	Status      string         `json:"status"`
+	Outcome     sql.NullString `json:"outcome"`
+	StartedAt   sql.NullTime   `json:"started_at"`
+	StartedTick int64          `json:"started_tick"`
+	EndedAt     sql.NullTime   `json:"ended_at"`
+}
+
+func (q *Queries) UpdateWarState(ctx context.Context, arg UpdateWarStateParams) error {
+	_, err := q.db.ExecContext(ctx, updateWarState,
+		arg.Tick,
+		arg.Paused,
+		arg.PausedAt,
+		arg.LastTickAt,
+		arg.Status,
+		arg.Outcome,
+		arg.StartedAt,
+		arg.StartedTick,
+		arg.EndedAt,
+	)
 	return err
 }

@@ -69,9 +69,14 @@ func (s *Server) warState(snap war.Snapshot, enlisted int) WarState {
 		Enlisted:       enlisted,
 		Biomes:         make([]Biome, len(rs.Biomes)),
 		MissionTypes:   make([]NamedEntry, len(rs.MissionTypes)),
+		Status:         WarStateStatus(snap.State.Status),
+		StartedAt:      nullTime(snap.State.StartedAt),
+		EndedAt:        nullTime(snap.State.EndedAt),
+		NextTickAt:     snap.NextTurnAt,
+		AttackScope:    WarStateAttackScope(snap.Rules.AttackScope),
 		Tick:           snap.State.Tick,
 		Paused:         snap.State.Paused,
-		TickMinutes:    s.cfg().War.TickMinutes,
+		TurnHours:      s.cfg().War.TurnHours,
 		RulesetVersion: rs.Info.Version,
 		Factions:       make([]Faction, len(rs.Factions)),
 		Sectors:        make([]Sector, len(snap.Sectors)),
@@ -79,6 +84,11 @@ func (s *Server) warState(snap war.Snapshot, enlisted int) WarState {
 		SupplyLines:    make([][]string, 0, len(snap.SupplyLines)),
 		DefenseEvents:  make([]DefenseEvent, 0, len(snap.DefenseEvents)),
 		MajorOrders:    make([]MajorOrder, len(snap.MajorOrders)),
+		Events:         make([]WarEvent, 0, len(snap.Events)),
+	}
+	if snap.State.Outcome.Valid {
+		o := WarStateOutcome(snap.State.Outcome.String)
+		ws.Outcome = &o
 	}
 	if snap.State.LastTickAt.Valid {
 		t := snap.State.LastTickAt.Time.UTC()
@@ -136,6 +146,7 @@ func (s *Server) warState(snap war.Snapshot, enlisted int) WarState {
 			MissionTypes: missionTypes,
 			Description:  description,
 			Size:         size,
+			Attackable:   snap.Attackable[p.ID],
 		})
 	}
 	owners := sectorOwners(ws.Planets)
@@ -158,7 +169,14 @@ func (s *Server) warState(snap war.Snapshot, enlisted int) WarState {
 			Progress:       e.Progress,
 			TargetProgress: e.TargetProgress,
 			Deadline:       e.Deadline.UTC(),
+			StartedAt:      e.StartedAt.UTC(),
 		})
+	}
+	for _, e := range snap.Events {
+		if e.PlanetID.Valid && hidden[e.PlanetID.String] {
+			continue
+		}
+		ws.Events = append(ws.Events, warEvent(e))
 	}
 	for i, o := range snap.MajorOrders {
 		params := map[string]any{}

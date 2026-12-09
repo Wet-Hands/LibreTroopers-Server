@@ -2,7 +2,7 @@
 	import { onMount } from 'svelte';
 	import { api, get } from '#lib/api.ts';
 	import AuditList from '#lib/admin/AuditList.svelte';
-	import { act, ago } from '#lib/admin/format.ts';
+	import { act, ago, hoursText } from '#lib/admin/format.ts';
 	import { can, panel, refreshOverview } from '#lib/admin/state.svelte.ts';
 	import type { AuditPage } from '#lib/types.ts';
 
@@ -62,13 +62,20 @@
 		<div class="card">
 			<div class="label">War</div>
 			<div class="big">
-				{#if o.war.paused}<span class="badge warn">Paused</span>{:else}Tick {o.war.tick}{/if}
+				{#if o.war.status === 'preparing'}<span class="badge accent">Not started</span>
+				{:else if o.war.status === 'ended'}<span class="badge bad">Ended</span>
+				{:else if o.war.paused}<span class="badge warn">Paused</span>
+				{:else}Turn {o.war.tick}{/if}
 			</div>
 			<div class="muted">
-				Every {o.war.tick_minutes} min · last tick {ago(o.war.last_tick_at)} · {o.war.planets} planets
+				Every {hoursText(o.war.turn_hours)}
+				{#if o.war.status === 'running' && !o.war.paused}· next turn {ago(o.war.next_tick_at)}{/if} · {o.war.planets} planets
 			</div>
 			{#if can('manage_war')}
-				<button class="small" onclick={() => setPaused(!o.war.paused)}>{o.war.paused ? 'Resume war' : 'Pause war'}</button>
+				{#if o.war.status === 'running'}
+					<button class="small" onclick={() => setPaused(!o.war.paused)}>{o.war.paused ? 'Resume war' : 'Pause war'}</button>
+				{/if}
+				<a href="/admin/war">{o.war.status === 'preparing' ? 'Set up and start the war' : 'Run the war'}</a>
 			{/if}
 		</div>
 

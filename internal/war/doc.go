@@ -1,11 +1,14 @@
-// Package war owns the galaxy and the tick. It is the only package that
-// changes war state, and only through the tick or a logged GM action.
+// Package war owns the galaxy and its turns. It is the only package that
+// changes war state, and only through a turn or a logged GM action.
 //
-// The war advances on a fixed tick (GM-set, default 5 minutes). Each tick,
-// in one database transaction: take accepted mission results queued since
-// the last tick, update liberation (NextLiberation), resolve defense
-// events, flip planets that reached 100%, run the enemy AI along supply
-// lines, check major orders, write war_history, commit, and broadcast the
-// changes over ws. The tick runs in a single goroutine, so war state never
-// needs locking.
+// A galaxy is prepared until a GM starts the war. Then a turn runs every
+// turn_hours (GM-set, default 12). Each turn, in one database
+// transaction: take the contributions queued since the last turn (from
+// accepted missions, or the simulator), update liberation
+// (NextLiberation) on the planets players can attack (Rules.AttackScope),
+// give planets that reached 100% to the players, settle attacks, start
+// the enemies' own attacks (EnemyRules), check the end conditions
+// (EndRules), write war_history and war_events, and commit. Turns and GM
+// actions are serialized by turnMu; missed turns are skipped, not caught
+// up.
 package war

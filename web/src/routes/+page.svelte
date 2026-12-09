@@ -12,7 +12,7 @@
 	import { fetchMapLayout } from '#lib/mapLayout.ts';
 	import { excerpt } from '#lib/markdown.ts';
 	import { cap, num, site, term, word } from '#lib/site.svelte.ts';
-	import type { HistoryPoint, MapLayers, MapLayout, Planet, PlanetHistory, Post, PostPage, WarState } from '#lib/types.ts';
+	import type { HistoryPoint, MapLayers, MapLayout, Planet, PlanetHistory, Post, PostPage, WarEvent, WarState } from '#lib/types.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -91,12 +91,43 @@
 			(war?.planets ?? []).filter((p) => p.liberation > 0 && p.liberation < 100).map((p) => [p.id, { value: p.liberation, color: oursColor }])
 		)
 	);
-	// Planets where something is happening: under attack, or partly liberated.
+	// Planets where something is happening: under attack, or that the
+	// players can attack now.
+	const FRONTS_SHOWN = 12;
 	let fronts = $derived(
 		(war?.planets ?? [])
-			.filter((p) => attacked.includes(p.id) || (p.liberation > 0 && p.liberation < 100))
+			.filter((p) => attacked.includes(p.id) || p.attackable)
 			.sort((a, b) => Number(attacked.includes(b.id)) - Number(attacked.includes(a.id)) || b.liberation - a.liberation)
 	);
+	let events = $derived((war?.events ?? []).slice(0, 6));
+	const outcomeWords: Record<string, string> = { victory: 'victory', defeat: 'defeat', ended: 'over' };
+
+	function eventText(e: WarEvent): string {
+		const planet = e.planet ? (planetsById.get(e.planet)?.name ?? e.planet) : '';
+		const faction = e.faction ? (factionNames[e.faction] ?? e.faction) : '';
+		switch (e.kind) {
+			case 'war_started':
+				return `The ${word('war')} began`;
+			case 'war_paused':
+				return `The ${word('war')} was paused`;
+			case 'war_resumed':
+				return `The ${word('war')} resumed`;
+			case 'war_ended':
+				return e.outcome === 'ended' ? `The ${word('war')} is over` : `The ${word('war')} ended in ${outcomeWords[e.outcome ?? 'ended']}`;
+			case 'planet_captured':
+				return `${planet} taken from ${faction}`;
+			case 'planet_lost':
+				return `${planet} lost to ${faction}`;
+			case 'attack_started':
+				return `${faction} attacked ${planet}`;
+			case 'attack_held':
+				return `${planet} held against ${faction}`;
+			case 'attack_cancelled':
+				return `${faction}'s attack on ${planet} ended`;
+		}
+		return e.kind;
+	}
+
 	let bySector = $derived(
 		(war?.sectors ?? []).map((s) => ({ ...s, planets: war!.planets.filter((p) => p.sector === s.id) })).filter((s) => s.planets.length)
 	);
@@ -206,7 +237,7 @@
 			{/if}
 			{#if fronts.length}
 				<ul class="plain events">
-					{#each fronts as p (p.id)}
+					{#each fronts.slice(0, FRONTS_SHOWN) as p (p.id)}
 						{@const e = war.defense_events.find((d) => d.planet === p.id)}
 						<li>
 							<button class="link" onclick={() => select(p.id, true)}>{p.name}</button>
@@ -223,8 +254,27 @@
 						</li>
 					{/each}
 				</ul>
+				{#if fronts.length > FRONTS_SHOWN}<p class="muted small">and {num(fronts.length - FRONTS_SHOWN)} more</p>{/if}
 			{:else if !war.major_orders.length}
-				<p class="muted">No {term('planet')} is being fought over right now. Choose a {term('planet')} on the map to see more.</p>
+				<p class="muted">
+					{#if war.status === 'preparing'}The {word('war')} hasn't started yet.{:else}No {term('planet')} is being fought over right now.{/if}
+					Choose a {term('planet')} on the map to see more.
+				</p>
+			{/if}
+			{#if events.length}
+				<h3>Latest</h3>
+				<ul class="plain latest">
+					{#each events as e (e.id)}
+						<li>
+							{#if e.planet && planetsById.has(e.planet)}
+								<button class="link" onclick={() => select(e.planet!, true)}>{eventText(e)}</button>
+							{:else}
+								<span>{eventText(e)}</span>
+							{/if}
+							<span class="muted small" title={when(e.at)}>{cap(term('turn'))} {num(e.tick)} · {ago(e.at)}</span>
+						</li>
+					{/each}
+				</ul>
 			{/if}
 		</section>
 	{/if}
@@ -308,9 +358,21 @@
 		<h1>{title}</h1>
 		{#if war}
 			<p class="status">
-				{#if war.paused}<span class="badge warn">{cap(word('war'))} paused</span>{/if}
+				{#if war.status === 'preparing'}
+					<span class="badge accent">The {word('war')} hasn't started</span>
+				{:else if war.status === 'ended'}
+					<span class="badge {war.outcome === 'victory' ? 'good' : war.outcome === 'defeat' ? 'bad' : 'warn'}">
+						{war.outcome === 'victory' ? 'Victory' : war.outcome === 'defeat' ? 'Defeat' : `The ${word('war')} is over`}
+					</span>
+				{:else if war.paused}
+					<span class="badge warn">{cap(word('war'))} paused</span>
+				{/if}
 				<span>{cap(term('turn'))} {num(war.tick)}</span>
-				{#if war.last_tick_at}<span title={when(war.last_tick_at)}>last {term('turn')} {ago(war.last_tick_at)}</span>{/if}
+				{#if war.next_tick_at}
+					<span title={when(war.next_tick_at)}>next {term('turn')} {ago(war.next_tick_at)}</span>
+				{:else if war.last_tick_at}
+					<span title={when(war.last_tick_at)}>last {term('turn')} {ago(war.last_tick_at)}</span>
+				{/if}
 				{#if site.value?.home.show_player_count ?? true}<span>{num(war.enlisted)} {term('enlisted', war.enlisted)}</span>{/if}
 				{#if stale}<span class="badge bad">Can't reach the server</span>{/if}
 			</p>
@@ -363,6 +425,13 @@
 							<span style="width: {planet.liberation}%; background: {oursColor}"></span>
 						</div>
 						<p class="small">{cap(word('liberation'))} {num(Math.round(planet.liberation * 10) / 10)}%</p>
+						{#if planet.attackable}
+							<p class="small front-text">
+								{war.attack_scope === 'front_line' ? 'On the front line: ' : ''}{term('player', 2)} can attack it{war.status === 'running' ? ' now' : ''}.
+							</p>
+						{:else if planet.owner !== ours?.id && war.attack_scope === 'front_line'}
+							<p class="small muted">Behind the front line: {term('player', 2)} must take a {term('planet')} next to it first.</p>
+						{/if}
 						{#if planetEvent}
 							<p class="alert-text">
 								{cap(word('under_attack'))} by {factionNames[planetEvent.attacker] ?? planetEvent.attacker}. {cap(word('defended'))}
@@ -536,6 +605,18 @@
 	}
 	.alert-text {
 		color: var(--bad);
+	}
+	.front-text {
+		color: var(--accent);
+		margin-top: 0.3rem !important;
+	}
+	.latest li {
+		padding: 0.35rem 0;
+		display: flex;
+		flex-direction: column;
+	}
+	.latest .link {
+		text-align: left;
 	}
 	.plain {
 		list-style: none;

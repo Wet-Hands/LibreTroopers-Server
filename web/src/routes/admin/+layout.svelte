@@ -79,6 +79,7 @@
 		{ href: '/admin/players', label: 'Players', perms: ['approve_players', 'ban_players', 'manage_accounts', 'manage_roles'] },
 		{ href: '/admin/roles', label: 'Roles', perms: ['manage_roles'] },
 		{ href: '/admin/invites', label: 'Invites', perms: ['manage_invites'] },
+		{ href: '/admin/war', label: 'War', perms: ['manage_war'] },
 		{ href: '/admin/galaxy', label: 'Galaxy', perms: ['manage_galaxy', 'manage_war'] },
 		{ href: '/admin/posts', label: 'Posts', perms: ['write_posts', 'publish_posts'] },
 		{ href: '/admin/settings', label: 'Settings', perms: ['manage_settings', 'manage_signin'] },

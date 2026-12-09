@@ -351,7 +351,7 @@ func (s *Server) decode(w http.ResponseWriter, r *http.Request, v any) bool {
 // fail answers with the error's code and status, or 500 for errors
 // that aren't the client's fault.
 func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
-	if failAdmin(w, err) || failNews(w, err) || failRoles(w, err) || failClans(w, err) {
+	if failAdmin(w, err) || failWar(w, err) || failNews(w, err) || failRoles(w, err) || failClans(w, err) {
 		return
 	}
 	var ae *auth.Error

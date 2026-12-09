@@ -6,10 +6,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
+	"math/rand/v2"
 	"sync"
 	"sync/atomic"
 	"time"
 
+	"github.com/wet-hands/libretroopers-server/internal/config"
 	"github.com/wet-hands/libretroopers-server/internal/ruleset"
 	"github.com/wet-hands/libretroopers-server/internal/rulesetstore"
 	"github.com/wet-hands/libretroopers-server/internal/store"
@@ -31,11 +34,28 @@ type Service struct {
 	// editMu serializes ruleset edits; files is where they are saved.
 	editMu sync.Mutex
 	files  *rulesetstore.Store
+
+	// turnMu serializes turns and the GM's war actions.
+	turnMu sync.Mutex
+	// wake tells Run the war state changed.
+	wake chan struct{}
+
+	cfgMu sync.Mutex
+	cfg   func() config.War
+	log   *slog.Logger
+
+	rngMu sync.Mutex
+	rng   *rand.Rand
 }
 
 // New returns a war service for a galaxy playing rs.
 func New(st *store.Store, rs *ruleset.Ruleset) *Service {
-	s := &Service{store: st, now: func() time.Time { return time.Now().UTC() }}
+	s := &Service{
+		store: st,
+		now:   func() time.Time { return time.Now().UTC() },
+		wake:  make(chan struct{}, 1),
+		rng:   rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64())), //nolint:gosec // game randomness, not security
+	}
 	s.ruleset.Store(rs)
 	go rs.Layout() // work out the map now, not on the first request
 	return s
@@ -167,14 +187,24 @@ func loadInto(ctx context.Context, q *db.Queries, rs *ruleset.Ruleset) (LoadResu
 	return res, err
 }
 
+// SnapshotEvents is how many recent war events a snapshot holds.
+const SnapshotEvents = 30
+
 // Snapshot is the whole public war state at one moment.
 type Snapshot struct {
 	State         db.WarState
+	Rules         Rules
 	Sectors       []db.Sector
 	Planets       []db.Planet
 	SupplyLines   []db.SupplyLine
 	DefenseEvents []db.DefenseEvent
 	MajorOrders   []db.MajorOrder
+	// Events are the latest war events, newest first.
+	Events []db.WarEvent
+	// Attackable holds the enemy planets the players can attack now.
+	Attackable map[string]bool
+	// NextTurnAt is when the next turn is due, if one is.
+	NextTurnAt *time.Time
 }
 
 // Snapshot reads the war state in one transaction, so it is consistent.
@@ -197,10 +227,29 @@ func (s *Service) Snapshot(ctx context.Context) (Snapshot, error) {
 		if snap.DefenseEvents, err = q.ListActiveDefenseEvents(ctx); err != nil {
 			return err
 		}
-		snap.MajorOrders, err = q.ListActiveMajorOrders(ctx)
+		if snap.MajorOrders, err = q.ListActiveMajorOrders(ctx); err != nil {
+			return err
+		}
+		if snap.Events, err = q.ListWarEvents(ctx, SnapshotEvents); err != nil {
+			return err
+		}
+		rules, err := readRules(ctx, q)
+		snap.Rules = rules.Rules
 		return err
 	})
-	return snap, err
+	if err != nil {
+		return snap, err
+	}
+	snap.Attackable = Attackable(snap.Rules.AttackScope, s.Ruleset().PlayerFaction().ID, snap.Planets, snap.SupplyLines)
+	if at, ok := s.NextTurnAt(snap.State); ok {
+		snap.NextTurnAt = &at
+	}
+	return snap, nil
+}
+
+// Events returns the latest war events, newest first.
+func (s *Service) Events(ctx context.Context, limit int) ([]db.WarEvent, error) {
+	return s.store.ListWarEvents(ctx, int64(limit))
 }
 
 // History returns a planet's recorded liberation between from and to.
@@ -219,7 +268,9 @@ func (s *Service) History(ctx context.Context, planetID string, from, to time.Ti
 	})
 }
 
-// PlanetChange is a GM edit to one planet. Nil fields are left as they are.
+// PlanetChange is a GM edit to one planet. Nil fields are left as they
+// are, except that a new owner without a liberation resets it: to 100
+// for the players, 0 for an enemy.
 type PlanetChange struct {
 	Owner      *string
 	Liberation *float64
@@ -247,13 +298,22 @@ func (s *Service) SetPlanet(ctx context.Context, actor, planetID string, change 
 			return err
 		}
 		before := map[string]any{"owner": p.OwnerFaction, "liberation": p.Liberation}
-		if change.Owner != nil {
+		if change.Owner != nil && *change.Owner != p.OwnerFaction {
 			p.OwnerFaction = *change.Owner
+			// A planet changing hands starts over: the players hold theirs
+			// fully, and have liberated none of an enemy's.
+			p.Liberation = 0
+			if p.OwnerFaction == s.Ruleset().PlayerFaction().ID {
+				p.Liberation = 100
+			}
 		}
 		if change.Liberation != nil {
 			p.Liberation = *change.Liberation
 		}
 		if err := q.SetPlanetState(ctx, db.SetPlanetStateParams{OwnerFaction: p.OwnerFaction, Liberation: p.Liberation, ID: p.ID}); err != nil {
+			return err
+		}
+		if err := s.ownerChanged(ctx, q, actor, p.ID, before["owner"].(string), p.OwnerFaction); err != nil {
 			return err
 		}
 		updated = p
@@ -274,23 +334,46 @@ func audit(ctx context.Context, q *db.Queries, actor, action string, details map
 	return q.InsertAudit(ctx, db.InsertAuditParams{Actor: actor, Action: action, Details: string(raw)})
 }
 
-// SetPaused pauses or resumes the war and records it in the audit log.
-func (s *Service) SetPaused(ctx context.Context, actor string, paused bool) error {
-	return s.store.InTx(ctx, func(q *db.Queries) error {
-		state, err := q.GetWarState(ctx)
-		if err != nil {
+// ownerChanged records a GM moving a planet to another faction in a
+// running war, as the turn would have: the feed shows it, and an attack
+// on a planet the players no longer hold is over.
+func (s *Service) ownerChanged(ctx context.Context, q *db.Queries, actor, planet, from, to string) error {
+	if from == to {
+		return nil
+	}
+	state, err := q.GetWarState(ctx)
+	if err != nil || state.Status != StatusRunning {
+		return err
+	}
+	now := s.now()
+	player := s.Ruleset().PlayerFaction().ID
+	switch {
+	case to == player:
+		err = insertEvent(ctx, q, state.Tick, now, EventPlanetCaptured, planet, from, map[string]any{"by": actor})
+	case from == player:
+		err = insertEvent(ctx, q, state.Tick, now, EventPlanetLost, planet, to, map[string]any{"by": actor})
+	}
+	if err != nil || from != player {
+		return err
+	}
+	attacks, err := q.ListActiveDefenseEvents(ctx)
+	if err != nil {
+		return err
+	}
+	for i := range attacks {
+		a := &attacks[i]
+		if a.PlanetID != planet {
+			continue
+		}
+		a.Status = AttackCancelled
+		a.ResolvedAt = nullTime(now)
+		a.ResolvedTick = sql.NullInt64{Int64: state.Tick, Valid: true}
+		if err := q.UpdateDefenseEvent(ctx, updateAttackParams(a)); err != nil {
 			return err
 		}
-		if state.Paused == paused {
-			return nil
-		}
-		if err := q.SetWarPaused(ctx, paused); err != nil {
+		if err := insertEvent(ctx, q, state.Tick, now, EventAttackCancelled, planet, a.Attacker, map[string]any{"attack": a.ID, "by": actor}); err != nil {
 			return err
 		}
-		action := "war.resume"
-		if paused {
-			action = "war.pause"
-		}
-		return audit(ctx, q, actor, action, map[string]any{"tick": state.Tick})
-	})
+	}
+	return nil
 }

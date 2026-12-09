@@ -90,7 +90,7 @@ func TestSetRejectsBadValues(t *testing.T) {
 		"auth.passkeys":               `"yes"`,
 		"galaxy.name":                 `""`,
 		"auth.session_hours":          `0`,
-		"war.tick_minutes":            `1.5`,
+		"war.turn_hours":              `0`,
 		"war.war_speed":               `"fast"`,
 		"auth.registrations_per_hour": `-1`,
 	}

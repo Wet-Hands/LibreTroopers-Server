@@ -141,7 +141,7 @@ Send `Authorization: Bearer <token>` on authenticated requests. Sessions last 24
 | Endpoint | Auth | Returns |
 | --- | --- | --- |
 | `GET /api/v1/me` | Session | Profile: name, roles (with colors and end dates), permissions, whether the admin panel is open to them, their clan and rank, trust level, probation, XP, level, currency, unlocks. `role` is `gm` for an Administrator, kept for older launchers. |
-| `GET /api/v1/war` | None | Tick, enlisted players, factions with colors and descriptions, sectors, biome and mission type names, planets (owner, liberation, position, mission types), supply lines, defense events, major orders |
+| `GET /api/v1/war` | None | Status (`preparing`, `running` or `ended`, with the outcome), turn (`tick`), when the next is due, enlisted players, factions with colors and descriptions, sectors, biome and mission type names, planets (owner, liberation, position, mission types, whether players can attack them), supply lines, defense events, major orders, the latest war events |
 | `GET /api/v1/war/history?planet=<id>&from=&to=` | None | A planet's liberation over time (RFC 3339 times; default the last 7 days) |
 | `GET /api/v1/war/map` | None | How to draw the map: bounds, background, grid, planet scale, default layers, starting view, and each sector's territory as polygons with its color, label spot and borders. Changes only with `ruleset_version`; it sends an `ETag`. |
 | `GET /api/v1/war/map/background` | None | The background image, if the map has one |
@@ -152,7 +152,7 @@ Send `Authorization: Bearer <token>` on authenticated requests. Sessions last 24
 | `GET /api/v1/posts/<id>` | None | One published post |
 | `GET /api/v1/site` | None | The website's look as GMs set it: title, logo, colors (dark and light), fonts, and the names it uses for planets, sectors, players and so on. Use the names and colors to match the galaxy's website. |
 
-The war changes once per tick (`tick_minutes` in the war state, 5 by default), so polling `/api/v1/war` more often gains nothing. Live updates over a WebSocket come later.
+The war changes once per turn (`turn_hours` in the war state, 12 by default; `next_tick_at` says when the next is due while the war runs), so polling `/api/v1/war` more often gains nothing: refresh at `next_tick_at`, or every few minutes when it is absent. Live updates over a WebSocket come later.
 
 ### 9. Launching the game
 

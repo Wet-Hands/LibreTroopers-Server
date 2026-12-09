@@ -16,7 +16,8 @@ data_dir = "data"
 trust_proxy = false
 
 [war]
-tick_minutes = 5
+# How long a turn lasts, in hours. 0.5 is half an hour.
+turn_hours = 12
 war_speed = 1.0
 min_players = 20
 
