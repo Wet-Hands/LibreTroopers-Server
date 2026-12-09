@@ -2,8 +2,9 @@
 	import { api } from '../api.ts';
 	import GalaxyMap from '../GalaxyMap.svelte';
 	import LayerToggles from '../LayerToggles.svelte';
+	import { STYLE_DEFAULTS } from '../mapLayout.ts';
 	import { act } from './format.ts';
-	import type { AdminGalaxy, MapColors, MapLayers, MapLayout, MapRect, MapSettings, MapStartView, Position } from '../types.ts';
+	import type { AdminGalaxy, MapColors, MapLayers, MapLayout, MapRect, MapSettings, MapStartView, MapStyle, Position } from '../types.ts';
 
 	let {
 		galaxy,
@@ -30,6 +31,12 @@
 		['attack', 'Under attack', '#ff6b6b'],
 		['selection', 'Selected planet', '#4ea1ff']
 	];
+	const STYLES: [MapStyle, string, string][] = [
+		['classic', 'Classic', 'Tinted cells with thin borders.'],
+		['atlas', 'Atlas', "Each world's ground in its holder's color, a band in the sector holder's color, and the front line."],
+		['tactical', 'Tactical', 'Glowing outlines on a dark grid; worlds held against their sector are hatched.'],
+		['nebula', 'Nebula', 'Soft clouds of light around each world, among the stars.']
+	];
 	const DEFAULT_LAYERS: MapLayers = { sectors: true, sector_labels: true, supply_lines: true, planet_labels: true, liberation: true, grid: false };
 	const round = (v: number) => Math.round(v * 100) / 100;
 	const roundRect = (r: MapRect): MapRect => ({ x: round(r.x), y: round(r.y), width: round(r.width), height: round(r.height) });
@@ -55,7 +62,13 @@
 			view: m.view ? { center: { ...m.view.center }, zoom: m.view.zoom } : { center: { x: 0, y: 0 }, zoom: 1 },
 			maxZoom: m.max_zoom ?? 6,
 			colors: Object.fromEntries(COLOR_FIELDS.map(([k, , fallback]) => [k, { custom: !!m.colors?.[k], value: m.colors?.[k] ?? fallback }])) as Record<keyof MapColors, { custom: boolean; value: string }>,
-			territoryOpacity: m.territory_opacity ?? 0.17
+			style: m.style ?? 'classic',
+			roundingCustom: m.territory_rounding !== undefined,
+			rounding: round(m.territory_rounding ?? l.territory_rounding),
+			gapCustom: m.territory_gap !== undefined,
+			gap: round(m.territory_gap ?? l.territory_gap),
+			// null follows the style.
+			territoryOpacity: (m.territory_opacity ?? null) as number | null
 		};
 	}
 	let form = $state(initial());
@@ -80,7 +93,10 @@
 		const colors: MapColors = {};
 		for (const [k] of COLOR_FIELDS) if (form.colors[k].custom) colors[k] = form.colors[k].value;
 		if (Object.keys(colors).length) s.colors = colors;
-		if (Number(form.territoryOpacity) !== 0.17) s.territory_opacity = Number(form.territoryOpacity);
+		if (form.territoryOpacity !== null) s.territory_opacity = Number(form.territoryOpacity);
+		if (form.style !== 'classic') s.style = form.style;
+		if (form.roundingCustom && Number(form.rounding) >= 0) s.territory_rounding = Number(form.rounding);
+		if (form.gapCustom && Number(form.gap) >= 0) s.territory_gap = Number(form.gap);
 		return s;
 	}
 
@@ -90,6 +106,12 @@
 	const stable = (v: unknown) =>
 		JSON.stringify(v, (_k, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => a.localeCompare(b))) : x));
 	let dirty = $derived(stable(settings(form)) !== stable(savedSettings));
+
+	// What the style would use, for the settings left to it.
+	let styleDefaults = $derived(STYLE_DEFAULTS[form.style]);
+	let opacity = $derived(form.territoryOpacity ?? styleDefaults.opacity);
+	let reach = $derived(form.radiusCustom && Number(form.radius) > 0 ? Number(form.radius) : layout.territory_radius);
+	let ours = $derived(galaxy.factions.find((f) => f.kind === 'player')?.id ?? '');
 
 	// What the preview shows: the saved map with the form's settings on top.
 	// Territories only change once the server works them out again.
@@ -108,7 +130,8 @@
 			view,
 			max_zoom: Math.max(1, Number(form.maxZoom) || 1),
 			colors: Object.fromEntries(COLOR_FIELDS.filter(([k]) => form.colors[k].custom).map(([k]) => [k, form.colors[k].value])),
-			territory_opacity: Number(form.territoryOpacity)
+			territory_opacity: Number(opacity),
+			style: form.style
 		};
 	});
 
@@ -162,16 +185,57 @@
 			layout={preview}
 			{biomeColors}
 			{sectorNames}
+			{ours}
 			label="Map preview"
 			onselect={() => {}}
 			onview={(v) => (seen = v)}
 		/>
 		<p class="muted small">
-			A preview of your changes. Sector territories follow once you save. Zoom with the buttons or Ctrl + scroll, and drag to move.
+			A preview of your changes. Sector shapes, rounding and gaps follow once you save. Zoom with the buttons or Ctrl + scroll, and drag to move.
 		</p>
 	</div>
 
 	<form class="card settings" onsubmit={save}>
+		<h2>Style</h2>
+		<fieldset class="styles">
+			<legend class="sr-only">Map style</legend>
+			{#each STYLES as [id, name, about] (id)}
+				<label class="style" class:chosen={form.style === id}>
+					<input type="radio" name="style" value={id} bind:group={form.style} />
+					<span><strong>{name}</strong><small class="muted">{about}</small></span>
+				</label>
+			{/each}
+		</fieldset>
+		<div class="row">
+			<label class="check" title="How much sector corners are rounded, in map units">
+				<input type="checkbox" bind:checked={form.roundingCustom} onchange={() => (form.rounding = round(styleDefaults.rounding * reach))} /> Own corner rounding
+			</label>
+			{#if form.roundingCustom}
+				<input type="number" min="0" step="any" bind:value={form.rounding} aria-label="Corner rounding" />
+			{:else}
+				<input type="number" value={round(styleDefaults.rounding * reach)} disabled aria-label="Corner rounding" />
+			{/if}
+		</div>
+		{#if !form.roundingCustom}<small class="muted">From the style, in map units.</small>{/if}
+		<div class="row">
+			<label class="check" title="Space left between neighboring sectors, in map units">
+				<input type="checkbox" bind:checked={form.gapCustom} onchange={() => (form.gap = round(styleDefaults.gap * reach))} /> Own gap between sectors
+			</label>
+			{#if form.gapCustom}
+				<input type="number" min="0" step="any" bind:value={form.gap} aria-label="Gap between sectors" />
+			{:else}
+				<input type="number" value={round(styleDefaults.gap * reach)} disabled aria-label="Gap between sectors" />
+			{/if}
+		</div>
+		{#if !form.gapCustom}<small class="muted">From the style, in map units.</small>{/if}
+		<label class="field">
+			<span>Sector tint: {Math.round(Number(opacity) * 100)}%{form.territoryOpacity === null ? " (the style's)" : ''}</span>
+			<input type="range" min="0" max="1" step="0.01" value={opacity} oninput={(e) => (form.territoryOpacity = Number(e.currentTarget.value))} />
+		</label>
+		{#if form.territoryOpacity !== null}
+			<button type="button" class="small" onclick={() => (form.territoryOpacity = null)}>Use the style's tint</button>
+		{/if}
+
 		<h2>Background</h2>
 		<div class="row">
 			<label class="check"><input type="checkbox" bind:checked={form.bgCustom} /> Own color</label>
@@ -233,10 +297,6 @@
 				<input type="color" bind:value={form.colors[k].value} disabled={!form.colors[k].custom} aria-label="{label} color" />
 			</div>
 		{/each}
-		<label class="field">
-			<span>Sector tint: {Math.round(Number(form.territoryOpacity) * 100)}%</span>
-			<input type="range" min="0" max="0.6" step="0.01" bind:value={form.territoryOpacity} />
-		</label>
 
 		<h2>Grid</h2>
 		<div class="row">
@@ -313,6 +373,40 @@
 		flex-wrap: wrap;
 		gap: 0.3rem 1rem;
 		margin-bottom: 0.5rem;
+	}
+	.styles {
+		border: 0;
+		padding: 0;
+		margin: 0 0 0.6rem;
+		display: grid;
+		gap: 0.4rem;
+	}
+	.style {
+		display: flex;
+		gap: 0.5rem;
+		align-items: flex-start;
+		padding: 0.45rem 0.6rem;
+		border: 1px solid var(--line);
+		border-radius: 6px;
+		cursor: pointer;
+	}
+	.style.chosen {
+		border-color: var(--accent);
+	}
+	.style input {
+		margin-top: 0.2rem;
+	}
+	.style span {
+		display: grid;
+		gap: 0.1rem;
+	}
+	.sr-only {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip: rect(0 0 0 0);
+		white-space: nowrap;
 	}
 	.grid4 {
 		display: grid;
