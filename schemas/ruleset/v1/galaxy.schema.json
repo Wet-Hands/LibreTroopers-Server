@@ -368,11 +368,31 @@
           }
         },
         "territory_opacity": {
-          "description": "How strongly sector colors tint the map, 0 to 1.",
+          "description": "How strongly sector colors tint the map, 0 to 1. Defaults to the style's: 0.17 for classic.",
           "type": "number",
           "minimum": 0,
-          "maximum": 1,
-          "default": 0.17
+          "maximum": 1
+        },
+        "style": {
+          "description": "How the map draws sectors. classic: tinted cells with thin borders. atlas: each world's ground in its holder's color, with a band in the color of the sector's holder. tactical: glowing outlines on a dark grid. nebula: soft clouds of light around each world.",
+          "type": "string",
+          "enum": [
+            "classic",
+            "atlas",
+            "tactical",
+            "nebula"
+          ],
+          "default": "classic"
+        },
+        "territory_rounding": {
+          "description": "How much sector corners are rounded, in map units; 0 for sharp corners. Defaults to the style's.",
+          "type": "number",
+          "minimum": 0
+        },
+        "territory_gap": {
+          "description": "Space left between neighboring sectors, in map units. Defaults to the style's.",
+          "type": "number",
+          "minimum": 0
         }
       }
     }

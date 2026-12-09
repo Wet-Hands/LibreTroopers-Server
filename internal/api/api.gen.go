@@ -539,6 +539,30 @@ func (e ManifestRegistration) Valid() bool {
 	}
 }
 
+// Defines values for MapStyle.
+const (
+	Atlas    MapStyle = "atlas"
+	Classic  MapStyle = "classic"
+	Nebula   MapStyle = "nebula"
+	Tactical MapStyle = "tactical"
+)
+
+// Valid indicates whether the value is a known member of the MapStyle enum.
+func (e MapStyle) Valid() bool {
+	switch e {
+	case Atlas:
+		return true
+	case Classic:
+		return true
+	case Nebula:
+		return true
+	case Tactical:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PendingApprovalStatus.
 const (
 	PendingApprovalStatusPendingApproval PendingApprovalStatus = "pending_approval"
@@ -2057,17 +2081,29 @@ type MapLayout struct {
 	Colors MapColors `json:"colors"`
 
 	// GridSpacing Map units between grid lines; 0 for no grid.
-	GridSpacing    float64           `json:"grid_spacing"`
-	Layers         MapLayers         `json:"layers"`
-	MaxZoom        float64           `json:"max_zoom"`
+	GridSpacing float64   `json:"grid_spacing"`
+	Layers      MapLayers `json:"layers"`
+	MaxZoom     float64   `json:"max_zoom"`
+
+	// PlanetEdges Where neighboring planets' cells meet, hidden planets left out.
+	PlanetEdges    []PlanetEdge      `json:"planet_edges"`
 	PlanetScale    float64           `json:"planet_scale"`
 	RulesetVersion string            `json:"ruleset_version"`
 	Sectors        []SectorTerritory `json:"sectors"`
 
+	// Style How the map draws sectors. classic: tinted cells with thin borders. atlas: each world's ground in its holder's color, with a band in the color of the sector's holder. tactical: glowing outlines on a dark grid. nebula: soft clouds of light around each world.
+	Style MapStyle `json:"style"`
+
+	// TerritoryGap Space between neighboring sectors' outlines, in map units.
+	TerritoryGap float64 `json:"territory_gap"`
+
 	// TerritoryOpacity How strongly sector colors tint the map, 0 to 1.
-	TerritoryOpacity float64      `json:"territory_opacity"`
-	TerritoryRadius  float64      `json:"territory_radius"`
-	View             MapStartView `json:"view"`
+	TerritoryOpacity float64 `json:"territory_opacity"`
+	TerritoryRadius  float64 `json:"territory_radius"`
+
+	// TerritoryRounding How much the sector outlines' corners are rounded, in map units.
+	TerritoryRounding float64      `json:"territory_rounding"`
+	View              MapStartView `json:"view"`
 }
 
 // MapPoint [x, y] in map units.
@@ -2087,14 +2123,25 @@ type MapSettings struct {
 	Bounds     *MapRect               `json:"bounds,omitempty"`
 
 	// Colors Map colors as "#rrggbb". Each one left out follows the website's theme (or, for liberation, the players' faction).
-	Colors           *MapColors        `json:"colors,omitempty"`
-	Grid             *MapGrid          `json:"grid,omitempty"`
-	Layers           *MapLayerSettings `json:"layers,omitempty"`
-	MaxZoom          *float64          `json:"max_zoom,omitempty"`
-	PlanetScale      *float64          `json:"planet_scale,omitempty"`
-	TerritoryOpacity *float64          `json:"territory_opacity,omitempty"`
-	TerritoryRadius  *float64          `json:"territory_radius,omitempty"`
-	View             *MapStartView     `json:"view,omitempty"`
+	Colors      *MapColors        `json:"colors,omitempty"`
+	Grid        *MapGrid          `json:"grid,omitempty"`
+	Layers      *MapLayerSettings `json:"layers,omitempty"`
+	MaxZoom     *float64          `json:"max_zoom,omitempty"`
+	PlanetScale *float64          `json:"planet_scale,omitempty"`
+
+	// Style How the map draws sectors. classic: tinted cells with thin borders. atlas: each world's ground in its holder's color, with a band in the color of the sector's holder. tactical: glowing outlines on a dark grid. nebula: soft clouds of light around each world.
+	Style *MapStyle `json:"style,omitempty"`
+
+	// TerritoryGap Space between neighboring sectors, in map units. Left out to use the style's.
+	TerritoryGap *float64 `json:"territory_gap,omitempty"`
+
+	// TerritoryOpacity Left out to use the style's.
+	TerritoryOpacity *float64 `json:"territory_opacity,omitempty"`
+	TerritoryRadius  *float64 `json:"territory_radius,omitempty"`
+
+	// TerritoryRounding How much sector corners are rounded, in map units. Left out to use the style's.
+	TerritoryRounding *float64      `json:"territory_rounding,omitempty"`
+	View              *MapStartView `json:"view,omitempty"`
 }
 
 // MapStartView defines model for MapStartView.
@@ -2104,6 +2151,9 @@ type MapStartView struct {
 	// Zoom 1 shows the whole of the bounds.
 	Zoom float64 `json:"zoom"`
 }
+
+// MapStyle How the map draws sectors. classic: tinted cells with thin borders. atlas: each world's ground in its holder's color, with a band in the color of the sector's holder. tactical: glowing outlines on a dark grid. nebula: soft clouds of light around each world.
+type MapStyle string
 
 // ModRef defines model for ModRef.
 type ModRef struct {
@@ -2227,6 +2277,14 @@ type Planet struct {
 	Size *float64 `json:"size,omitempty"`
 }
 
+// PlanetArea defines model for PlanetArea.
+type PlanetArea struct {
+	Planet string `json:"planet"`
+
+	// Rings Rings to fill with the even-odd rule.
+	Rings [][]MapPoint `json:"rings"`
+}
+
 // PlanetDefinition defines model for PlanetDefinition.
 type PlanetDefinition struct {
 	Biome       string  `json:"biome"`
@@ -2251,6 +2309,13 @@ type PlanetDefinition struct {
 
 	// Size Size on the map; leave out for 1.
 	Size *float64 `json:"size,omitempty"`
+}
+
+// PlanetEdge Where two planets' cells meet. It is a front line when different factions hold them.
+type PlanetEdge struct {
+	// Line [x1, y1, x2, y2]
+	Line    []float64 `json:"line"`
+	Planets []string  `json:"planets"`
 }
 
 // PlanetHistory defines model for PlanetHistory.
@@ -2543,8 +2608,14 @@ type SectorDefinition struct {
 
 // SectorTerritory A sector's territory. Its color is the color of the faction that holds it (the war state's sector owner).
 type SectorTerritory struct {
+	// Areas The outline split between the sector's planets, each part nearer its planet than the sector's others.
+	Areas []PlanetArea `json:"areas"`
+
 	// Borders Edges facing another sector or empty space, as [x1, y1, x2, y2]. An edge two sectors share is listed once.
 	Borders [][]float64 `json:"borders"`
+
+	// CellPlanets The planet each cell belongs to, in the order of cells; empty for a hand-drawn border.
+	CellPlanets []string `json:"cell_planets"`
 
 	// Cells Polygons that together make up the territory (one per planet, or the hand-drawn border).
 	Cells [][]MapPoint `json:"cells"`
@@ -2553,6 +2624,9 @@ type SectorTerritory struct {
 	Drawn         bool     `json:"drawn"`
 	Id            string   `json:"id"`
 	LabelPosition Position `json:"label_position"`
+
+	// Outline The territory with its corners rounded by territory_rounding and pulled in by half the territory_gap, as rings. Fill them with the even-odd rule: a ring inside another is a hole.
+	Outline [][]MapPoint `json:"outline"`
 }
 
 // Session defines model for Session.

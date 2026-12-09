@@ -49,9 +49,28 @@ func TestWarMap(t *testing.T) {
 		if len(s.Cells) == 0 || len(s.Borders) == 0 || s.Drawn {
 			t.Errorf("sector %s = %d cells, %d borders", s.Id, len(s.Cells), len(s.Borders))
 		}
+		if len(s.CellPlanets) != len(s.Cells) || len(s.Outline) == 0 || len(s.Areas) != len(s.Cells) {
+			t.Errorf("sector %s = %d cell planets, %d outline rings, %d areas", s.Id, len(s.CellPlanets), len(s.Outline), len(s.Areas))
+		}
+		for _, a := range s.Areas {
+			if a.Planet == "" || len(a.Rings) == 0 {
+				t.Errorf("sector %s's area = %+v", s.Id, a)
+			}
+		}
 	}
 	if !m.Layers.Sectors || m.View.Zoom != 1 || m.MaxZoom != ruleset.DefaultMaxZoom {
 		t.Errorf("map = %+v", m)
+	}
+	if m.Style != Classic || m.TerritoryRounding != 0 || m.TerritoryGap != 0 || m.TerritoryOpacity != ruleset.DefaultTerritoryOpacity {
+		t.Errorf("style = %s, rounding %v, gap %v, opacity %v", m.Style, m.TerritoryRounding, m.TerritoryGap, m.TerritoryOpacity)
+	}
+	if len(m.PlanetEdges) == 0 {
+		t.Error("no planet edges")
+	}
+	for _, e := range m.PlanetEdges {
+		if len(e.Planets) != 2 || len(e.Line) != 4 {
+			t.Errorf("planet edge = %+v", e)
+		}
 	}
 
 	// The ETag is the body's hash, so a browser can't keep a map from an
@@ -109,6 +128,28 @@ func TestAdminMap(t *testing.T) {
 	bad := 9.0
 	if resp := ts.call(t, "PUT", "/api/v1/admin/galaxy/map", gm, MapSettings{PlanetScale: &bad}, nil); resp.StatusCode != http.StatusUnprocessableEntity {
 		t.Errorf("planet_scale 9: %d", resp.StatusCode)
+	}
+
+	// A style, with the GM's own gap.
+	style, gap := Atlas, 3.0
+	if resp := ts.call(t, "PUT", "/api/v1/admin/galaxy/map", gm, MapSettings{Style: &style, TerritoryGap: &gap}, &g); resp.StatusCode != http.StatusOK {
+		t.Fatalf("put style: %d", resp.StatusCode)
+	}
+	if g.Map.Style == nil || *g.Map.Style != Atlas || g.Map.TerritoryRounding != nil || g.Map.TerritoryGap == nil || *g.Map.TerritoryGap != 3 {
+		t.Errorf("map settings = %+v", g.Map)
+	}
+	ts.call(t, "GET", "/api/v1/war/map", "", nil, &m)
+	atlas := ruleset.Styles[ruleset.StyleAtlas]
+	if m.Style != Atlas || m.TerritoryGap != 3 || m.TerritoryRounding != atlas.Rounding*m.TerritoryRadius || m.TerritoryOpacity != atlas.Opacity {
+		t.Errorf("style = %s, rounding %v, gap %v, opacity %v", m.Style, m.TerritoryRounding, m.TerritoryGap, m.TerritoryOpacity)
+	}
+	sketchy := MapStyle("sketchy")
+	if resp := ts.call(t, "PUT", "/api/v1/admin/galaxy/map", gm, MapSettings{Style: &sketchy}, nil); resp.StatusCode != http.StatusUnprocessableEntity {
+		t.Errorf("unknown style: %d", resp.StatusCode)
+	}
+	negative := -1.0
+	if resp := ts.call(t, "PUT", "/api/v1/admin/galaxy/map", gm, MapSettings{TerritoryRounding: &negative}, nil); resp.StatusCode != http.StatusUnprocessableEntity {
+		t.Errorf("negative rounding: %d", resp.StatusCode)
 	}
 
 	// Background image.

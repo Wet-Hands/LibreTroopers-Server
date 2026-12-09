@@ -5121,6 +5121,27 @@ components:
           format: double
           minimum: 0
           maximum: 1
+          description: Left out to use the style's.
+        style:
+          $ref: "#/components/schemas/MapStyle"
+        territory_rounding:
+          type: number
+          format: double
+          minimum: 0
+          description: How much sector corners are rounded, in map units. Left out to use the style's.
+        territory_gap:
+          type: number
+          format: double
+          minimum: 0
+          description: Space between neighboring sectors, in map units. Left out to use the style's.
+    MapStyle:
+      type: string
+      enum: [classic, atlas, tactical, nebula]
+      description: >-
+        How the map draws sectors. classic: tinted cells with thin borders.
+        atlas: each world's ground in its holder's color, with a band in the
+        color of the sector's holder. tactical: glowing outlines on a dark
+        grid. nebula: soft clouds of light around each world.
     MapColors:
       type: object
       description: Map colors as "#rrggbb". Each one left out follows the website's theme (or, for liberation, the players' faction).
@@ -5176,7 +5197,7 @@ components:
         format: double
     SectorTerritory:
       type: object
-      required: [id, label_position, drawn, cells, borders]
+      required: [id, label_position, drawn, cells, cell_planets, borders, outline, areas]
       description: A sector's territory. Its color is the color of the faction that holds it (the war state's sector owner).
       properties:
         id:
@@ -5193,6 +5214,26 @@ components:
             type: array
             items:
               $ref: "#/components/schemas/MapPoint"
+        cell_planets:
+          type: array
+          description: The planet each cell belongs to, in the order of cells; empty for a hand-drawn border.
+          items:
+            type: string
+        outline:
+          type: array
+          description: >-
+            The territory with its corners rounded by territory_rounding and
+            pulled in by half the territory_gap, as rings. Fill them with the
+            even-odd rule: a ring inside another is a hole.
+          items:
+            type: array
+            items:
+              $ref: "#/components/schemas/MapPoint"
+        areas:
+          type: array
+          description: The outline split between the sector's planets, each part nearer its planet than the sector's others.
+          items:
+            $ref: "#/components/schemas/PlanetArea"
         borders:
           type: array
           description: Edges facing another sector or empty space, as [x1, y1, x2, y2]. An edge two sectors share is listed once.
@@ -5203,9 +5244,41 @@ components:
             items:
               type: number
               format: double
+    PlanetArea:
+      type: object
+      required: [planet, rings]
+      properties:
+        planet:
+          type: string
+        rings:
+          type: array
+          description: Rings to fill with the even-odd rule.
+          items:
+            type: array
+            items:
+              $ref: "#/components/schemas/MapPoint"
+    PlanetEdge:
+      type: object
+      required: [planets, line]
+      description: Where two planets' cells meet. It is a front line when different factions hold them.
+      properties:
+        planets:
+          type: array
+          minItems: 2
+          maxItems: 2
+          items:
+            type: string
+        line:
+          type: array
+          description: "[x1, y1, x2, y2]"
+          minItems: 4
+          maxItems: 4
+          items:
+            type: number
+            format: double
     MapLayout:
       type: object
-      required: [ruleset_version, bounds, background, grid_spacing, planet_scale, territory_radius, territory_opacity, colors, layers, view, max_zoom, sectors]
+      required: [ruleset_version, bounds, background, grid_spacing, planet_scale, territory_radius, territory_opacity, style, territory_rounding, territory_gap, colors, layers, view, max_zoom, sectors, planet_edges]
       properties:
         ruleset_version:
           type: string
@@ -5227,6 +5300,16 @@ components:
           type: number
           format: double
           description: How strongly sector colors tint the map, 0 to 1.
+        style:
+          $ref: "#/components/schemas/MapStyle"
+        territory_rounding:
+          type: number
+          format: double
+          description: How much the sector outlines' corners are rounded, in map units.
+        territory_gap:
+          type: number
+          format: double
+          description: Space between neighboring sectors' outlines, in map units.
         colors:
           $ref: "#/components/schemas/MapColors"
         layers:
@@ -5240,6 +5323,11 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/SectorTerritory"
+        planet_edges:
+          type: array
+          description: Where neighboring planets' cells meet, hidden planets left out.
+          items:
+            $ref: "#/components/schemas/PlanetEdge"
     Site:
       type: object
       required: [title, description, footer_links, scheme, colors, fonts, font_size, sector_labels_uppercase, terms, words, home, nav, format, custom_css_admin, theme_css_url]
