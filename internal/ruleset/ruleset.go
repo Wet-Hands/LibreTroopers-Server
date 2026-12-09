@@ -161,6 +161,12 @@ type MapSettings struct {
 	Colors          *MapColors     `json:"colors,omitempty"`
 	// TerritoryOpacity is how strongly sector colors tint the map.
 	TerritoryOpacity *float64 `json:"territory_opacity,omitempty"`
+	// Style is how the web map draws sectors; "" means classic.
+	Style string `json:"style,omitempty"`
+	// TerritoryRounding and TerritoryGap override the style's: how much
+	// sectors' corners are rounded, and the space between neighbors.
+	TerritoryRounding *float64 `json:"territory_rounding,omitempty"`
+	TerritoryGap      *float64 `json:"territory_gap,omitempty"`
 }
 
 // MapColors are the map's colors as #rrggbb. Empty ones follow the

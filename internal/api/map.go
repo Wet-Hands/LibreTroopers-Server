@@ -70,10 +70,13 @@ func (s *Server) encodedMap() (*encodedMap, error) {
 func mapLayout(rs *ruleset.Ruleset) MapLayout {
 	l := rs.Layout()
 	out := MapLayout{
-		RulesetVersion:   rs.Info.Version,
-		Bounds:           MapRect{X: l.Bounds.X, Y: l.Bounds.Y, Width: l.Bounds.Width, Height: l.Bounds.Height},
-		Background:       MapBackground{Color: optional(l.Background.Color), ImageOpacity: l.Background.ImageOpacity},
-		TerritoryOpacity: l.TerritoryOpacity,
+		RulesetVersion:    rs.Info.Version,
+		Bounds:            MapRect{X: l.Bounds.X, Y: l.Bounds.Y, Width: l.Bounds.Width, Height: l.Bounds.Height},
+		Background:        MapBackground{Color: optional(l.Background.Color), ImageOpacity: l.Background.ImageOpacity},
+		TerritoryOpacity:  l.TerritoryOpacity,
+		Style:             MapStyle(l.Style),
+		TerritoryRounding: l.TerritoryRounding,
+		TerritoryGap:      l.TerritoryGap,
 		Colors: MapColors{
 			SupplyLines: optional(l.Colors.SupplyLines), Borders: optional(l.Colors.Borders), SectorLabels: optional(l.Colors.SectorLabels),
 			Liberation: optional(l.Colors.Liberation), Attack: optional(l.Colors.Attack), Selection: optional(l.Colors.Selection),
@@ -85,9 +88,16 @@ func mapLayout(rs *ruleset.Ruleset) MapLayout {
 			Sectors: l.Layers.Sectors, SectorLabels: l.Layers.SectorLabels, SupplyLines: l.Layers.SupplyLines,
 			PlanetLabels: l.Layers.PlanetLabels, Liberation: l.Layers.Liberation, Grid: l.Layers.Grid,
 		},
-		View:    MapStartView{Center: Position{X: l.View.Center.X, Y: l.View.Center.Y}, Zoom: l.View.Zoom},
-		MaxZoom: l.MaxZoom,
-		Sectors: make([]SectorTerritory, len(l.Sectors)),
+		View:        MapStartView{Center: Position{X: l.View.Center.X, Y: l.View.Center.Y}, Zoom: l.View.Zoom},
+		MaxZoom:     l.MaxZoom,
+		Sectors:     make([]SectorTerritory, len(l.Sectors)),
+		PlanetEdges: make([]PlanetEdge, len(l.PlanetEdges)),
+	}
+	for i, e := range l.PlanetEdges {
+		out.PlanetEdges[i] = PlanetEdge{
+			Planets: []string{e.Planets[0], e.Planets[1]},
+			Line:    []float64{e.Line[0].X, e.Line[0].Y, e.Line[1].X, e.Line[1].Y},
+		}
 	}
 	if l.Background.Image != "" {
 		u := "/api/v1/war/map/background?v=" + rs.SHA256[:16]
@@ -99,7 +109,13 @@ func mapLayout(rs *ruleset.Ruleset) MapLayout {
 			LabelPosition: Position{X: sec.Label.X, Y: sec.Label.Y},
 			Drawn:         sec.Drawn,
 			Cells:         make([][]MapPoint, len(sec.Cells)),
+			CellPlanets:   sec.CellPlanets,
 			Borders:       make([][]float64, len(sec.Borders)),
+			Outline:       mapRings(sec.Outline),
+			Areas:         make([]PlanetArea, len(sec.Areas)),
+		}
+		for j, a := range sec.Areas {
+			t.Areas[j] = PlanetArea{Planet: a.Planet, Rings: mapRings(a.Rings)}
 		}
 		for j, c := range sec.Cells {
 			t.Cells[j] = make([]MapPoint, len(c))
@@ -111,6 +127,17 @@ func mapLayout(rs *ruleset.Ruleset) MapLayout {
 			t.Borders[j] = []float64{b[0].X, b[0].Y, b[1].X, b[1].Y}
 		}
 		out.Sectors[i] = t
+	}
+	return out
+}
+
+func mapRings(rings [][]ruleset.Position) [][]MapPoint {
+	out := make([][]MapPoint, len(rings))
+	for i, r := range rings {
+		out[i] = make([]MapPoint, len(r))
+		for j, p := range r {
+			out[i][j] = MapPoint{p.X, p.Y}
+		}
 	}
 	return out
 }

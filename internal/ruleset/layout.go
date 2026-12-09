@@ -18,12 +18,20 @@ type Layout struct {
 	TerritoryRadius float64
 	// TerritoryOpacity is how strongly sector colors tint the map.
 	TerritoryOpacity float64
-	Colors           MapColors
-	Layers           LayoutLayers
-	View             MapView
-	MaxZoom          float64
+	// Style is how the web map draws sectors: one of Styles.
+	Style string
+	// TerritoryRounding rounds the corners of each sector's Outline, and
+	// TerritoryGap is the space left between neighboring sectors, both
+	// in map units.
+	TerritoryRounding, TerritoryGap float64
+	Colors                          MapColors
+	Layers                          LayoutLayers
+	View                            MapView
+	MaxZoom                         float64
 	// Sectors are in the ruleset's order.
 	Sectors []SectorLayout
+	// PlanetEdges are where neighboring planets' cells meet.
+	PlanetEdges []PlanetEdge
 }
 
 // LayoutBackground is the map's background with defaults filled in.
@@ -47,9 +55,18 @@ type SectorLayout struct {
 	// Cells are convex polygons that together make up the territory:
 	// one per planet, or the hand-drawn border.
 	Cells [][]Position
+	// CellPlanets says whose each cell is, in the order of Cells: a
+	// planet's ID, or "" for a hand-drawn border.
+	CellPlanets []string
 	// Borders are the edges of the territory that face another sector or
 	// empty space. An edge two sectors share is listed once.
 	Borders [][2]Position
+	// Outline is the territory with its corners rounded and pulled in
+	// from its neighbors' by the gap, as rings to fill with the even-odd
+	// rule.
+	Outline [][]Position
+	// Areas split the outline between the sector's planets.
+	Areas []PlanetArea
 }
 
 // Map defaults.
@@ -67,6 +84,7 @@ func (rs *Ruleset) Layout() *Layout {
 }
 
 type site struct {
+	id     string
 	pos    Position
 	sector int
 	name   string
@@ -86,7 +104,7 @@ func computeLayout(rs *Ruleset) *Layout {
 			if size == 0 {
 				size = 1
 			}
-			sites = append(sites, site{p.Position, sectorIndex[p.Sector], p.Name, size})
+			sites = append(sites, site{p.ID, p.Position, sectorIndex[p.Sector], p.Name, size})
 		}
 	}
 
@@ -102,7 +120,12 @@ func computeLayout(rs *Ruleset) *Layout {
 	if m.MaxZoom > 0 {
 		l.MaxZoom = m.MaxZoom
 	}
-	l.TerritoryOpacity = DefaultTerritoryOpacity
+	l.Style = m.Style
+	style, ok := Styles[l.Style]
+	if !ok {
+		l.Style, style = StyleClassic, Styles[StyleClassic]
+	}
+	l.TerritoryOpacity = style.Opacity
 	if m.TerritoryOpacity != nil {
 		l.TerritoryOpacity = *m.TerritoryOpacity
 	}
@@ -153,8 +176,19 @@ func computeLayout(rs *Ruleset) *Layout {
 
 	// Coordinates keep about five significant digits of the map's size.
 	q := math.Pow(10, math.Floor(math.Log10(math.Max(l.Bounds.Width, l.Bounds.Height)/1e4)))
-	l.Sectors = territories(rs, sites, l.Bounds, l.TerritoryRadius, q)
+	l.TerritoryRounding = style.Rounding * l.TerritoryRadius
+	if m.TerritoryRounding != nil {
+		l.TerritoryRounding = *m.TerritoryRounding
+	}
+	l.TerritoryGap = style.Gap * l.TerritoryRadius
+	if m.TerritoryGap != nil {
+		l.TerritoryGap = *m.TerritoryGap
+	}
+	var halves map[[2]int][2]Position
+	l.Sectors, halves = territories(rs, sites, l.Bounds, l.TerritoryRadius, q)
+	l.PlanetEdges = planetEdges(halves, sites, q)
 	placeLabels(rs, l, sites, q)
+	shapeSectors(rs, l, sites, q)
 	return l
 }
 
@@ -210,15 +244,19 @@ func fitBounds(rs *Ruleset, sites []site, radius float64) Rect {
 
 // territories gives each planet the part of the map nearer to it than to
 // any other planet (its Voronoi cell), cut off at radius from the planet
-// and at the bounds. A sector's territory is its planets' cells.
-func territories(rs *Ruleset, sites []site, bounds Rect, radius, q float64) []SectorLayout {
+// and at the bounds. A sector's territory is its planets' cells. It also
+// gives, for each pair of sites whose cells touch, the edge of the
+// first's cell that faces the second.
+func territories(rs *Ruleset, sites []site, bounds Rect, radius, q float64) ([]SectorLayout, map[[2]int][2]Position) {
 	out := make([]SectorLayout, len(rs.Sectors))
+	halves := map[[2]int][2]Position{}
 	for i, s := range rs.Sectors {
-		out[i] = SectorLayout{ID: s.ID, Cells: [][]Position{}, Borders: [][2]Position{}}
+		out[i] = SectorLayout{ID: s.ID, Cells: [][]Position{}, CellPlanets: []string{}, Borders: [][2]Position{}}
 		if len(s.Border) >= 3 {
 			out[i].Drawn = true
 			ring := roundAll(s.Border, q)
 			out[i].Cells = append(out[i].Cells, ring)
+			out[i].CellPlanets = append(out[i].CellPlanets, "")
 			for k := range ring {
 				out[i].Borders = append(out[i].Borders, [2]Position{ring[k], ring[(k+1)%len(ring)]})
 			}
@@ -238,8 +276,12 @@ func territories(rs *Ruleset, sites []site, bounds Rect, radius, q float64) []Se
 			pts[k] = round(v.p, q)
 		}
 		out[a.sector].Cells = append(out[a.sector].Cells, pts)
+		out[a.sector].CellPlanets = append(out[a.sector].CellPlanets, a.id)
 		for k, v := range cell {
 			next := pts[(k+1)%len(pts)]
+			if v.edge >= 0 && !out[sites[v.edge].sector].Drawn {
+				halves[[2]int{i, v.edge}] = [2]Position{v.p, cell[(k+1)%len(cell)].p}
+			}
 			switch {
 			case v.edge < 0:
 				// Facing empty space.
@@ -254,7 +296,7 @@ func territories(rs *Ruleset, sites []site, bounds Rect, radius, q float64) []Se
 		}
 	}
 
-	return out
+	return out, halves
 }
 
 // vertex is a polygon corner; edge names what the edge from it to the
@@ -408,8 +450,12 @@ func placeLabels(rs *Ruleset, l *Layout, sites []site, q float64) {
 			l.Sectors[i].Label = *s.LabelPosition
 			continue
 		}
-		label := box{hw: float64(len([]rune(s.Name)))*sectorCharEm*sectorFontUnits*unit/2 + 0.5*unit, hh: 0.8 * unit}
-		l.Sectors[i].Label = round(labelSpot(l.Sectors[i], sites, i, label, planets, edgeIndex, lineIndex, clear), q)
+		st := Styles[l.Style]
+		label := box{
+			hw: float64(len([]rune(s.Name)))*st.LabelCharEm*st.LabelFont*unit/2 + 0.5*unit,
+			hh: (0.8*st.LabelFont/sectorFontUnits + st.LabelExtra/2) * unit,
+		}
+		l.Sectors[i].Label = round(labelSpot(l.Sectors[i], sites, i, label, planets, edgeIndex, lineIndex, clear, l.Bounds), q)
 	}
 }
 
@@ -474,7 +520,7 @@ func (ix *segIndex) near(b box, margin float64, fn func([2]Position)) {
 // labelSpot scores candidate spots on a grid over the territory, then on
 // a finer grid around the best one. A spot's score is its clearance from
 // planets, their names, supply lines and territory edges, up to clear.
-func labelSpot(s SectorLayout, sites []site, sector int, label box, planets []box, edges, lines *segIndex, clear float64) Position {
+func labelSpot(s SectorLayout, sites []site, sector int, label box, planets []box, edges, lines *segIndex, clear float64, bounds Rect) Position {
 	var centroid Position
 	n := 0
 	for _, st := range sites {
@@ -517,6 +563,10 @@ func labelSpot(s SectorLayout, sites []site, sector int, label box, planets []bo
 		}
 		lb := label
 		lb.cx, lb.cy = c.X, c.Y
+		// A name that runs off the map can't be read.
+		if lb.cx-lb.hw < bounds.X || lb.cx+lb.hw > bounds.X+bounds.Width || lb.cy-lb.hh < bounds.Y || lb.cy+lb.hh > bounds.Y+bounds.Height {
+			return
+		}
 		// Prefer the middle of the sector's planets, a little.
 		bias := 0.05 * dist(c, centroid)
 		score := clear

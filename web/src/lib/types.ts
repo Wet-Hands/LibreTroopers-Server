@@ -313,8 +313,17 @@ export interface MapSettings {
   view?: MapStartView;
   max_zoom?: number;
   colors?: MapColors;
+  /** Left out to use the style's. */
   territory_opacity?: number;
+  style?: MapStyle;
+  /** Map units; left out to use the style's. */
+  territory_rounding?: number;
+  /** Map units; left out to use the style's. */
+  territory_gap?: number;
 }
+
+/** How the map draws sectors. */
+export type MapStyle = "classic" | "atlas" | "tactical" | "nebula";
 
 /** Map colors; each one left out follows the website's theme. */
 export interface MapColors {
@@ -331,7 +340,19 @@ export interface SectorTerritory {
   label_position: Position;
   drawn: boolean;
   cells: [number, number][][];
+  /** The planet each cell belongs to; "" for a hand-drawn border. */
+  cell_planets: string[];
   borders: [number, number, number, number][];
+  /** The rounded territory, pulled in by half the gap: even-odd rings. */
+  outline: [number, number][][];
+  /** The outline split between the sector's planets. */
+  areas: { planet: string; rings: [number, number][][] }[];
+}
+
+/** Where two planets' cells meet: [x1, y1, x2, y2]. */
+export interface PlanetEdge {
+  planets: [string, string];
+  line: [number, number, number, number];
 }
 
 /** How to draw the map: settings with defaults filled in, and territories. */
@@ -344,11 +365,15 @@ export interface MapLayout {
   planet_scale: number;
   territory_radius: number;
   territory_opacity: number;
+  style: MapStyle;
+  territory_rounding: number;
+  territory_gap: number;
   colors: MapColors;
   layers: MapLayers;
   view: MapStartView;
   max_zoom: number;
   sectors: SectorTerritory[];
+  planet_edges: PlanetEdge[];
 }
 
 export interface AdminFaction extends Faction {

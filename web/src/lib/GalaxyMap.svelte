@@ -1,6 +1,8 @@
 <script lang="ts">
+	import MapSectorLabels from './MapSectorLabels.svelte';
+	import MapTerritories from './MapTerritories.svelte';
 	import { word } from './site.svelte.ts';
-	import type { MapLayers, MapLayout, MapPlanet, MapRect, Position } from './types.ts';
+	import type { MapLayers, MapLayout, MapPlanet, MapRect, MapStyle, Position } from './types.ts';
 
 	const DEFAULT_LAYERS: MapLayers = { sectors: true, sector_labels: true, supply_lines: true, planet_labels: true, liberation: true, grid: false };
 
@@ -18,6 +20,8 @@
 		picking = false,
 		arcs = {},
 		alerts = [],
+		targets = [],
+		ours = '',
 		label = 'Galaxy map',
 		factionNames = {},
 		overlay = null,
@@ -44,6 +48,10 @@
 		arcs?: Record<string, { value: number; color: string }>;
 		/** Planets to mark as under attack. */
 		alerts?: string[];
+		/** Planets the players can attack now, which some styles mark. */
+		targets?: string[];
+		/** The players' faction, for the front lines some styles draw. */
+		ours?: string;
 		label?: string;
 		factionNames?: Record<string, string>;
 		/** A shape being drawn, such as a sector border. */
@@ -59,6 +67,8 @@
 	let svg = $state<SVGSVGElement>();
 
 	let shown = $derived(layers ?? layout?.layers ?? DEFAULT_LAYERS);
+	let style = $derived<MapStyle>(layout?.style ?? 'classic');
+	const uid = $props.id();
 
 	let pos = $derived.by(() => {
 		const m = new Map(planets.map((p) => [p.id, p.position]));
@@ -279,10 +289,7 @@
 		}
 		return out;
 	});
-	const sectorFill = (id: string) => colors[sectorOwner[id]] ?? 'var(--muted)';
-
-	const cellsPath = (cells: [number, number][][]) => cells.map((c) => 'M' + c.map(([x, y]) => `${x} ${y}`).join('L') + 'Z').join('');
-	let bordersPath = $derived((layout?.sectors ?? []).flatMap((s) => s.borders.map(([a, b, c, d]) => `M${a} ${b}L${c} ${d}`)).join(''));
+	let targetSet = $derived(new Set(targets));
 
 	let gridLines = $derived.by(() => {
 		const sp = layout?.grid_spacing ?? 0;
@@ -307,7 +314,7 @@
 	}
 </script>
 
-<div class="galaxy-map" style={mapStyle}>
+<div class="galaxy-map {style}" style={mapStyle}>
 	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 	<svg
 		bind:this={svg}
@@ -340,13 +347,15 @@
 			<line class="grid" {...g} />
 		{/each}
 
-		{#if layout && shown.sectors}
-			<g class="territories">
-				{#each layout.sectors as s (s.id)}
-					<path d={cellsPath(s.cells)} style="fill: {sectorFill(s.id)}; stroke: {sectorFill(s.id)}" />
-				{/each}
-			</g>
-			<path class="borders" d={bordersPath} />
+		{#if layout}
+			<MapTerritories {layout} {planets} {colors} {sectorOwner} {ours} unit={unit * scale} show={shown.sectors} />
+		{/if}
+		{#if style === 'nebula'}
+			<defs>
+				<filter id="{uid}-core" x="-100%" y="-100%" width="300%" height="300%">
+					<feGaussianBlur stdDeviation={unit * scale * 0.3} />
+				</filter>
+			</defs>
 		{/if}
 
 		{#if shown.supply_lines || draft}
@@ -361,10 +370,7 @@
 		{/if}
 
 		{#if layout && shown.sector_labels}
-			{#each layout.sectors as s (s.id)}
-				{@const at = labelOverride?.id === s.id ? labelOverride.position : s.label_position}
-				<text class="sector-label" x={at.x} y={at.y} font-size={text * 1.25} stroke-width={text * 0.3} dy="0.35em">{sectorNames[s.id] ?? s.id}</text>
-			{/each}
+			<MapSectorLabels {layout} {planets} {colors} {sectorNames} {sectorOwner} {text} {labelOverride} />
 		{/if}
 
 		{#each planets as p (p.id)}
@@ -382,6 +388,11 @@
 				aria-label="{p.name}, held by {factionNames[p.owner] ?? p.owner}, {Math.round(p.liberation)}% {word('liberated')}{alerts.includes(p.id) ? `, ${word('under_attack')}` : ''}"
 			>
 				<circle r={r * 1.9} class="ring" stroke-width={r * 0.25} />
+				{#if targetSet.has(p.id) && style === 'atlas'}
+					<circle r={r * 2.15} class="target" />
+				{:else if targetSet.has(p.id) && style === 'tactical'}
+					<path d="M{-r * 2.3} 0h{r * 0.7}M{r * 2.3} 0h{-r * 0.7}M0 {-r * 2.3}v{r * 0.7}M0 {r * 2.3}v{-r * 0.7}" class="target" />
+				{/if}
 				{#if alerts.includes(p.id)}
 					<circle r={r * 2.6} class="alert" stroke-width={r * 0.2} stroke-dasharray="{r * 0.6} {r * 0.4}" />
 				{/if}
@@ -391,15 +402,26 @@
 						<path d={arc(arcs[p.id].value, r * 1.45)} stroke={arcs[p.id].color} stroke-width={r * 0.32} class="progress" />
 					{/if}
 				{/if}
-				<circle
-					r={r}
-					class="body"
-					fill={colors[p.owner] ?? '#888'}
-					stroke={p.biome ? biomeColors[p.biome] : undefined}
-					stroke-width={p.biome && biomeColors[p.biome] ? r * 0.28 : 0}
-				/>
+				{#if style === 'tactical'}
+					<circle r={r * 1.05} class="body" fill="var(--map-bg)" stroke={colors[p.owner] ?? '#888'} stroke-width={r * 0.2} />
+					<circle r={r * 0.45} fill={colors[p.owner] ?? '#888'} />
+				{:else if style === 'nebula'}
+					<circle r={r * 0.9} class="body" fill={colors[p.owner] ?? '#888'} filter="url(#{uid}-core)" />
+					<circle r={r * 0.55} fill="#fff" />
+					<circle r={r * 0.55} fill={colors[p.owner] ?? '#888'} fill-opacity="0.45" />
+				{:else}
+					{@const ring = p.biome ? biomeColors[p.biome] : undefined}
+					<circle
+						r={r}
+						class="body"
+						fill={colors[p.owner] ?? '#888'}
+						stroke={ring ?? (style === 'atlas' ? 'var(--map-bg)' : undefined)}
+						stroke-width={ring ? r * 0.28 : style === 'atlas' ? r * 0.3 : 0}
+					/>
+				{/if}
 				{#if shown.planet_labels || selected === p.id}
-					<text class="planet-label" y={r * 1.3 + text * 1.35} font-size={text * 1.45} stroke-width={text * 0.35}>{p.name}</text>
+					{@const size = style === 'tactical' ? 0.95 : style === 'atlas' ? 1.3 : 1.45}
+					<text class="planet-label" y={r * 1.3 + text * (style === 'classic' ? 1.35 : 1.6)} font-size={text * size} stroke-width={text * 0.35}>{p.name}</text>
 				{/if}
 				<title>{p.name}: {factionNames[p.owner] ?? p.owner}, {Math.round(p.liberation)}% {word('liberated')}{alerts.includes(p.id) ? `, ${word('under_attack')}` : ''}{p.hidden ? ' (hidden)' : ''}</title>
 			</g>
@@ -441,8 +463,23 @@
 		--map-border: color-mix(in srgb, var(--text) 25%, transparent);
 		--map-sector-label: color-mix(in srgb, var(--text) 50%, transparent);
 		--map-attack: var(--bad);
+		--map-front: var(--warn);
 		--map-selection: var(--accent);
 		--map-territory: 0.17;
+	}
+	/* Each style's own defaults; the layout's colors still win. */
+	.galaxy-map.atlas {
+		--map-supply: color-mix(in srgb, var(--text) 35%, transparent);
+		--map-sector-label: color-mix(in srgb, var(--text) 85%, transparent);
+	}
+	.galaxy-map.tactical {
+		--map-supply: color-mix(in srgb, var(--accent) 45%, var(--muted));
+		--map-sector-label: var(--text);
+	}
+	.galaxy-map.nebula {
+		--map-supply: color-mix(in srgb, #fff 40%, transparent);
+		--map-border: color-mix(in srgb, #fff 35%, transparent);
+		--map-sector-label: color-mix(in srgb, #fff 78%, transparent);
 	}
 	svg {
 		width: 100%;
@@ -473,38 +510,21 @@
 		stroke-width: 1px;
 		vector-effect: non-scaling-stroke;
 	}
-	.territories {
-		opacity: var(--map-territory);
-	}
-	.territories path {
-		stroke-width: 1px;
-		vector-effect: non-scaling-stroke;
-	}
-	.borders {
-		fill: none;
-		stroke: var(--map-border);
-		stroke-width: 1.2px;
-		vector-effect: non-scaling-stroke;
-	}
 	.supply {
 		stroke: var(--map-supply);
 		stroke-width: 1.5px;
 		vector-effect: non-scaling-stroke;
 	}
+	.tactical .supply {
+		stroke-dasharray: 1 4;
+		stroke-linecap: round;
+	}
+	.nebula .supply {
+		stroke-width: 1px;
+	}
 	.supply.draft {
 		stroke: var(--accent);
 		stroke-dasharray: 5 4;
-	}
-	.sector-label {
-		fill: var(--map-sector-label);
-		text-anchor: middle;
-		text-transform: var(--sector-label-transform);
-		letter-spacing: var(--sector-label-spacing);
-		font-family: var(--font-headings);
-		font-weight: 600;
-		pointer-events: none;
-		paint-order: stroke;
-		stroke: var(--map-bg);
 	}
 	.planet {
 		cursor: pointer;
@@ -562,6 +582,30 @@
 		pointer-events: none;
 		paint-order: stroke;
 		stroke: var(--map-bg);
+		stroke-linejoin: round;
+	}
+	.atlas .planet-label {
+		font-weight: 500;
+	}
+	.tactical .planet-label {
+		font-family: var(--font-mono);
+		font-weight: 500;
+		text-transform: uppercase;
+		letter-spacing: 0.08em;
+	}
+	.nebula .planet-label {
+		font-family: var(--font-headings);
+		font-weight: 600;
+		letter-spacing: 0.04em;
+	}
+	.target {
+		fill: none;
+		stroke: var(--map-front);
+		stroke-width: 1.5px;
+		vector-effect: non-scaling-stroke;
+	}
+	.atlas circle.target {
+		stroke-dasharray: 4 3;
 	}
 	.overlay {
 		fill: color-mix(in srgb, var(--accent) 15%, transparent);

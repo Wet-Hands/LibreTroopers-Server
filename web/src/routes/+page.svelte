@@ -86,6 +86,7 @@
 		(war?.factions ?? []).map((f) => ({ ...f, color: colors[f.id], planets: war!.planets.filter((p) => p.owner === f.id).length }))
 	);
 	let attacked = $derived((war?.defense_events ?? []).map((e) => e.planet));
+	let targets = $derived((war?.planets ?? []).filter((p) => p.attackable).map((p) => p.id));
 	let arcs = $derived(
 		Object.fromEntries(
 			(war?.planets ?? []).filter((p) => p.liberation > 0 && p.liberation < 100).map((p) => [p.id, { value: p.liberation, color: oursColor }])
@@ -399,6 +400,8 @@
 					{sectorNames}
 					{arcs}
 					alerts={attacked}
+					targets={targets}
+					ours={ours?.id}
 					{selected}
 					label="Map of {title}"
 					onselect={(id) => select(id)}
@@ -407,6 +410,12 @@
 					<p class="key muted">
 						<span><span class="ring-key" style="border-color: {oursColor}"></span>{cap(word('liberation'))} progress</span>
 						<span><span class="ring-key alert"></span>{cap(word('under_attack'))}</span>
+						{#if layout?.style === 'atlas' && ours}
+							<span><span class="line-key"></span>Front line</span>
+						{/if}
+						{#if (layout?.style === 'atlas' || layout?.style === 'tactical') && targets.length}
+							<span><span class="ring-key target"></span>{cap(term('player', 2))} can attack</span>
+						{/if}
 					</p>
 					{#if layers}<LayerToggles bind:layers grid={(layout?.grid_spacing ?? 0) > 0} />{/if}
 				</div>
@@ -580,6 +589,16 @@
 	}
 	.ring-key.alert {
 		border: 2px dashed var(--bad);
+	}
+	.ring-key.target {
+		border: 2px dashed var(--warn);
+	}
+	.line-key {
+		display: inline-block;
+		width: 1.1rem;
+		border-top: 2px dashed var(--warn);
+		margin-right: 0.4rem;
+		vertical-align: 0.25rem;
 	}
 	.meter {
 		height: 8px;
